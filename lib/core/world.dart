@@ -1,0 +1,630 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'data.dart';
+import 'math.dart';
+
+class Body {
+  double x, y, r;
+  double vx = 0, vy = 0;
+  Body(this.x, this.y, this.r);
+}
+
+class WallSeg {
+  final double x, y, w, h;
+  const WallSeg(this.x, this.y, this.w, this.h);
+}
+
+class Obst {
+  final double x, y, r;
+  final int def;
+  double hp;
+  bool dead = false;
+  Obst(this.x, this.y, this.r, this.def, this.hp);
+  ObstacleDef get d => kObstacles[def];
+}
+
+/// Static map: border + layout walls, scattered obstacles, spatial index, collision and navigation.
+class World {
+  static const double cell = 128;
+  static const double wt = 36; // wall thickness
+
+  final MapDef map;
+  final double w, h;
+  final List<WallSeg> walls = [];
+  final List<Obst> obstacles = [];
+  late int cols, rows;
+  late List<List<int>> wallCells, obCells;
+  late Nav navPlayer, navPing;
+  late List<bool> _reach; // cells reachable from the spawn point
+
+  // campaign extras
+  double spawnX = 0, spawnY = 0;
+  bool hasSafeRoom = false, hasStartRoom = false;
+  double safeX0 = 0, safeY0 = 0, safeX1 = 0, safeY1 = 0, safeDoorY = 0;
+  double startX0 = 0, startY0 = 0, startX1 = 0, startY1 = 0;
+  final List<List<double>> _reserved = []; // x0,y0,x1,y1 rectangles kept free of obstacles
+  bool get isCampaign => map.layout >= 8;
+  double get safeCx => (safeX0 + safeX1) / 2;
+  double get safeCy => (safeY0 + safeY1) / 2;
+  bool inSafeRoom(double x, double y) => hasSafeRoom && x > safeX0 && x < safeX1 && y > safeY0 && y < safeY1;
+
+  double get cx => w / 2;
+  double get cy => h / 2;
+
+  World(this.map)
+      : w = map.width,
+        h = map.height {
+    _build();
+  }
+
+  // ───────────── build ─────────────
+  void _build() {
+    final campaign = map.layout >= 8;
+    final tries = campaign ? 14 : 1;
+    for (var attempt = 0; attempt < tries; attempt++) {
+      walls.clear();
+      obstacles.clear();
+      _reserved.clear();
+      hasSafeRoom = false;
+      hasStartRoom = false;
+      final rng = math.Random(map.seed + attempt * 7919);
+      walls.addAll([
+        WallSeg(0, 0, w, wt),
+        WallSeg(0, h - wt, w, wt),
+        WallSeg(0, wt, wt, h - 2 * wt),
+        WallSeg(w - wt, wt, wt, h - 2 * wt),
+      ]);
+      spawnX = cx;
+      spawnY = cy;
+      if (map.layout == 8) {
+        _campaignRoute(rng, attempt >= 12);
+      } else if (map.layout == 9) {
+        _finalStand(rng);
+      } else {
+        _layout(rng);
+      }
+      _scatter(rng);
+      _index();
+      navPlayer = Nav(this);
+      navPlayer.build(spawnX, spawnY, force: true);
+      _reach = List<bool>.generate(navPlayer.dist.length, (i) => navPlayer.dist[i] >= 0);
+      if (map.layout != 8 || reachableFromCenter(safeX0 - 120, safeDoorY)) break;
+    }
+    navPing = Nav(this);
+  }
+
+  void _reserve(double x0, double y0, double x1, double y1) => _reserved.add([x0, y0, x1, y1]);
+
+  void _roomBox(double x0, double y0, double x1, double y1, {double? westGapY, double? eastGapY, double gap = 260}) {
+    _hWall(x0, x1, y0, [], 0);
+    _hWall(x0, x1, y1, [], 0);
+    _vWall(x0, y0, y1, westGapY == null ? [] : [westGapY], gap / 2);
+    _vWall(x1, y0, y1, eastGapY == null ? [] : [eastGapY], gap / 2);
+  }
+
+  /// Five long east-west lanes joined by gaps at alternating ends form one huge serpentine route
+  /// from the start room (north-west) to the safe room (south-east), ~33,000 px of walking.
+  void _campaignRoute(math.Random rng, bool openFallback) {
+    const lanes = 5;
+    final laneH = (h - 2 * wt) / lanes;
+    double laneTop(int k) => wt + laneH * k;
+    // start room (west end of lane 1) — the survivors spawn here
+    spawnX = 560;
+    spawnY = laneTop(0) + laneH * 0.5;
+    startX0 = 200;
+    startX1 = 1000;
+    startY0 = spawnY - 330;
+    startY1 = spawnY + 330;
+    hasStartRoom = true;
+    _roomBox(startX0, startY0, startX1, startY1, eastGapY: spawnY, gap: 280);
+    _reserve(startX0 - 60, startY0 - 60, startX1 + 260, startY1 + 60);
+    // safe room (east end of lane 5) — the goal
+    final roomCy = laneTop(4) + laneH * 0.5;
+    safeDoorY = roomCy + (rng.nextDouble() - 0.5) * 240;
+    const sx0 = 8000.0, sx1 = 8800.0;
+    final sy0 = roomCy - 330, sy1 = roomCy + 330;
+    safeDoorY = safeDoorY.clamp(sy0 + 150, sy1 - 150).toDouble();
+    _roomBox(sx0, sy0, sx1, sy1, westGapY: safeDoorY, gap: 300);
+    safeX0 = sx0 + wt / 2;
+    safeX1 = sx1 - wt / 2;
+    safeY0 = sy0 + wt / 2;
+    safeY1 = sy1 - wt / 2;
+    hasSafeRoom = true;
+    _reserve(sx0 - 320, sy0 - 60, sx1 + 60, sy1 + 60);
+    for (final o in [
+      [safeX0 + 70, safeY0 + 70, 0],
+      [safeX0 + 70, safeY1 - 70, 1],
+      [safeX1 - 70, safeY0 + 70, 2],
+      [safeX1 - 70, safeY1 - 70, 3],
+    ]) {
+      obstacles.add(Obst(o[0].toDouble(), o[1].toDouble(), kObstacles[o[2].toInt()].r, o[2].toInt(), 0));
+    }
+    // long dividers with a gap at alternating ends
+    for (var k = 1; k < lanes; k++) {
+      final y = laneTop(k);
+      final gapX = k.isOdd ? 8350.0 : 650.0;
+      _hWall(wt, w - wt, y, [gapX], 230);
+      _reserve(gapX - 340, y - 140, gapX + 340, y + 140);
+    }
+    // three districts per lane
+    for (var k = 0; k < lanes; k++) {
+      final yTop = laneTop(k) + 90, yBot = laneTop(k + 1) - 90;
+      final kinds = [0, 1, 2, 3, 4, 5, 6]..shuffle(rng);
+      for (var i = 0; i < 3; i++) {
+        final x0 = 1150 + i * 2250.0, x1 = x0 + 2150;
+        if (openFallback) {
+          _pillars(x0, x1, yTop, yBot, rng);
+        } else {
+          _district(kinds[i], x0, x1, yTop, yBot, rng);
+        }
+      }
+    }
+  }
+
+  void _pillars(double x0, double x1, double yTop, double yBot, math.Random rng) {
+    for (var gx = x0 + 60; gx < x1 - 40; gx += 220) {
+      for (var gy = yTop + 40; gy < yBot - 20; gy += 220) {
+        _place(gx + (rng.nextDouble() - .5) * 50, gy + (rng.nextDouble() - .5) * 50, map.objs[rng.nextInt(6)]);
+      }
+    }
+  }
+
+  void _district(int kind, double x0, double x1, double yTop, double yBot, math.Random rng) {
+    switch (kind) {
+      case 0: // open yard with scattered ruins
+      case 6: // barricades (denser, shorter)
+        final n = kind == 0 ? 7 : 12;
+        final placed = <WallSeg>[];
+        var tries = 0;
+        while (placed.length < n && tries++ < 300) {
+          final len = kind == 0 ? 140 + rng.nextDouble() * 200 : 90 + rng.nextDouble() * 110;
+          final horiz = rng.nextBool();
+          final bw = horiz ? len : wt, bh = horiz ? wt : len;
+          if (bh > yBot - yTop - 200) continue;
+          final px = x0 + rng.nextDouble() * (x1 - x0 - bw), py = yTop + 100 + rng.nextDouble() * (yBot - yTop - bh - 200);
+          var ok = true;
+          for (final o in placed) {
+            if (px < o.x + o.w + 110 && px + bw > o.x - 110 && py < o.y + o.h + 110 && py + bh > o.y - 110) ok = false;
+          }
+          if (ok) placed.add(WallSeg(px, py, bw, bh));
+        }
+        walls.addAll(placed);
+        break;
+      case 1: // east-west sub-lanes with doors
+        for (var k = 1; k <= 2; k++) {
+          final y = yTop + (yBot - yTop) * k / 3;
+          final gaps = <double>[x0 + 200 + rng.nextDouble() * (x1 - x0 - 400), x0 + 200 + rng.nextDouble() * (x1 - x0 - 400)];
+          _hWall(x0, x1, y, gaps, 130);
+        }
+        break;
+      case 2: // two offset gate walls (S-bend choke points)
+        final mid = (x0 + x1) / 2;
+        _vWall(mid - 300, yTop, yBot, [yTop + (yBot - yTop) * (0.2 + rng.nextDouble() * 0.2)], 140);
+        _vWall(mid + 300, yTop, yBot, [yTop + (yBot - yTop) * (0.6 + rng.nextDouble() * 0.2)], 140);
+        break;
+      case 3: // walled compound with west and east gates
+        final ccy = (yTop + yBot) / 2;
+        final bx0 = (x0 + x1) / 2 - 330, bx1 = (x0 + x1) / 2 + 330;
+        _roomBox(bx0, ccy - 230, bx1, ccy + 230, westGapY: ccy, eastGapY: ccy, gap: 220);
+        break;
+      case 4: // pillar field
+        _pillars(x0, x1, yTop, yBot, rng);
+        break;
+      default: // chambers
+        final xa = x0 + (x1 - x0) / 3, xb = x0 + (x1 - x0) * 2 / 3;
+        _vWall(xa, yTop, yBot, [yTop + (yBot - yTop) * 0.3, yTop + (yBot - yTop) * 0.75], 120);
+        _vWall(xb, yTop, yBot, [yTop + (yBot - yTop) * 0.5, yTop + (yBot - yTop) * 0.85], 120);
+    }
+  }
+
+  /// Final stage: a fortified compound in the middle of a huge field; waves converge from every side.
+  void _finalStand(math.Random rng) {
+    spawnX = cx;
+    spawnY = cy;
+    const rw = 1500.0, rh = 1000.0;
+    final x0 = cx - rw / 2, y0 = cy - rh / 2;
+    _hWall(x0, x0 + rw, y0, [cx - 380, cx + 380], 130);
+    _hWall(x0, x0 + rw, y0 + rh, [cx - 380, cx + 380], 130);
+    _vWall(x0, y0, y0 + rh, [cy], 130);
+    _vWall(x0 + rw, y0, y0 + rh, [cy], 130);
+    _reserve(x0 - 100, y0 - 100, x0 + rw + 100, y0 + rh + 100);
+    // outer wall blocks to break up the field
+    final placed = <WallSeg>[];
+    var tries = 0;
+    while (placed.length < 26 && tries++ < 600) {
+      final horiz = rng.nextBool();
+      final len = 140 + rng.nextDouble() * 260;
+      final bw = horiz ? len : wt, bh = horiz ? wt : len;
+      final px = 200 + rng.nextDouble() * (w - 400 - bw), py = 200 + rng.nextDouble() * (h - 400 - bh);
+      if (distD(px + bw / 2, py + bh / 2, cx, cy) < 1250) continue;
+      var ok = true;
+      for (final o in placed) {
+        if (px < o.x + o.w + 160 && px + bw > o.x - 160 && py < o.y + o.h + 160 && py + bh > o.y - 160) ok = false;
+      }
+      if (ok) placed.add(WallSeg(px, py, bw, bh));
+    }
+    walls.addAll(placed);
+  }
+
+  /// True when (x,y) lies in an area connected to the map centre (no sealed pockets).
+  bool reachableFromCenter(double x, double y) {
+    final c = (y / Nav.cs).floor().clamp(0, navPlayer.rows - 1) * navPlayer.cols + (x / Nav.cs).floor().clamp(0, navPlayer.cols - 1);
+    return _reach[c];
+  }
+
+  void _hWall(double x0, double x1, double y, List<double> gaps, double half) {
+    gaps.sort();
+    var cur = x0;
+    for (final g in gaps) {
+      final a = g - half;
+      if (a > cur) walls.add(WallSeg(cur, y - wt / 2, a - cur, wt));
+      cur = math.max(cur, g + half);
+    }
+    if (x1 > cur) walls.add(WallSeg(cur, y - wt / 2, x1 - cur, wt));
+  }
+
+  void _vWall(double x, double y0, double y1, List<double> gaps, double half) {
+    gaps.sort();
+    var cur = y0;
+    for (final g in gaps) {
+      final a = g - half;
+      if (a > cur) walls.add(WallSeg(x - wt / 2, cur, wt, a - cur));
+      cur = math.max(cur, g + half);
+    }
+    if (y1 > cur) walls.add(WallSeg(x - wt / 2, cur, wt, y1 - cur));
+  }
+
+  void _layout(math.Random rng) {
+    final kind = map.layout;
+    switch (kind) {
+      case 1: // courtyard with four gates
+        const rw = 780.0, rh = 580.0, g = 180.0;
+        final x0 = cx - rw / 2, y0 = cy - rh / 2;
+        _hWall(x0, x0 + rw, y0, [cx], g / 2);
+        _hWall(x0, x0 + rw, y0 + rh, [cx], g / 2);
+        _vWall(x0, y0, y0 + rh, [cy], g / 2);
+        _vWall(x0 + rw, y0, y0 + rh, [cy], g / 2);
+        break;
+      case 2: // cross arms leaving a central plaza
+        walls.add(WallSeg(70, cy - wt / 2, cx - 70 - 280, wt));
+        walls.add(WallSeg(cx + 280, cy - wt / 2, w - 70 - (cx + 280), wt));
+        walls.add(WallSeg(cx - wt / 2, 70, wt, cy - 70 - 280));
+        walls.add(WallSeg(cx - wt / 2, cy + 280, wt, h - 70 - (cy + 280)));
+        break;
+      case 3: // four L-shaped bastions
+        for (final sx in [-1.0, 1.0]) {
+          for (final sy in [-1.0, 1.0]) {
+            final px = cx + sx * 400, py = cy + sy * 300;
+            walls.add(WallSeg(math.min(px, px - sx * 280), py - wt / 2, 280, wt));
+            walls.add(WallSeg(px - wt / 2, math.min(py, py - sy * 220), wt, 220));
+          }
+        }
+        break;
+      case 5: // lanes: every wall has gaps at both ends plus a middle door
+        for (var k = 1; k <= 5; k++) {
+          final y = h * k / 6;
+          if ((y - cy).abs() < 220) continue;
+          _hWall(wt, w - wt, y, [wt + 150, w - wt - 150, w * (k.isEven ? 0.38 : 0.62)], k.isEven ? 140 : 150);
+        }
+        break;
+      case 6: // four rooms with doors
+        _vWall(cx, wt, h - wt, [cy, h * 0.2, h * 0.8], 110);
+        _hWall(wt, w - wt, cy, [cx, w * 0.2, w * 0.8], 110);
+        break;
+      case 0:
+      case 7: // scattered wall blocks
+        final n = kind == 7 ? 12 : 5;
+        var tries = 0;
+        final placed = <WallSeg>[];
+        while (placed.length < n && tries++ < 400) {
+          final bw = 100 + rng.nextDouble() * 160;
+          final horiz = rng.nextBool();
+          final ww = horiz ? bw : wt, hh = horiz ? wt : bw;
+          final px = 160 + rng.nextDouble() * (w - 320 - ww), py = 160 + rng.nextDouble() * (h - 320 - hh);
+          if (distD(px + ww / 2, py + hh / 2, cx, cy) < 340) continue;
+          var ok = true;
+          for (final o in placed) {
+            if (px < o.x + o.w + 120 && px + ww > o.x - 120 && py < o.y + o.h + 120 && py + hh > o.y - 120) ok = false;
+          }
+          if (!ok) continue;
+          placed.add(WallSeg(px, py, ww, hh));
+        }
+        walls.addAll(placed);
+        break;
+      default:
+        break; // 4: pillars, handled by scatter
+    }
+  }
+
+  bool _circleRect(double x, double y, double r, WallSeg s) {
+    final nx = clampD(x, s.x, s.x + s.w), ny = clampD(y, s.y, s.y + s.h);
+    return dist2(x, y, nx, ny) < r * r;
+  }
+
+  bool _freeForObstacle(double x, double y, double r) {
+    if (x < 70 + r || y < 70 + r || x > w - 70 - r || y > h - 70 - r) return false;
+    if (distD(x, y, spawnX, spawnY) < 240) return false;
+    for (final z in _reserved) {
+      if (x > z[0] - r && x < z[2] + r && y > z[1] - r && y < z[3] + r) return false;
+    }
+    for (final s in walls) {
+      if (_circleRect(x, y, r + 18, s)) return false;
+    }
+    for (final o in obstacles) {
+      if (distD(x, y, o.x, o.y) < r + o.r + 22) return false;
+    }
+    return true;
+  }
+
+  void _place(double x, double y, int def) {
+    final d = kObstacles[def];
+    if (_freeForObstacle(x, y, d.r)) obstacles.add(Obst(x, y, d.r, def, d.hp));
+  }
+
+  void _scatter(math.Random rng) {
+    final defs = map.objs; // 6 normal + 2 gas urn designs at the end
+    if (map.layout == 4) {
+      for (var gx = 200.0; gx < w - 150; gx += 280) {
+        for (var gy = 200.0; gy < h - 150; gy += 280) {
+          _place(gx + (rng.nextDouble() - .5) * 60, gy + (rng.nextDouble() - .5) * 60, defs[rng.nextInt(6)]);
+        }
+      }
+    }
+    final count = (w * h / (map.layout >= 8 ? 95000 : 110000)).round();
+    var attempts = 0;
+    var placed = 0;
+    while (placed < count && attempts < count * 40) {
+      attempts++;
+      final x = 80 + rng.nextDouble() * (w - 160), y = 80 + rng.nextDouble() * (h - 160);
+      final def = rng.nextDouble() < 0.16 ? defs[6 + rng.nextInt(2)] : defs[rng.nextInt(6)];
+      final before = obstacles.length;
+      _place(x, y, def);
+      if (obstacles.length > before) placed++;
+    }
+  }
+
+  void _index() {
+    cols = (w / cell).ceil() + 1;
+    rows = (h / cell).ceil() + 1;
+    wallCells = List.generate(cols * rows, (_) => <int>[]);
+    obCells = List.generate(cols * rows, (_) => <int>[]);
+    for (var i = 0; i < walls.length; i++) {
+      final s = walls[i];
+      final x0 = (s.x / cell).floor().clamp(0, cols - 1), x1 = ((s.x + s.w) / cell).floor().clamp(0, cols - 1);
+      final y0 = (s.y / cell).floor().clamp(0, rows - 1), y1 = ((s.y + s.h) / cell).floor().clamp(0, rows - 1);
+      for (var yy = y0; yy <= y1; yy++) {
+        for (var xx = x0; xx <= x1; xx++) {
+          wallCells[yy * cols + xx].add(i);
+        }
+      }
+    }
+    for (var i = 0; i < obstacles.length; i++) {
+      final o = obstacles[i];
+      final x0 = ((o.x - o.r) / cell).floor().clamp(0, cols - 1), x1 = ((o.x + o.r) / cell).floor().clamp(0, cols - 1);
+      final y0 = ((o.y - o.r) / cell).floor().clamp(0, rows - 1), y1 = ((o.y + o.r) / cell).floor().clamp(0, rows - 1);
+      for (var yy = y0; yy <= y1; yy++) {
+        for (var xx = x0; xx <= x1; xx++) {
+          obCells[yy * cols + xx].add(i);
+        }
+      }
+    }
+  }
+
+  // ───────────── collision ─────────────
+  void resolveCircle(Body b) {
+    final x0 = ((b.x - b.r) / cell).floor().clamp(0, cols - 1), x1 = ((b.x + b.r) / cell).floor().clamp(0, cols - 1);
+    final y0 = ((b.y - b.r) / cell).floor().clamp(0, rows - 1), y1 = ((b.y + b.r) / cell).floor().clamp(0, rows - 1);
+    for (var yy = y0; yy <= y1; yy++) {
+      for (var xx = x0; xx <= x1; xx++) {
+        final idx = yy * cols + xx;
+        for (final wi in wallCells[idx]) {
+          _pushRect(b, walls[wi]);
+        }
+        for (final oi in obCells[idx]) {
+          final o = obstacles[oi];
+          if (o.dead) continue;
+          final dx = b.x - o.x, dy = b.y - o.y;
+          final minD = b.r + o.r;
+          final d2 = dx * dx + dy * dy;
+          if (d2 >= minD * minD) continue;
+          if (d2 < 1e-9) {
+            b.x += minD;
+            continue;
+          }
+          final d = math.sqrt(d2);
+          final push = minD - d;
+          b.x += dx / d * push;
+          b.y += dy / d * push;
+        }
+      }
+    }
+    b.x = clampD(b.x, wt + b.r * 0.5, w - wt - b.r * 0.5);
+    b.y = clampD(b.y, wt + b.r * 0.5, h - wt - b.r * 0.5);
+  }
+
+  void _pushRect(Body b, WallSeg s) {
+    final nx = clampD(b.x, s.x, s.x + s.w), ny = clampD(b.y, s.y, s.y + s.h);
+    final dx = b.x - nx, dy = b.y - ny;
+    final d2 = dx * dx + dy * dy;
+    if (d2 >= b.r * b.r) return;
+    if (d2 < 1e-9) {
+      final l = b.x - s.x, r = s.x + s.w - b.x, t = b.y - s.y, bt = s.y + s.h - b.y;
+      final m = math.min(math.min(l, r), math.min(t, bt));
+      if (m == l) {
+        b.x = s.x - b.r;
+      } else if (m == r) {
+        b.x = s.x + s.w + b.r;
+      } else if (m == t) {
+        b.y = s.y - b.r;
+      } else {
+        b.y = s.y + s.h + b.r;
+      }
+      return;
+    }
+    final d = math.sqrt(d2);
+    final push = b.r - d;
+    b.x += dx / d * push;
+    b.y += dy / d * push;
+  }
+
+  /// -1 = free, -2 = wall, >= 0 = obstacle index.
+  int hitStatic(double x, double y) {
+    final cx0 = (x / cell).floor(), cy0 = (y / cell).floor();
+    if (cx0 < 0 || cy0 < 0 || cx0 >= cols || cy0 >= rows) return -2;
+    final idx = cy0 * cols + cx0;
+    for (final wi in wallCells[idx]) {
+      final s = walls[wi];
+      if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return -2;
+    }
+    for (final oi in obCells[idx]) {
+      final o = obstacles[oi];
+      if (!o.dead && dist2(x, y, o.x, o.y) < o.r * o.r) return oi;
+    }
+    return -1;
+  }
+
+  bool circleBlocked(double x, double y, double r) {
+    final x0 = ((x - r) / cell).floor().clamp(0, cols - 1), x1 = ((x + r) / cell).floor().clamp(0, cols - 1);
+    final y0 = ((y - r) / cell).floor().clamp(0, rows - 1), y1 = ((y + r) / cell).floor().clamp(0, rows - 1);
+    for (var yy = y0; yy <= y1; yy++) {
+      for (var xx = x0; xx <= x1; xx++) {
+        final idx = yy * cols + xx;
+        for (final wi in wallCells[idx]) {
+          if (_circleRect(x, y, r, walls[wi])) return true;
+        }
+        for (final oi in obCells[idx]) {
+          final o = obstacles[oi];
+          if (!o.dead && distD(x, y, o.x, o.y) < r + o.r) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool segmentBlocked(double x1, double y1, double x2, double y2) {
+    final d = distD(x1, y1, x2, y2);
+    final steps = (d / 14).ceil();
+    for (var i = 1; i < steps; i++) {
+      final t = i / steps;
+      if (hitStatic(lerpD(x1, x2, t), lerpD(y1, y2, t)) != -1) return true;
+    }
+    return false;
+  }
+
+  /// Marks an obstacle destroyed and refreshes navigation grids.
+  void destroyObstacle(int i) {
+    final o = obstacles[i];
+    o.dead = true;
+    navPlayer.refreshAround(o.x, o.y, o.r + 60);
+    navPing.refreshAround(o.x, o.y, o.r + 60);
+  }
+
+  /// Random walkable point, at least [minDist] from (px,py) when possible.
+  (double, double) randomFreePoint(math.Random rng, {double px = 0, double py = 0, double minDist = 0, double maxDist = 1e9, double r = 20}) {
+    for (var i = 0; i < 60; i++) {
+      final x = wt + r + rng.nextDouble() * (w - 2 * wt - 2 * r), y = wt + r + rng.nextDouble() * (h - 2 * wt - 2 * r);
+      final d = distD(x, y, px, py);
+      if (d < minDist || d > maxDist) continue;
+      if (!circleBlocked(x, y, r + 4) && reachableFromCenter(x, y)) return (x, y);
+    }
+    return (spawnX, spawnY);
+  }
+}
+
+/// Coarse flow field (BFS distance grid) toward a target point.
+class Nav {
+  static const double cs = 64;
+  final World world;
+  late final int cols, rows;
+  late List<bool> blocked;
+  late Int32List dist;
+  late Int32List queue;
+  bool valid = false;
+  int _lastCell = -1;
+
+  Nav(this.world) {
+    cols = (world.w / cs).ceil();
+    rows = (world.h / cs).ceil();
+    blocked = List<bool>.filled(cols * rows, false);
+    dist = Int32List(cols * rows);
+    queue = Int32List(cols * rows);
+    computeBlocked();
+  }
+
+  void computeBlocked() {
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < cols; x++) {
+        blocked[y * cols + x] = world.circleBlocked(x * cs + cs / 2, y * cs + cs / 2, 24);
+      }
+    }
+    _lastCell = -1;
+  }
+
+  /// Recomputes blocked cells in a small area (after an obstacle is destroyed).
+  void refreshAround(double x, double y, double r) {
+    final x0 = ((x - r) / cs).floor().clamp(0, cols - 1), x1 = ((x + r) / cs).floor().clamp(0, cols - 1);
+    final y0 = ((y - r) / cs).floor().clamp(0, rows - 1), y1 = ((y + r) / cs).floor().clamp(0, rows - 1);
+    for (var yy = y0; yy <= y1; yy++) {
+      for (var xx = x0; xx <= x1; xx++) {
+        blocked[yy * cols + xx] = world.circleBlocked(xx * cs + cs / 2, yy * cs + cs / 2, 24);
+      }
+    }
+    _lastCell = -1;
+  }
+
+  /// Rebuilds the field if the target moved to a different cell (or [force]).
+  void build(double tx, double ty, {bool force = false}) {
+    final sx = (tx / cs).floor().clamp(0, cols - 1), sy = (ty / cs).floor().clamp(0, rows - 1);
+    final start = sy * cols + sx;
+    if (!force && valid && start == _lastCell) return;
+    _lastCell = start;
+    dist.fillRange(0, dist.length, -1);
+    var head = 0, tail = 0;
+    queue[tail++] = start;
+    dist[start] = 0;
+    while (head < tail) {
+      final c = queue[head++];
+      final cxx = c % cols, cyy = c ~/ cols;
+      final d = dist[c];
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          if (dx == 0 && dy == 0) continue;
+          final nx = cxx + dx, ny = cyy + dy;
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+          final ni = ny * cols + nx;
+          if (dist[ni] != -1 || blocked[ni]) continue;
+          if (dx != 0 && dy != 0 && (blocked[cyy * cols + nx] || blocked[ny * cols + cxx])) continue;
+          dist[ni] = d + 1;
+          queue[tail++] = ni;
+        }
+      }
+    }
+    valid = true;
+  }
+
+  /// Angle to walk from (x,y) toward the target, or null if already there / unreachable.
+  double? dirAt(double x, double y) {
+    if (!valid) return null;
+    final cxx = (x / cs).floor().clamp(0, cols - 1), cyy = (y / cs).floor().clamp(0, rows - 1);
+    final c = cyy * cols + cxx;
+    var best = -1;
+    var bestD = dist[c] >= 0 ? dist[c] : 1 << 30;
+    if (dist[c] == 0) return null;
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        final nx = cxx + dx, ny = cyy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        final ni = ny * cols + nx;
+        if (dist[ni] < 0 || dist[ni] >= bestD) continue;
+        if (dx != 0 && dy != 0 && (blocked[cyy * cols + nx] || blocked[ny * cols + cxx])) continue;
+        best = ni;
+        bestD = dist[ni];
+      }
+    }
+    if (best < 0) return null;
+    final tx = (best % cols) * cs + cs / 2, ty = (best ~/ cols) * cs + cs / 2;
+    return math.atan2(ty - y, tx - x);
+  }
+}

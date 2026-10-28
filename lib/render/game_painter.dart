@@ -1,0 +1,362 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../core/data.dart';
+import '../core/game.dart';
+import '../core/math.dart';
+import '../core/particles.dart';
+import '../core/world.dart';
+import 'ground.dart';
+import 'sprites.dart';
+
+final Map<String, TextPainter> _tpCache = {};
+
+TextPainter cachedText(String text, int color, double size, {FontWeight weight = FontWeight.w800}) {
+  final key = '$text|$color|${size.round()}|${weight.value}';
+  var tp = _tpCache[key];
+  if (tp == null) {
+    if (_tpCache.length > 400) _tpCache.clear();
+    tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: Color(color),
+          fontSize: size,
+          fontWeight: weight,
+          fontFamilyFallback: const ['Yu Gothic', 'Meiryo', 'Hiragino Sans', 'Noto Sans CJK JP', 'sans-serif'],
+          shadows: const [Shadow(color: Color(0xFF000000), blurRadius: 3, offset: Offset(1, 1))],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    _tpCache[key] = tp;
+  }
+  return tp;
+}
+
+class GamePainter extends CustomPainter {
+  final Game g;
+  final ValueNotifier<Offset> mouse;
+  GamePainter(this.g, Listenable repaint, this.mouse) : super(repaint: repaint);
+
+  static double zoomFor(Size s) => (s.height / 820).clamp(0.7, 1.5).toDouble();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final zoom = zoomFor(size);
+    final w = g.world;
+    final m = w.map;
+    final camX = g.camX + g.shakeX, camY = g.camY + g.shakeY;
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(zoom);
+    canvas.translate(-camX, -camY);
+    final view = Rect.fromCenter(center: Offset(camX, camY), width: size.width / zoom + 160, height: size.height / zoom + 160);
+
+    drawGround(canvas, m, view, g.clock);
+    _drawRooms(canvas, w, view, g.clock);
+
+    final wallDef = kWalls[m.wallStyle];
+    for (final s in w.walls) {
+      if (s.x > view.right || s.x + s.w < view.left || s.y > view.bottom || s.y + s.h < view.top) continue;
+      drawWall(canvas, wallDef, s, view);
+    }
+    for (var i = 0; i < w.obstacles.length; i++) {
+      final o = w.obstacles[i];
+      if (o.dead || !view.inflate(40).contains(Offset(o.x, o.y))) continue;
+      canvas.save();
+      canvas.translate(o.x, o.y);
+      drawObstacle(canvas, o.d, o.r, hpFrac: o.d.hp > 0 ? o.hp / o.d.hp : 1, t: g.clock, seed: o.def * 7 + i);
+      canvas.restore();
+    }
+
+    // burning ground
+    for (final f in g.fires) {
+      final a = math.min(1.0, f.ttl / 1.2);
+      glow(canvas, f.x, f.y, f.r * (1.5 + 0.12 * math.sin(g.clock * 9 + f.x)), 0xFFFF6A1A, alpha: 0.8 * a);
+      canvas.drawCircle(Offset(f.x, f.y), f.r * 0.7, strokeP(withAlpha(0xFFFFC040, 0.5 * a), 2));
+    }
+    // gas clouds
+    for (final c in g.clouds) {
+      final a = math.min(1.0, c.ttl / 1.2);
+      canvas.drawCircle(Offset(c.x, c.y), c.r, fillP(withAlpha(0xFF6FBF3A, 0.22 * a)));
+      canvas.drawCircle(Offset(c.x, c.y), c.r * (0.9 + 0.05 * math.sin(g.clock * 5)), strokeP(withAlpha(0xFF9AE04A, 0.5 * a), 2));
+    }
+
+    // pickups
+    for (final k in g.pickups) {
+      if (!view.contains(Offset(k.x, k.y))) continue;
+      if (k.ttl < 4 && (k.ttl * 6).floor().isEven) continue;
+      canvas.save();
+      canvas.translate(k.x, k.y + math.sin(k.bob) * 2.5);
+      drawPickup(canvas, k.kind, k.bob);
+      canvas.restore();
+    }
+
+    // revive rings for downed allies
+    for (final a in g.allies) {
+      if (a.downed) {
+        final r = Rect.fromCircle(center: Offset(a.x, a.y), radius: 26);
+        canvas.drawCircle(Offset(a.x, a.y), 26, strokeP(withAlpha(0xFF9CFFB0, 0.3 + 0.2 * math.sin(g.clock * 4)), 2));
+        if (a.reviveProg > 0) canvas.drawArc(r, -kPi / 2, a.reviveProg * kTau, false, strokeP(0xFF9CFFB0, 4));
+      }
+    }
+
+    // zombies
+    for (final z in g.zombies) {
+      if (!view.contains(Offset(z.x, z.y))) continue;
+      canvas.save();
+      canvas.translate(z.x, z.y);
+      drawZombie(canvas, z.d,
+          angle: z.face,
+          walk: z.walkT,
+          flash: z.hitFlash,
+          swing: z.swing,
+          rise: z.spawnT > 0 ? z.spawnT / 0.7 : 0,
+          charge: z.chargeTele > 0 ? 1 : 0,
+          t: g.clock,
+          burning: z.burnT > 0,
+          asleep: !z.awake);
+      canvas.restore();
+      if (z.hp < z.maxHp && z.spawnT <= 0) {
+        final bw = z.r * 2.4;
+        final frac = clampD(z.hp / z.maxHp, 0, 1);
+        final top = z.y - z.r - 9;
+        canvas.drawRect(Rect.fromLTWH(z.x - bw / 2, top, bw, 3.5), fillP(0xAA000000));
+        canvas.drawRect(Rect.fromLTWH(z.x - bw / 2, top, bw * frac, 3.5), fillP(z.d.boss ? 0xFFFF5A5A : 0xFF9AE04A));
+      }
+    }
+
+    // allies
+    for (final a in g.allies) {
+      if (!view.contains(Offset(a.x, a.y))) continue;
+      canvas.save();
+      canvas.translate(a.x, a.y);
+      drawAvatar(canvas, a.def,
+          angle: a.face, walk: a.walkT, weapon: a.weapon, downed: a.downed, flash: a.hitFlash, swing: a.swingT / 0.22, swingDir: a.swingDir);
+      canvas.restore();
+      if (!a.downed) {
+        final frac = clampD(a.hp / a.maxHp, 0, 1);
+        canvas.drawRect(Rect.fromLTWH(a.x - 14, a.y - 24, 28, 3.5), fillP(0xAA000000));
+        canvas.drawRect(Rect.fromLTWH(a.x - 14, a.y - 24, 28 * frac, 3.5), fillP(0xFF6AC8FF));
+      }
+      final tp = cachedText(a.def.kanji, 0xCCFFFFFF, 10);
+      tp.paint(canvas, Offset(a.x - tp.width / 2, a.y - 38));
+    }
+
+    // player
+    final p = g.player;
+    if (p.rageT > 0) glow(canvas, p.x, p.y, 34, 0xFFFF4A2A, alpha: 0.7);
+    if (p.hasteT > 0) glow(canvas, p.x, p.y, 30, 0xFF6AC8FF, alpha: 0.5);
+    // laser sight
+    final sx = p.x + math.cos(p.face) * 30, sy = p.y + math.sin(p.face) * 30;
+    canvas.drawLine(Offset(sx, sy), Offset(sx + math.cos(p.face) * 90, sy + math.sin(p.face) * 90), strokeP(0x22FFE08A, 1.5));
+    canvas.save();
+    canvas.translate(p.x, p.y);
+    drawAvatar(canvas, p.def,
+        angle: p.face, walk: p.walkT, weapon: p.weaponId, flash: p.hitFlash, shield: p.shieldT > 0, swing: p.swingT / 0.22, swingDir: p.swingDir);
+    canvas.restore();
+    glow(canvas, p.x, p.y - 22, 6, 0xFFFFE08A, alpha: 0.6);
+
+    // bullets
+    for (final b in g.bullets) {
+      final t = b.maxLife > 0 ? clampD(1 - b.life / b.maxLife, 0, 1) : 0.0;
+      final h = b.lob && !b.landed ? math.sin(kPi * t) * 46 : 0.0;
+      drawBullet(canvas, b.style, b.color, b.size, b.vx, b.vy, b.px, b.py, b.x, b.y, t: t, h: h, landed: b.landed, clock: g.clock);
+    }
+
+    // particles
+    for (final pt in g.particles.items) {
+      if (pt.x < view.left || pt.x > view.right || pt.y < view.top || pt.y > view.bottom) continue;
+      final t = pt.t;
+      final col = mixColor(pt.c0, pt.c1, t);
+      final sz = lerpD(pt.s0, pt.s1, t);
+      switch (pt.kind) {
+        case 0:
+          canvas.drawCircle(Offset(pt.x, pt.y), sz * 1.7, fillP(withAlpha(col, ((col >> 24) & 0xFF) / 255 * 0.3)));
+          canvas.drawCircle(Offset(pt.x, pt.y), sz, fillP(col));
+          break;
+        case 1:
+        case 5:
+          canvas.drawCircle(Offset(pt.x, pt.y), sz, fillP(col));
+          break;
+        case 2:
+          canvas.drawLine(Offset(pt.x, pt.y), Offset(pt.x - math.cos(pt.rot) * sz, pt.y - math.sin(pt.rot) * sz), strokeP(col, 2));
+          break;
+        case 3:
+          canvas.drawCircle(Offset(pt.x, pt.y), sz, strokeP(col, 3 * (1 - t) + 1));
+          break;
+        case 6:
+          canvas.drawArc(Rect.fromCircle(center: Offset(pt.x, pt.y), radius: sz), pt.rot - 0.9, 1.8, false, strokeP(col, 8 * (1 - t) + 2));
+          break;
+        default:
+          drawPetal(canvas, pt.x, pt.y, sz, pt.rot, col);
+      }
+    }
+
+    // floating numbers
+    for (final f in g.floats) {
+      final a = clampD(f.life / f.maxLife * 1.6, 0, 1);
+      final tp = cachedText(f.text, withAlpha(f.color, a), f.size);
+      tp.paint(canvas, Offset(f.x - tp.width / 2, f.y - tp.height / 2));
+    }
+
+    // ping marker
+    if (g.pingT > 0) {
+      final pulse = (g.clock * 1.4) % 1;
+      canvas.drawCircle(Offset(g.pingX, g.pingY), 14 + pulse * 40, strokeP(withAlpha(0xFFFFE08A, 1 - pulse), 3));
+      drawBlossom(canvas, g.pingX, g.pingY, 12, 0xFFFFC2D1, rot: g.clock * 2);
+      final tp = cachedText('集合', 0xFFFFE08A, 13);
+      tp.paint(canvas, Offset(g.pingX - tp.width / 2, g.pingY - 34));
+    }
+    canvas.restore();
+
+    // ───── screen-space ─────
+    final rect = Offset.zero & size;
+    final pc = Offset(size.width / 2 + (p.x - g.camX) * zoom, size.height / 2 + (p.y - g.camY) * zoom);
+    if (m.night > 0) {
+      final sh = RadialGradient(colors: [const Color(0x00000000), Color.fromARGB((m.night * 215).round(), 8, 10, 34)], stops: const [0.2, 1.0])
+          .createShader(Rect.fromCircle(center: pc, radius: size.height * 0.85));
+      canvas.drawRect(rect, Paint()..shader = sh);
+    }
+    final vg = RadialGradient(colors: const [Color(0x00000000), Color(0x55100008)], stops: const [0.55, 1.0])
+        .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.62));
+    canvas.drawRect(rect, Paint()..shader = vg);
+    if (g.hurtFlash > 0) {
+      final hf = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((g.hurtFlash * 140).round(), 200, 20, 30)], stops: const [0.5, 1.0])
+          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
+      canvas.drawRect(rect, Paint()..shader = hf);
+    }
+    if (g.player.rageT > 0) {
+      canvas.drawRect(rect, Paint()..color = const Color(0x14FF3A1A));
+    }
+
+    if (g.hordeActive && g.hordeWarnT > 0) {
+      final pulse = 0.5 + 0.5 * math.sin(g.clock * 8);
+      final hv = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((60 + pulse * 90).round(), 200, 20, 30)], stops: const [0.45, 1.0])
+          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
+      canvas.drawRect(rect, Paint()..shader = hv);
+    }
+    _drawObjectiveArrow(canvas, size, zoom, pc);
+
+    // crosshair
+    if (g.phase == Phase.playing) {
+      final mp = mouse.value;
+      final spin = g.clock * 1.5;
+      canvas.drawCircle(mp, 11, strokeP(0xCCFFC2D1, 1.6));
+      for (var i = 0; i < 4; i++) {
+        final a = spin + i * kPi / 2;
+        canvas.drawLine(mp + Offset(math.cos(a) * 14, math.sin(a) * 14), mp + Offset(math.cos(a) * 20, math.sin(a) * 20), strokeP(0xFFFFE08A, 2));
+      }
+      canvas.drawCircle(mp, 1.8, fillP(0xFFFFFFFF));
+      if (p.reloadT > 0) {
+        final total = p.weapon.reload * p.reloadMul;
+        canvas.drawArc(Rect.fromCircle(center: mp, radius: 17), -kPi / 2, (1 - p.reloadT / total) * kTau, false, strokeP(0xFF9FD3FF, 3));
+      }
+    }
+  }
+
+  /// Floors of the start room and the glowing safe room (campaign).
+  void _drawRooms(Canvas canvas, World w, Rect view, double t) {
+    if (w.hasStartRoom) {
+      final r = Rect.fromLTRB(w.startX0 + 18, w.startY0 + 18, w.startX1 - 18, w.startY1 - 18);
+      if (r.overlaps(view)) {
+        canvas.drawRect(r, fillP(0x33FFE3EA));
+        for (var y = r.top; y < r.bottom; y += 64) {
+          canvas.drawLine(Offset(r.left, y), Offset(r.right, y), strokeP(0x22FFFFFF, 1.5));
+        }
+        final tp = cachedText('出発', 0x55FFFFFF, 48);
+        tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2));
+      }
+    }
+    if (w.hasSafeRoom) {
+      final r = Rect.fromLTRB(w.safeX0, w.safeY0, w.safeX1, w.safeY1);
+      if (r.inflate(300).overlaps(view)) {
+        final pulse = 0.5 + 0.5 * math.sin(t * 2.4);
+        canvas.drawRect(r, fillP(0x4466E08A));
+        glow(canvas, r.center.dx, r.center.dy, 260, 0xFF9CFFB0, alpha: 0.35 + 0.2 * pulse);
+        canvas.drawRect(r.deflate(8), strokeP(withAlpha(0xFF9CFFB0, 0.4 + 0.4 * pulse), 5));
+        for (var i = 0; i < 8; i++) {
+          final a = t * 0.3 + i * kTau / 8;
+          drawBlossom(canvas, r.center.dx + math.cos(a) * 150, r.center.dy + math.sin(a) * 120, 14, 0xAAFFC2D1, rot: a);
+        }
+        final tp = cachedText('安全', 0x88FFFFFF, 84);
+        tp.paint(canvas, Offset(r.center.dx - tp.width / 2, r.center.dy - tp.height / 2));
+        final sub = cachedText('SAFE ROOM', 0xAACFFFE0, 20);
+        sub.paint(canvas, Offset(r.center.dx - sub.width / 2, r.center.dy + 52));
+        // doorway beacon
+        glow(canvas, w.safeX0 - 40, w.safeDoorY, 70 + 12 * pulse, 0xFF9CFFB0, alpha: 0.6);
+      }
+    }
+  }
+
+  /// Screen-edge compass pointing at the safe room.
+  void _drawObjectiveArrow(Canvas canvas, Size size, double zoom, Offset pc) {
+    final w = g.world;
+    if (!g.isCampaign || g.finalStand || g.stageDone || !w.hasSafeRoom || g.phase != Phase.playing) return;
+    final tx = size.width / 2 + (w.safeCx - g.camX) * zoom, ty = size.height / 2 + (w.safeDoorY - g.camY) * zoom;
+    final margin = 70.0;
+    final inside = tx > margin && tx < size.width - margin && ty > margin && ty < size.height - margin;
+    if (inside) return;
+    final c = Offset(size.width / 2, size.height / 2);
+    final dir = Offset(tx - c.dx, ty - c.dy);
+    final len = dir.distance;
+    if (len < 1) return;
+    final u = Offset(dir.dx / len, dir.dy / len);
+    // clamp to a rounded rectangle inside the screen
+    final sx = (size.width / 2 - margin) / (u.dx.abs() < 1e-3 ? 1e-3 : u.dx.abs());
+    final sy = (size.height / 2 - margin) / (u.dy.abs() < 1e-3 ? 1e-3 : u.dy.abs());
+    final pos = c + u * math.min(sx, sy);
+    final ang = math.atan2(u.dy, u.dx);
+    canvas.save();
+    canvas.translate(pos.dx, pos.dy);
+    canvas.rotate(ang);
+    final bob = 4 * math.sin(g.clock * 5);
+    canvas.drawPath(
+        Path()
+          ..moveTo(22 + bob, 0)
+          ..lineTo(-8 + bob, -14)
+          ..lineTo(0 + bob, 0)
+          ..lineTo(-8 + bob, 14)
+          ..close(),
+        fillP(0xFF9CFFB0));
+    canvas.restore();
+    final label = cachedText('安全  ${(g.safeRoomDistance / 10).round()} m', 0xFFCFFFE0, 14);
+    label.paint(canvas, Offset(pos.dx - label.width / 2, pos.dy + 18));
+  }
+
+  @override
+  bool shouldRepaint(covariant GamePainter oldDelegate) => true;
+}
+
+/// Falling sakura petals in screen space (menus and gameplay).
+class PetalOverlayPainter extends CustomPainter {
+  final PetalField field;
+  final double alpha;
+  PetalOverlayPainter(this.field, Listenable repaint, {this.alpha = 1}) : super(repaint: repaint);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final p in field.petals) {
+      final flutter = 0.45 + 0.55 * math.cos(p.phase * 1.3).abs();
+      canvas.save();
+      canvas.translate(p.x * size.width, p.y * size.height);
+      canvas.rotate(p.rot);
+      canvas.scale(p.size * 0.8 * flutter, p.size);
+      canvas.drawPath(_petal, fillP(withAlpha(p.color, 0.85 * alpha)));
+      canvas.restore();
+    }
+  }
+
+  static final Path _petal = Path()
+    ..moveTo(0, 1)
+    ..cubicTo(-1.0, 0.5, -0.95, -0.8, -0.22, -1.0)
+    ..lineTo(0, -0.62)
+    ..lineTo(0.22, -1.0)
+    ..cubicTo(0.95, -0.8, 1.0, 0.5, 0, 1)
+    ..close();
+
+  @override
+  bool shouldRepaint(covariant PetalOverlayPainter oldDelegate) => true;
+}

@@ -1,0 +1,97 @@
+import 'dart:convert';
+
+import 'campaign.dart';
+import 'data.dart';
+
+class SaveData {
+  int honor = 0;
+  int totalKills = 0;
+  int runs = 0;
+  int bestWaveAll = 0;
+  int meleeKills = 0, burnKills = 0;
+  List<int> campCleared = List<int>.filled(kCampaigns.length, 0); // stages cleared per campaign
+  List<int> bestWave = List<int>.filled(kMaps.length, 0);
+  Set<int> avatars = {0, 1, 2};
+  Map<String, int> dojo = {};
+  Set<String> ach = {};
+  int lastAvatar = 0, lastMap = 0, lastDiff = 0;
+  double sfxVol = 0.8, musicVol = 0.5;
+  Map<String, int> keys = {}; // action -> LogicalKeyboardKey.keyId (filled by the UI layer)
+
+  int dojoLevel(String id) => dojo[id] ?? 0;
+
+  bool mapUnlocked(int i) {
+    if (i <= 0) return true;
+    return bestWave[i - 1] >= kMaps[i].unlockWave;
+  }
+
+  int get unlockedMaps {
+    var n = 0;
+    for (var i = 0; i < kMaps.length; i++) {
+      if (mapUnlocked(i)) n++;
+    }
+    return n;
+  }
+
+  bool campaignUnlocked(int c) => c <= 0 || campCleared[c - 1] >= kCampaigns[c - 1].stageCount;
+  bool campaignDone(int c) => campCleared[c] >= kCampaigns[c].stageCount;
+  bool stageUnlocked(int c, int s) => campaignUnlocked(c) && s <= campCleared[c];
+
+  Map<String, dynamic> toJson() => {
+        'meleeKills': meleeKills,
+        'burnKills': burnKills,
+        'campCleared': campCleared,
+        'honor': honor,
+        'totalKills': totalKills,
+        'runs': runs,
+        'bestWaveAll': bestWaveAll,
+        'bestWave': bestWave,
+        'avatars': avatars.toList(),
+        'dojo': dojo,
+        'ach': ach.toList(),
+        'lastAvatar': lastAvatar,
+        'lastMap': lastMap,
+        'lastDiff': lastDiff,
+        'sfxVol': sfxVol,
+        'musicVol': musicVol,
+        'keys': keys,
+      };
+
+  String encode() => const JsonEncoder.withIndent(' ').convert(toJson());
+
+  static SaveData decode(String text) {
+    final s = SaveData();
+    try {
+      final j = jsonDecode(text) as Map<String, dynamic>;
+      s.honor = (j['honor'] ?? 0) as int;
+      s.totalKills = (j['totalKills'] ?? 0) as int;
+      s.runs = (j['runs'] ?? 0) as int;
+      s.bestWaveAll = (j['bestWaveAll'] ?? 0) as int;
+      s.meleeKills = (j['meleeKills'] ?? 0) as int;
+      s.burnKills = (j['burnKills'] ?? 0) as int;
+      final cc = (j['campCleared'] as List?)?.map((e) => (e as num).toInt()).toList() ?? [];
+      for (var i = 0; i < s.campCleared.length && i < cc.length; i++) {
+        s.campCleared[i] = cc[i];
+      }
+      final bw = (j['bestWave'] as List?)?.map((e) => (e as num).toInt()).toList() ?? [];
+      for (var i = 0; i < s.bestWave.length && i < bw.length; i++) {
+        s.bestWave[i] = bw[i];
+      }
+      final av = (j['avatars'] as List?)?.map((e) => (e as num).toInt()).toSet();
+      if (av != null && av.isNotEmpty) s.avatars = av..addAll({0, 1, 2});
+      final dj = j['dojo'] as Map?;
+      if (dj != null) s.dojo = dj.map((k, v) => MapEntry(k as String, (v as num).toInt()));
+      s.ach = ((j['ach'] as List?) ?? []).map((e) => e as String).toSet();
+      s.lastAvatar = (j['lastAvatar'] ?? 0) as int;
+      s.lastMap = (j['lastMap'] ?? 0) as int;
+      s.lastDiff = (j['lastDiff'] ?? 0) as int;
+      s.sfxVol = ((j['sfxVol'] ?? 0.8) as num).toDouble();
+      s.musicVol = ((j['musicVol'] ?? 0.5) as num).toDouble();
+      final ks = j['keys'] as Map?;
+      if (ks != null) s.keys = ks.map((k, v) => MapEntry(k as String, (v as num).toInt()));
+    } catch (_) {
+      return SaveData();
+    }
+    return s;
+  }
+}

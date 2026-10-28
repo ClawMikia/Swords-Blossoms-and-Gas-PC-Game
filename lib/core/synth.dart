@@ -1,0 +1,470 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'math.dart';
+
+/// Procedural audio. Everything is rendered to 16-bit mono WAV byte arrays at start-up — no audio assets.
+const int kRate = 22050;
+
+class _Buf {
+  final Float64List d;
+  final bool wrap;
+  _Buf(int n, {this.wrap = false}) : d = Float64List(n);
+  int get n => d.length;
+  void add(int i, double v) {
+    if (wrap) {
+      d[i % d.length] += v;
+    } else if (i >= 0 && i < d.length) {
+      d[i] += v;
+    }
+  }
+}
+
+class _S {
+  final math.Random rng = math.Random(42);
+  double noise() => rng.nextDouble() * 2 - 1;
+
+  /// Karplus–Strong plucked string (koto / shamisen).
+  void pluck(_Buf b, double t0, double freq, double dur, double amp, {double decay = 0.996, double bright = 0.5}) {
+    final n = math.max(2, (kRate / freq).round());
+    final line = Float64List(n);
+    var lp = 0.0;
+    for (var i = 0; i < n; i++) {
+      lp = lp * (1 - bright) + noise() * bright;
+      line[i] = lp * 1.6;
+    }
+    final len = (dur * kRate).round();
+    final s0 = (t0 * kRate).round();
+    var idx = 0;
+    for (var i = 0; i < len; i++) {
+      final cur = line[idx];
+      final nxt = line[(idx + 1) % n];
+      line[idx] = decay * 0.5 * (cur + nxt);
+      b.add(s0 + i, cur * amp * (i < 40 ? i / 40 : 1.0));
+      idx = (idx + 1) % n;
+    }
+  }
+
+  void taiko(_Buf b, double t0, double amp, {double pitch = 1.0}) {
+    final s0 = (t0 * kRate).round();
+    final len = (0.5 * kRate).round();
+    var ph = 0.0;
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate;
+      final f = (55 + 110 * math.exp(-t * 14)) * pitch;
+      ph += kTau * f / kRate;
+      var v = math.sin(ph) * math.exp(-t * 7);
+      v += noise() * math.exp(-t * 55) * 0.45;
+      b.add(s0 + i, v * amp);
+    }
+  }
+
+  void tick(_Buf b, double t0, double amp, {double freq = 1800, double k = 60}) {
+    final s0 = (t0 * kRate).round();
+    final len = (0.12 * kRate).round();
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate;
+      b.add(s0 + i, (math.sin(kTau * freq * t) * 0.8 + noise() * 0.2) * math.exp(-t * k) * amp);
+    }
+  }
+
+  void gong(_Buf b, double t0, double amp, {double base = 110, double dur = 2.0}) {
+    final s0 = (t0 * kRate).round();
+    final len = (dur * kRate).round();
+    const parts = [1.0, 1.51, 2.04, 2.67, 3.4];
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate;
+      var v = 0.0;
+      for (var p = 0; p < parts.length; p++) {
+        v += math.sin(kTau * base * parts[p] * t + p) * math.exp(-t * (1.4 + p * 0.9)) / (1 + p * 0.6);
+      }
+      b.add(s0 + i, v * amp * (i < 60 ? i / 60 : 1.0));
+    }
+  }
+
+  /// Shakuhachi-like breathy flute.
+  void flute(_Buf b, double t0, double freq, double dur, double amp) {
+    final s0 = (t0 * kRate).round();
+    final len = (dur * kRate).round();
+    var ph = 0.0;
+    var lp = 0.0;
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate;
+      final env = math.min(1.0, t / 0.12) * math.min(1.0, (dur - t) / 0.25).clamp(0.0, 1.0);
+      final vib = 1 + 0.006 * math.sin(kTau * 5.2 * t) * math.min(1.0, t / 0.4);
+      ph += kTau * freq * vib / kRate;
+      lp = lp * 0.7 + noise() * 0.3;
+      final v = math.sin(ph) * 0.8 + math.sin(ph * 2) * 0.12 + lp * 0.22;
+      b.add(s0 + i, v * env * amp);
+    }
+  }
+
+  void burst(_Buf b, double t0, double dur, double amp, {double decay = 20, double smooth = 0.0}) {
+    final s0 = (t0 * kRate).round();
+    final len = (dur * kRate).round();
+    var lp = 0.0;
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate;
+      lp = lp * smooth + noise() * (1 - smooth);
+      b.add(s0 + i, lp * math.exp(-t * decay) * amp);
+    }
+  }
+
+  /// Oscillator with frequency sweep. wave: 0 sine, 1 saw, 2 square.
+  void sweep(_Buf b, double t0, double dur, double f0, double f1, double amp, {double decay = 10, int wave = 0, double vib = 0}) {
+    final s0 = (t0 * kRate).round();
+    final len = (dur * kRate).round();
+    var ph = 0.0;
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate, u = i / len;
+      final f = f0 * math.pow(f1 / f0, u) * (1 + vib * math.sin(kTau * 7 * t));
+      ph += kTau * f / kRate;
+      double v;
+      if (wave == 1) {
+        v = ((ph / kTau) % 1.0) * 2 - 1;
+      } else if (wave == 2) {
+        v = math.sin(ph) >= 0 ? 0.7 : -0.7;
+      } else {
+        v = math.sin(ph);
+      }
+      b.add(s0 + i, v * math.exp(-t * decay) * amp * (i < 30 ? i / 30 : 1.0));
+    }
+  }
+
+  void bell(_Buf b, double t0, double freq, double amp, {double dur = 0.6}) {
+    final s0 = (t0 * kRate).round();
+    final len = (dur * kRate).round();
+    for (var i = 0; i < len; i++) {
+      final t = i / kRate;
+      final v = math.sin(kTau * freq * t) * math.exp(-t * 7) + 0.4 * math.sin(kTau * freq * 2.76 * t) * math.exp(-t * 14);
+      b.add(s0 + i, v * amp);
+    }
+  }
+}
+
+Uint8List _wav(Float64List s, {double peak = 0.8}) {
+  var mx = 0.0;
+  for (final v in s) {
+    final a = v.abs();
+    if (a > mx) mx = a;
+  }
+  final k = mx > 0 ? peak / mx : 1.0;
+  final n = s.length;
+  final bytes = Uint8List(44 + n * 2);
+  final bd = ByteData.view(bytes.buffer);
+  void str(int off, String t) {
+    for (var i = 0; i < t.length; i++) {
+      bytes[off + i] = t.codeUnitAt(i);
+    }
+  }
+
+  str(0, 'RIFF');
+  bd.setUint32(4, 36 + n * 2, Endian.little);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  bd.setUint32(16, 16, Endian.little);
+  bd.setUint16(20, 1, Endian.little);
+  bd.setUint16(22, 1, Endian.little);
+  bd.setUint32(24, kRate, Endian.little);
+  bd.setUint32(28, kRate * 2, Endian.little);
+  bd.setUint16(32, 2, Endian.little);
+  bd.setUint16(34, 16, Endian.little);
+  str(36, 'data');
+  bd.setUint32(40, n * 2, Endian.little);
+  for (var i = 0; i < n; i++) {
+    var v = s[i] * k;
+    // soft clip
+    v = v / (1 + v.abs() * 0.15);
+    bd.setInt16(44 + i * 2, (v.clamp(-1.0, 1.0) * 32000).round(), Endian.little);
+  }
+  return bytes;
+}
+
+// Pentatonic note tables (Hz)
+const List<double> _yo = [146.83, 164.81, 196.0, 220.0, 246.94, 293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25]; // D yo scale
+const List<double> _in = [82.41, 87.31, 110.0, 123.47, 130.81, 164.81, 174.61, 220.0, 246.94, 261.63, 329.63, 349.23]; // E miyako-bushi
+
+Map<String, Uint8List> _buildSfx(_S s) {
+  final out = <String, Uint8List>{};
+  Uint8List make(double dur, void Function(_Buf b) f, {double peak = 0.8}) {
+    final b = _Buf((dur * kRate).round());
+    f(b);
+    return _wav(b.d, peak: peak);
+  }
+
+  out['shoot_pistol'] = make(0.18, (b) {
+    s.burst(b, 0, 0.14, 0.8, decay: 30, smooth: 0.3);
+    s.sweep(b, 0, 0.12, 900, 180, 0.8, decay: 25);
+  });
+  out['shoot_rifle'] = make(0.3, (b) {
+    s.burst(b, 0, 0.22, 0.9, decay: 18, smooth: 0.5);
+    s.sweep(b, 0, 0.25, 600, 90, 1.0, decay: 14);
+  });
+  out['shoot_bow'] = make(0.45, (b) {
+    s.pluck(b, 0, 196, 0.4, 1.0, decay: 0.99, bright: 0.9);
+    s.burst(b, 0.02, 0.2, 0.25, decay: 12, smooth: 0.85);
+  });
+  out['shoot_shotgun'] = make(0.4, (b) {
+    s.burst(b, 0, 0.35, 1.0, decay: 12, smooth: 0.25);
+    s.sweep(b, 0, 0.3, 200, 50, 1.1, decay: 12);
+  });
+  out['shoot_smg'] = make(0.1, (b) {
+    s.burst(b, 0, 0.07, 0.8, decay: 45, smooth: 0.2);
+    s.sweep(b, 0, 0.08, 800, 300, 0.6, decay: 40);
+  });
+  out['shoot_cannon'] = make(0.8, (b) {
+    s.sweep(b, 0, 0.7, 160, 38, 1.2, decay: 5);
+    s.burst(b, 0, 0.5, 0.8, decay: 7, smooth: 0.7);
+  });
+  out['shoot_rail'] = make(0.5, (b) {
+    s.sweep(b, 0, 0.45, 2400, 160, 0.8, decay: 7, wave: 1);
+    s.sweep(b, 0, 0.3, 90, 60, 0.9, decay: 10);
+    s.burst(b, 0, 0.1, 0.5, decay: 30);
+  });
+  out['shoot_gas'] = make(0.2, (b) {
+    s.burst(b, 0, 0.18, 0.7, decay: 14, smooth: 0.75);
+  });
+  out['impact'] = make(0.1, (b) {
+    s.burst(b, 0, 0.08, 0.7, decay: 45, smooth: 0.1);
+  });
+  out['zhit'] = make(0.14, (b) {
+    s.sweep(b, 0, 0.12, 190, 80, 0.9, decay: 25);
+    s.burst(b, 0, 0.06, 0.4, decay: 50, smooth: 0.5);
+  });
+  out['melee'] = make(0.18, (b) {
+    s.sweep(b, 0, 0.16, 240, 70, 1.0, decay: 18);
+    s.burst(b, 0, 0.05, 0.5, decay: 60);
+  });
+  out['zdie'] = make(0.5, (b) {
+    s.sweep(b, 0, 0.45, 170, 55, 0.7, decay: 6, wave: 1, vib: 0.05);
+    s.burst(b, 0, 0.2, 0.3, decay: 14, smooth: 0.6);
+  });
+  out['hurt'] = make(0.25, (b) {
+    s.sweep(b, 0, 0.22, 420, 140, 0.8, decay: 10, wave: 2);
+    s.burst(b, 0, 0.1, 0.3, decay: 30, smooth: 0.4);
+  });
+  out['explosion'] = make(1.0, (b) {
+    s.burst(b, 0, 0.9, 1.0, decay: 4.5, smooth: 0.82);
+    s.sweep(b, 0, 0.8, 120, 28, 1.3, decay: 4.5);
+  });
+  out['break'] = make(0.3, (b) {
+    s.burst(b, 0, 0.25, 0.7, decay: 14, smooth: 0.3);
+    s.tick(b, 0.03, 0.4, freq: 700);
+    s.tick(b, 0.08, 0.3, freq: 500);
+  });
+  out['coin'] = make(0.3, (b) {
+    s.bell(b, 0, 1318, 0.8, dur: 0.25);
+    s.bell(b, 0.07, 1760, 0.8, dur: 0.25);
+  });
+  out['pickup'] = make(0.5, (b) {
+    for (var i = 0; i < 3; i++) {
+      s.bell(b, i * 0.08, _yo[7 + i] * 2, 0.7, dur: 0.4);
+    }
+  });
+  out['levelup'] = make(1.4, (b) {
+    for (var i = 0; i < 6; i++) {
+      s.pluck(b, i * 0.1, _yo[5 + (i % 5)], 0.9, 0.8, decay: 0.997);
+    }
+    s.gong(b, 0.5, 0.35, base: 146.83, dur: 0.9);
+  });
+  out['wave_start'] = make(2.2, (b) {
+    s.taiko(b, 0, 1.0);
+    s.taiko(b, 0.35, 0.8, pitch: 1.1);
+    s.taiko(b, 0.7, 1.0);
+    s.gong(b, 0.7, 0.5, base: 98, dur: 1.5);
+  });
+  out['wave_clear'] = make(1.6, (b) {
+    const seq = [0, 2, 4, 6, 8];
+    for (var i = 0; i < seq.length; i++) {
+      s.pluck(b, i * 0.14, _yo[seq[i]], 0.9, 0.8, decay: 0.997);
+    }
+    s.flute(b, 0.6, 587.33, 0.9, 0.5);
+  });
+  out['boss'] = make(2.6, (b) {
+    for (var i = 0; i < 4; i++) {
+      s.taiko(b, i * 0.3, 1.1, pitch: 0.8);
+    }
+    s.gong(b, 1.2, 0.7, base: 73, dur: 1.4);
+    s.sweep(b, 0.4, 1.8, 90, 40, 0.5, decay: 1.5, wave: 1, vib: 0.03);
+  });
+  out['boss_roar'] = make(1.0, (b) {
+    s.sweep(b, 0, 0.9, 110, 40, 0.9, decay: 2.5, wave: 1, vib: 0.06);
+    s.burst(b, 0, 0.6, 0.35, decay: 4, smooth: 0.8);
+  });
+  out['boss_die'] = make(1.8, (b) {
+    s.burst(b, 0, 1.2, 0.9, decay: 3, smooth: 0.8);
+    s.sweep(b, 0, 1.2, 100, 25, 1.2, decay: 2.5);
+    s.gong(b, 0.2, 0.6, base: 82, dur: 1.6);
+  });
+  out['click'] = make(0.1, (b) {
+    s.tick(b, 0, 0.9, freq: 1500, k: 55);
+  });
+  out['hover'] = make(0.06, (b) {
+    s.tick(b, 0, 0.5, freq: 2400, k: 90);
+  }, peak: 0.4);
+  out['buy'] = make(0.4, (b) {
+    s.bell(b, 0, 1568, 0.8, dur: 0.3);
+    s.tick(b, 0, 0.5, freq: 1200);
+    s.bell(b, 0.09, 2093, 0.7, dur: 0.3);
+  });
+  out['reload'] = make(0.45, (b) {
+    s.tick(b, 0, 0.8, freq: 900, k: 50);
+    s.tick(b, 0.22, 0.9, freq: 1300, k: 50);
+  });
+  out['reload_done'] = make(0.15, (b) {
+    s.tick(b, 0, 1.0, freq: 1100, k: 45);
+  });
+  out['dash'] = make(0.3, (b) {
+    s.burst(b, 0, 0.25, 0.7, decay: 9, smooth: 0.9);
+    s.sweep(b, 0, 0.2, 500, 1400, 0.2, decay: 12);
+  });
+  out['revive'] = make(1.2, (b) {
+    for (var i = 0; i < 5; i++) {
+      s.bell(b, i * 0.09, _yo[6 + i] * 2, 0.7, dur: 0.6);
+    }
+  });
+  out['ally_down'] = make(0.5, (b) {
+    s.sweep(b, 0, 0.45, 330, 90, 0.8, decay: 6, wave: 2);
+  });
+  out['ping'] = make(0.5, (b) {
+    s.bell(b, 0, 880, 0.7, dur: 0.4);
+    s.bell(b, 0.12, 1318, 0.7, dur: 0.4);
+  });
+  out['achievement'] = make(1.8, (b) {
+    for (var i = 0; i < 3; i++) {
+      s.pluck(b, i * 0.05, _yo[5 + i * 2], 1.2, 0.8, decay: 0.998);
+    }
+    s.gong(b, 0.1, 0.4, base: 196, dur: 1.5);
+    s.bell(b, 0.3, 1568, 0.5, dur: 0.8);
+  });
+  out['gameover'] = make(3.0, (b) {
+    const seq = [9, 7, 5, 3, 1];
+    for (var i = 0; i < seq.length; i++) {
+      s.pluck(b, i * 0.3, _yo[seq[i]], 1.2, 0.8, decay: 0.998);
+    }
+    s.taiko(b, 1.6, 1.0, pitch: 0.75);
+    s.gong(b, 1.6, 0.6, base: 73, dur: 1.4);
+  });
+  out['spit'] = make(0.3, (b) {
+    s.sweep(b, 0, 0.25, 260, 800, 0.6, decay: 9, vib: 0.1);
+    s.burst(b, 0, 0.2, 0.4, decay: 12, smooth: 0.7);
+  });
+  out['gas_burst'] = make(0.5, (b) {
+    s.burst(b, 0, 0.45, 0.7, decay: 6, smooth: 0.8);
+  });
+  // fallbacks for weapons that normally use the uploaded sound files (used if the files are missing)
+  out['shoot_melee'] = make(0.3, (b) {
+    s.burst(b, 0, 0.25, 0.6, decay: 10, smooth: 0.88);
+    s.sweep(b, 0, 0.22, 700, 1800, 0.25, decay: 12);
+  });
+  out['shoot_flame'] = make(0.5, (b) {
+    s.burst(b, 0, 0.45, 0.8, decay: 4, smooth: 0.7);
+  });
+  out['shoot_grenade'] = make(0.3, (b) {
+    s.burst(b, 0, 0.25, 0.5, decay: 10, smooth: 0.9);
+    s.sweep(b, 0, 0.2, 300, 120, 0.4, decay: 14);
+  });
+  out['shoot_launcher'] = make(0.5, (b) {
+    s.sweep(b, 0, 0.4, 220, 60, 1.0, decay: 8);
+    s.burst(b, 0, 0.15, 0.6, decay: 25, smooth: 0.4);
+  });
+  out['shoot_rocket'] = make(0.8, (b) {
+    s.burst(b, 0, 0.7, 0.8, decay: 3.5, smooth: 0.85);
+    s.sweep(b, 0, 0.5, 180, 70, 0.8, decay: 5);
+  });
+  out['horde_siren'] = make(3.2, (b) {
+    for (var i = 0; i < 3; i++) {
+      s.sweep(b, i * 1.0, 0.5, 320, 760, 0.55, decay: 1.2, wave: 2);
+      s.sweep(b, i * 1.0 + 0.5, 0.5, 760, 320, 0.55, decay: 1.2, wave: 2);
+    }
+    s.taiko(b, 0, 0.8, pitch: 0.7);
+    s.taiko(b, 1.0, 0.8, pitch: 0.7);
+    s.taiko(b, 2.0, 0.8, pitch: 0.7);
+    s.gong(b, 0.2, 0.4, base: 82, dur: 2.8);
+  });
+  out['stage_clear'] = make(2.6, (b) {
+    const seq = [0, 2, 4, 5, 7, 9];
+    for (var i = 0; i < seq.length; i++) {
+      s.pluck(b, i * 0.16, _yo[seq[i]], 1.4, 0.8, decay: 0.998);
+    }
+    s.taiko(b, 0.9, 0.9);
+    s.gong(b, 0.9, 0.5, base: 98, dur: 1.7);
+    s.flute(b, 1.0, 587.33, 1.4, 0.45);
+  });
+  out['victory'] = make(5.0, (b) {
+    const seq = [0, 2, 4, 5, 7, 9, 10, 11];
+    for (var i = 0; i < seq.length; i++) {
+      s.pluck(b, i * 0.2, _yo[seq[i]], 1.6, 0.8, decay: 0.998);
+    }
+    for (var i = 0; i < 4; i++) {
+      s.taiko(b, 1.8 + i * 0.25, 0.9, pitch: 0.9 + i * 0.08);
+    }
+    s.gong(b, 1.8, 0.7, base: 110, dur: 3.0);
+    s.flute(b, 2.2, 659.25, 2.4, 0.5);
+    for (var i = 0; i < 5; i++) {
+      s.bell(b, 3.0 + i * 0.12, _yo[7 + i % 4] * 2, 0.6, dur: 1.0);
+    }
+  });
+  out['charge'] = make(0.4, (b) {
+    s.sweep(b, 0, 0.35, 90, 260, 0.8, decay: 5, wave: 1, vib: 0.08);
+  });
+  return out;
+}
+
+Uint8List _music(_S s, int kind) {
+  final bpm = [72.0, 132.0, 150.0][kind];
+  final beats = [16, 32, 32][kind];
+  final spb = 60.0 / bpm;
+  final total = beats * spb;
+  final b = _Buf((total * kRate).round(), wrap: true);
+  final rng = math.Random(100 + kind);
+  if (kind == 0) {
+    // calm: koto arpeggios, drone, shakuhachi phrases, gong
+    s.gong(b, 0, 0.5, base: 73.4, dur: 4);
+    for (var i = 0; i < beats * 2; i++) {
+      final note = _yo[3 + rng.nextInt(8)];
+      s.pluck(b, i * spb / 2, note, 1.6, 0.55, decay: 0.9985, bright: 0.4);
+      if (i % 4 == 0) s.pluck(b, i * spb / 2, _yo[rng.nextInt(3)], 2.5, 0.7, decay: 0.9992);
+    }
+    for (var bar = 0; bar < 4; bar += 2) {
+      final t0 = bar * 4 * spb + spb;
+      s.flute(b, t0, _yo[8 + rng.nextInt(3)], spb * 2.5, 0.35);
+      s.flute(b, t0 + spb * 3, _yo[7], spb * 3, 0.3);
+    }
+  } else {
+    final scale = _in;
+    final heavy = kind == 2;
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      if (i % 4 == 0) s.taiko(b, t, 1.0, pitch: heavy ? 0.8 : 1.0);
+      if (i % 4 == 2) s.taiko(b, t, 0.7, pitch: heavy ? 0.9 : 1.1);
+      if (heavy && i % 2 == 1) s.taiko(b, t + spb * 0.5, 0.45, pitch: 1.3);
+      s.tick(b, t + spb * 0.5, 0.25, freq: 2200, k: 80);
+      // shamisen riff: eighth notes
+      for (var h = 0; h < 2; h++) {
+        final idx = (i * 2 + h);
+        final deg = [0, 3, 5, 3, 7, 5, 3, 2][idx % 8] + (heavy ? 0 : 2);
+        final note = scale[deg.clamp(0, scale.length - 1)] * (heavy ? 1.0 : 2.0);
+        s.pluck(b, t + h * spb / 2, note, 0.35, 0.6, decay: 0.993, bright: 0.9);
+      }
+      if (i % 8 == 0) s.gong(b, t, heavy ? 0.5 : 0.3, base: 82.4, dur: 2.2);
+      if (i % 4 == 0) s.pluck(b, t, scale[0], 0.8, 0.8, decay: 0.996, bright: 0.6);
+    }
+    for (var bar = 0; bar < beats ~/ 16; bar++) {
+      s.flute(b, bar * 16 * spb + 4 * spb, scale[heavy ? 9 : 8], 3 * spb, 0.3);
+      s.flute(b, bar * 16 * spb + 10 * spb, scale[heavy ? 10 : 9], 4 * spb, 0.3);
+    }
+  }
+  return _wav(b.d, peak: 0.75);
+}
+
+/// Renders every sound. Keys: `sfx:<name>` and `music:<0|1|2>`. Pure function — safe to run in an isolate.
+Map<String, Uint8List> buildAllAudio() {
+  final s = _S();
+  final out = <String, Uint8List>{};
+  _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
+  for (var i = 0; i < 3; i++) {
+    out['music:$i'] = _music(s, i);
+  }
+  return out;
+}

@@ -1,0 +1,364 @@
+// All static game content. Pure Dart (no Flutter imports) so it can be unit tested headless.
+
+// ───────────────────────── Difficulty ─────────────────────────
+class DiffDef {
+  final String name, kanji, sub;
+  final double hp, dmg, count, speed, coin, honor;
+  const DiffDef(this.name, this.kanji, this.sub, this.hp, this.dmg, this.count, this.speed, this.coin, this.honor);
+}
+
+const List<DiffDef> kDiffs = [
+  DiffDef('Shu', '守', 'Beginner — learn the form', 0.8, 0.7, 0.8, 0.92, 1.0, 0.8),
+  DiffDef('Ha', '破', 'Intermediate — break the form', 1.0, 1.0, 1.0, 1.0, 1.2, 1.2),
+  DiffDef('Ri', '離', 'Expert — leave the form', 1.35, 1.35, 1.3, 1.12, 1.5, 1.8),
+];
+
+// ───────────────────────── Avatars ─────────────────────────
+// hairStyle: 0 topknot, 1 ponytail, 2 kasa hat, 3 kabuto helmet, 4 long hair, 5 headband, 6 bald monk, 7 ninja hood
+class AvatarDef {
+  final String name, kanji, title;
+  final int kimono, hakama, accent, hair, skin, hairStyle;
+  final double hp, speed, dmg, rate;
+  final int cost, startWeapon;
+  const AvatarDef(this.name, this.kanji, this.title, this.kimono, this.hakama, this.accent, this.hair, this.skin,
+      this.hairStyle, this.hp, this.speed, this.dmg, this.rate, this.cost, this.startWeapon);
+}
+
+const List<AvatarDef> kAvatars = [
+  AvatarDef('Musashi', '武蔵', 'Wandering Ronin', 0xFF2E3A59, 0xFF1B1F2E, 0xFFD4A94A, 0xFF111111, 0xFFF0C8A0, 0, 120, 1.0, 1.0, 1.0, 0, 0),
+  AvatarDef('Tomoe', '巴', 'Blade Maiden', 0xFFB3365B, 0xFF3A1F2E, 0xFFFFE3EA, 0xFF1A0E14, 0xFFF7D9C4, 1, 105, 1.08, 1.0, 1.1, 0, 0),
+  AvatarDef('Kenshin', '剣心', 'Scarred Wanderer', 0xFFB5483A, 0xFFEEE6D8, 0xFF7A1F1F, 0xFFB0462E, 0xFFF0C8A0, 5, 110, 1.15, 0.95, 1.05, 0, 0),
+  AvatarDef('Sakura', '桜', 'Kunoichi', 0xFFF4A6BC, 0xFF5A2B45, 0xFFFFFFFF, 0xFF2B1B2E, 0xFFF7D9C4, 4, 95, 1.2, 1.0, 1.15, 300, 4),
+  AvatarDef('Benkei', '弁慶', 'Warrior Monk', 0xFF6B4A2B, 0xFF2A2A2A, 0xFFE0B050, 0xFF222222, 0xFFE2B48C, 6, 170, 0.88, 1.15, 0.9, 400, 3),
+  AvatarDef('Hanzo', '半蔵', 'Shadow Ninja', 0xFF22252B, 0xFF14161A, 0xFFC8325A, 0xFF14161A, 0xFFE8C8A0, 7, 90, 1.25, 1.05, 1.2, 500, 4),
+  AvatarDef('Yuki', '雪', 'Snow Maiden', 0xFFDDEBFA, 0xFF4B6C9A, 0xFF9FD3FF, 0xFFEFF6FF, 0xFFF8E8E8, 4, 100, 1.05, 1.1, 1.0, 600, 2),
+  AvatarDef('Nobu', '信長', 'Daimyo Lord', 0xFF7A1424, 0xFF1B1010, 0xFFFFD35A, 0xFF111111, 0xFFF0C8A0, 3, 150, 0.95, 1.2, 0.95, 800, 1),
+  AvatarDef('Kasumi', '霞', 'Archer of the Mist', 0xFF3F7F6E, 0xFFEDE3CF, 0xFFFFB7C5, 0xFF1E2A22, 0xFFF7D9C4, 1, 100, 1.1, 1.15, 1.0, 700, 2),
+  AvatarDef('Ryu', '龍', 'Dragon Samurai', 0xFF1F4E5F, 0xFF0E2630, 0xFF4AE0C8, 0xFF0A0A0A, 0xFFF0C8A0, 2, 140, 1.0, 1.25, 1.0, 1200, 1),
+];
+
+// ───────────────────────── Zombies ─────────────────────────
+enum Ability { none, spit, charge, explode, summon, ring }
+
+// acc: 0 none, 1 kabuto, 2 kasa, 3 oni mask, 4 long hair, 5 straw mino, 6 topknot ronin, 7 hachimaki,
+//      8 tengu nose, 9 monk beads, 10 kanzashi geisha, 11 plague beak, 12 crown/horns (boss), 13 skull helm
+class ZombieDef {
+  final String name, kanji;
+  final double hp, speed, dmg, radius;
+  final Ability ab;
+  final int body, cloth, acc, minWave, cost, xp;
+  final bool boss;
+  const ZombieDef(this.name, this.kanji, this.hp, this.speed, this.dmg, this.radius, this.ab, this.body, this.cloth,
+      this.acc, this.minWave, this.cost, this.xp,
+      {this.boss = false});
+}
+
+const List<ZombieDef> kZombies = [
+  ZombieDef('Shambling Villager', '村人', 40, 62, 8, 13, Ability.none, 0xFF8FA37A, 0xFF7B6A4F, 0, 1, 1, 4),
+  ZombieDef('Rotting Footman', '足軽', 55, 70, 10, 13, Ability.none, 0xFF86996F, 0xFF4A5A3A, 1, 1, 1, 5),
+  ZombieDef('Gasping Peasant', '農民', 38, 55, 6, 13, Ability.spit, 0xFF9AB07A, 0xFF8A7A52, 2, 2, 2, 6),
+  ZombieDef('Hungry Monk', '僧', 60, 66, 11, 13, Ability.none, 0xFF93A685, 0xFF8B4A2B, 9, 2, 2, 6),
+  ZombieDef('Straw-Cloak Crawler', '蓑虫', 35, 98, 9, 12, Ability.none, 0xFF7E9468, 0xFFB9A25A, 5, 2, 1, 5),
+  ZombieDef('Ronin Lunger', '浪人', 70, 72, 14, 14, Ability.charge, 0xFF8AA07A, 0xFF3A3F55, 6, 3, 3, 9),
+  ZombieDef('Bloated Bomber', '爆人', 50, 60, 30, 17, Ability.explode, 0xFFA9BC5A, 0xFFB04A3A, 7, 3, 3, 9),
+  ZombieDef('Yurei Wisp', '幽霊', 45, 64, 8, 13, Ability.spit, 0xFFB8D4E8, 0xFFE8EEF4, 4, 4, 3, 10),
+  ZombieDef('Taiko Brute', '太鼓男', 230, 45, 22, 20, Ability.none, 0xFF7F9468, 0xFF8A2A2A, 7, 5, 5, 16),
+  ZombieDef('Geisha Wailer', '芸者', 90, 58, 10, 13, Ability.spit, 0xFFD8C8B8, 0xFFC03A6A, 10, 5, 4, 14),
+  ZombieDef('Oni Mask Slasher', '鬼面', 130, 80, 18, 15, Ability.charge, 0xFF8AA07A, 0xFF5A1F2A, 3, 6, 5, 18),
+  ZombieDef('Tengu Gasser', '天狗', 110, 66, 12, 14, Ability.spit, 0xFFC86A5A, 0xFF2A4A3A, 8, 7, 5, 18),
+  ZombieDef('Armored Kabuto Guard', '鎧武者', 320, 55, 20, 18, Ability.none, 0xFF7A8F68, 0xFF3A3A48, 1, 8, 7, 28),
+  ZombieDef('Onryo Crawler', '怨霊', 150, 78, 16, 14, Ability.charge, 0xFFC8D8D0, 0xFFEEEEEE, 4, 9, 6, 24),
+  ZombieDef('Sumo Titan', '力士', 520, 40, 30, 24, Ability.none, 0xFF9AAA78, 0xFF5A4A3A, 0, 11, 9, 40),
+  ZombieDef('Plague Doctor Monk', '疫医', 170, 56, 14, 15, Ability.summon, 0xFF8FA37A, 0xFF2A2A30, 11, 12, 8, 34),
+  // bosses
+  ZombieDef('Gashadokuro Giant', '餓者髑髏', 2600, 50, 35, 34, Ability.ring, 0xFFE8E4D4, 0xFF4A4A52, 13, 99, 99, 400, boss: true),
+  ZombieDef('Oni Warlord', '鬼将軍', 3400, 60, 40, 30, Ability.charge, 0xFFB04A4A, 0xFF2A1A3A, 12, 99, 99, 500, boss: true),
+  ZombieDef('Nue Plague Beast', '鵺', 3000, 58, 28, 30, Ability.spit, 0xFF6A8F5A, 0xFF3A2A4A, 8, 99, 99, 450, boss: true),
+  ZombieDef('Rokurokubi Matriarch', 'ろくろ首', 3800, 52, 32, 32, Ability.summon, 0xFFD8C0B0, 0xFF7A2A5A, 4, 99, 99, 550, boss: true),
+];
+
+const int kFirstBoss = 16;
+
+// ───────────────────────── Obstacles (40) ─────────────────────────
+class ObstacleDef {
+  final String name, kanji;
+  final int drawer, c1, c2, c3;
+  final double r, hp;
+  final bool explosive;
+  const ObstacleDef(this.name, this.kanji, this.drawer, this.c1, this.c2, this.c3, this.r, this.hp, this.explosive);
+}
+
+class _ObBase {
+  final String name, kanji;
+  final double r, hp;
+  final bool explosive;
+  const _ObBase(this.name, this.kanji, this.r, this.hp, this.explosive);
+}
+
+const List<_ObBase> _obBases = [
+  _ObBase('Stone Lantern', '灯籠', 20, 0, false),
+  _ObBase('Torii Pillar', '鳥居', 24, 0, false),
+  _ObBase('Sake Barrel', '酒樽', 18, 45, false),
+  _ObBase('Wooden Crate', '木箱', 20, 40, false),
+  _ObBase('Bonsai Pot', '盆栽', 22, 0, false),
+  _ObBase('Mossy Boulder', '岩', 26, 0, false),
+  _ObBase('Bamboo Cluster', '竹', 22, 0, false),
+  _ObBase('Taiko Drum', '太鼓', 24, 0, false),
+  _ObBase('Stone Well', '井戸', 28, 0, false),
+  _ObBase('Gas Urn', '毒壺', 18, 25, true),
+];
+
+const List<String> _variantNames = ['Sakura', 'Moss', 'Ink', 'Gold'];
+const List<List<int>> _variantCols = [
+  [0xFFE8A0B4, 0xFF8B5A66, 0xFFFFE3EA],
+  [0xFF6E9B5A, 0xFF3F5A33, 0xFFC5E0A5],
+  [0xFF4A4A55, 0xFF1E1E26, 0xFFB0B0C0],
+  [0xFFD4A94A, 0xFF8A6A1E, 0xFFFFF0B0],
+];
+const List<int> _toxic = [0xFF7AD14A, 0xFFA04AD1, 0xFFE08A3A, 0xFF3AD1C0];
+
+/// 10 drawers x 4 colour variants = 40 obstacle designs. Index = drawer * 4 + variant.
+List<ObstacleDef> _buildObstacles() {
+  final out = <ObstacleDef>[];
+  for (var d = 0; d < _obBases.length; d++) {
+    for (var v = 0; v < 4; v++) {
+      final b = _obBases[d];
+      final c = _variantCols[v];
+      out.add(ObstacleDef('${_variantNames[v]} ${b.name}', b.kanji, d, c[0], c[1], b.explosive ? _toxic[v] : c[2], b.r, b.hp, b.explosive));
+    }
+  }
+  return out;
+}
+
+final List<ObstacleDef> kObstacles = _buildObstacles();
+
+// ───────────────────────── Walls (20) ─────────────────────────
+class WallDef {
+  final String name, kanji;
+  final int pattern, c1, c2, c3;
+  const WallDef(this.name, this.kanji, this.pattern, this.c1, this.c2, this.c3);
+}
+
+const List<String> _wallNames = ['Plank Fence', 'Stone Rampart', 'Shoji Screen', 'Bamboo Fence', 'Plaster Wall'];
+const List<String> _wallKanji = ['木柵', '石垣', '障子', '竹垣', '土塀'];
+const List<String> _wallVariants = ['Cherry', 'Cedar', 'Slate', 'Ivory'];
+const List<List<int>> _wallCols = [
+  [0xFF8B3A3A, 0xFF4F1F1F, 0xFFFFB7C5],
+  [0xFFA9784A, 0xFF5E3F22, 0xFFE8D4A8],
+  [0xFF5C6370, 0xFF2B2F38, 0xFFB8C0D0],
+  [0xFFEDE3CF, 0xFF8C7B5A, 0xFFD4A94A],
+];
+
+List<WallDef> _buildWalls() {
+  final out = <WallDef>[];
+  for (var p = 0; p < 5; p++) {
+    for (var v = 0; v < 4; v++) {
+      final c = _wallCols[v];
+      out.add(WallDef('${_wallVariants[v]} ${_wallNames[p]}', _wallKanji[p], p, c[0], c[1], c[2]));
+    }
+  }
+  return out;
+}
+
+final List<WallDef> kWalls = _buildWalls();
+
+// ───────────────────────── Weapons ─────────────────────────
+// style: 0 glowing round, 1 arrow, 2 pellet, 3 gas puff, 4 cannon shell, 5 rail beam
+// kind: 0 gun/projectile, 1 melee swing, 3 lobbed (grenade / launcher shell)
+// styles: 0 round, 1 arrow, 2 pellet, 3 gas puff, 4 cannon shell, 5 rail beam, 6 flame, 7 rocket, 8 hand grenade, 10 launcher shell
+// mag == 0 means unlimited (melee). burn = burning damage per second applied to zombies. fuse = seconds a landed grenade waits.
+class WeaponDef {
+  final String name, kanji, desc, sfx;
+  final double damage, rate, spread, speed, range, reload, blast, size;
+  final int pellets, mag, pierce, cost, style, color;
+  final int kind;
+  final double reach, arc, burn, fuse;
+  const WeaponDef(this.name, this.kanji, this.desc, this.sfx, this.damage, this.rate, this.pellets, this.spread, this.speed,
+      this.range, this.mag, this.reload, this.pierce, this.blast, this.cost, this.style, this.color, this.size,
+      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0});
+  bool get isMelee => kind == 1;
+  bool get isLob => kind == 3;
+  bool get isFlame => style == 6;
+  bool get infiniteAmmo => mag <= 0;
+}
+
+const List<WeaponDef> kWeapons = [
+  WeaponDef('Hanabi Pistol', '花火', 'Reliable sidearm. Fireworks in a barrel.', 'pistol', 14, 4.0, 1, 0.03, 900, 650, 12, 1.0, 0, 0, 0, 0, 0xFFFFE08A, 3.5),
+  WeaponDef('Tachi-Ju Rifle', '太刀銃', 'Katana-rifle. Long range, hard hitting.', 'rifle', 26, 2.2, 1, 0.015, 1250, 950, 8, 1.4, 1, 0, 250, 0, 0xFFFFC2D1, 4),
+  WeaponDef('Yumi Bow-Rifle', '弓', 'Piercing arrows that skewer lines of foes.', 'bow', 30, 1.7, 1, 0.02, 1000, 900, 6, 1.2, 3, 0, 300, 1, 0xFFE8D4A8, 4),
+  WeaponDef('Kasumi Scatter', '霞', 'Mist of pellets. Devastating up close.', 'shotgun', 9, 1.1, 7, 0.36, 950, 400, 6, 1.6, 0, 0, 350, 2, 0xFFFFB7C5, 3),
+  WeaponDef('Raijin SMG', '雷神', 'Thunder-god rapid fire.', 'smg', 8, 13.0, 1, 0.1, 1000, 600, 40, 1.6, 0, 0, 400, 0, 0xFF9FD3FF, 3),
+  WeaponDef('Ozutsu Cannon', '大筒', 'Hand cannon. Explosive blossoms.', 'cannon', 60, 0.8, 1, 0.02, 650, 800, 3, 2.2, 0, 95, 600, 4, 0xFFFF9A4A, 7),
+  WeaponDef('Kaminari Rail', '雷', 'Lightning lance pierces everything.', 'rail', 90, 0.7, 1, 0.0, 2200, 1200, 4, 2.0, 9, 0, 700, 5, 0xFFB48CFF, 4),
+  WeaponDef('Dokuen Sprayer', '毒炎', 'Short range toxic flame spray.', 'gas', 5, 18.0, 3, 0.26, 520, 270, 100, 2.2, 2, 0, 500, 3, 0xFF8AE04A, 6),
+  // ── melee (8-11) ──
+  WeaponDef('Sakura-Giri Katana', '桜斬', 'Fast sweeping cuts. Never runs dry.', 'melee', 46, 2.6, 1, 0, 0, 0, 0, 0, 99, 0, 200, 0, 0xFFE8EEF4, 4, kind: 1, reach: 84, arc: 1.8),
+  WeaponDef('Nagi-Hana Naginata', '薙刀', 'Long reach polearm sweeps a wide arc.', 'melee', 40, 1.8, 1, 0, 0, 0, 0, 0, 99, 0, 350, 0, 0xFFFFC2D1, 4, kind: 1, reach: 128, arc: 1.4),
+  WeaponDef('Oni Kanabo', '金棒', 'Spiked iron club. Slow, crushing, huge knockback.', 'melee', 120, 0.9, 1, 0, 0, 0, 0, 0, 99, 0, 450, 0, 0xFFFF8A4A, 4, kind: 1, reach: 92, arc: 2.0),
+  WeaponDef('Kunai Flurry', '苦無', 'Twin blades, rapid stabs at close range.', 'melee', 19, 6.5, 1, 0, 0, 0, 0, 0, 99, 0, 300, 0, 0xFF9FD3FF, 4, kind: 1, reach: 62, arc: 1.5),
+  // ── flamethrowers (12-13) ──
+  WeaponDef('Hi-no-Ryu Flamethrower', '火龍', 'Dragon-breath fire. Sets zombies ablaze.', 'flame', 6, 22.0, 1, 0.16, 520, 330, 150, 2.4, 99, 0, 650, 6, 0xFFFF8A2A, 7, burn: 14),
+  WeaponDef('Kagutsuchi Napalm', '迦具土', 'Heavy napalm. Leaves burning ground behind.', 'flame', 9, 15.0, 2, 0.2, 480, 380, 110, 2.6, 99, 0, 1000, 6, 0xFFFF5A1A, 9, burn: 26, reach: 46),
+  // ── grenades, launchers, rockets (14-17) ──
+  WeaponDef('Hanabi-Dama Grenades', '花火玉', 'Lobbed frag grenades with a short fuse.', 'grenade', 125, 0.9, 1, 0.03, 460, 460, 4, 3.0, 0, 135, 500, 8, 0xFF9AD05A, 7, kind: 3, fuse: 0.8),
+  WeaponDef('Oh-Zutsu Grenade Launcher', '臼砲', 'Lobs explosive shells that burst on landing.', 'launcher', 90, 1.5, 1, 0.03, 560, 620, 6, 2.4, 0, 112, 800, 10, 0xFFFFC040, 8, kind: 3),
+  WeaponDef('Rai-Geki Rocket Launcher', '雷撃', 'Rockets accelerate and detonate on impact.', 'rocket', 150, 0.75, 1, 0.012, 420, 900, 3, 2.8, 0, 145, 1200, 7, 0xFFFF7A3A, 7),
+  WeaponDef('Hana-Bachi Rocket Pods', '花蜂', 'Volley of three small rockets.', 'rocket', 58, 0.55, 3, 0.2, 400, 800, 6, 3.0, 0, 85, 1600, 7, 0xFFFF9ACD, 6),
+];
+
+/// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).
+const Map<int, List<int>> kAllyWeaponPool = {
+  0: [8, 0, 1],
+  1: [8, 1, 11],
+  2: [11, 0, 4],
+  3: [4, 11, 3],
+  4: [10, 3, 14],
+  5: [11, 4, 2],
+  6: [12, 2, 15],
+  7: [16, 1, 8],
+  8: [2, 1, 15],
+  9: [17, 13, 6],
+};
+
+// ───────────────────────── Level-up upgrades ─────────────────────────
+class UpgradeDef {
+  final String id, name, kanji, desc;
+  final int max;
+  const UpgradeDef(this.id, this.name, this.kanji, this.desc, this.max);
+}
+
+const List<UpgradeDef> kUpgrades = [
+  UpgradeDef('dmg', 'Keen Edge', '鋭', '+15% damage', 8),
+  UpgradeDef('rate', 'Swift Hands', '速', '+12% fire rate', 8),
+  UpgradeDef('hp', 'Iron Body', '鉄', '+25 max HP and heal 25', 8),
+  UpgradeDef('speed', 'Light Step', '軽', '+8% move speed', 6),
+  UpgradeDef('reload', 'Quick Draw', '抜', '-15% reload time', 5),
+  UpgradeDef('pierce', 'Piercing Will', '貫', '+1 pierce on bullets', 4),
+  UpgradeDef('crit', 'Lucky Petal', '運', '+8% critical chance', 6),
+  UpgradeDef('regen', 'Sakura Breath', '息', '+1 HP/second regeneration', 5),
+  UpgradeDef('magnet', 'Golden Wind', '風', '+60 pickup magnet range', 5),
+  UpgradeDef('coin', 'Merchant Soul', '商', '+15% coins', 5),
+  UpgradeDef('ally', 'Brothers in Arms', '絆', '+15% ally damage & health', 6),
+  UpgradeDef('armor', 'Lacquer Armor', '甲', '-6% damage taken', 6),
+];
+
+// ───────────────────────── Dojo (permanent) ─────────────────────────
+class DojoDef {
+  final String id, name, kanji, desc;
+  final int max, baseCost;
+  const DojoDef(this.id, this.name, this.kanji, this.desc, this.max, this.baseCost);
+  int costFor(int level) => (baseCost * (1 + level * 0.8)).round();
+}
+
+const List<DojoDef> kDojo = [
+  DojoDef('vit', 'Vitality Training', '体', '+10 starting max HP per level', 8, 60),
+  DojoDef('pow', 'Blade Mastery', '剣', '+4% damage per level', 8, 80),
+  DojoDef('swf', 'Wind Footwork', '歩', '+3% move speed per level', 6, 70),
+  DojoDef('for', 'Merchant Guild', '財', '+5% coins per level', 8, 60),
+  DojoDef('pur', 'Starting Purse', '金', '+60 starting coins per level', 8, 50),
+  DojoDef('sch', 'Scholar Path', '学', '+6% XP per level', 6, 70),
+  DojoDef('ald', 'Clan Bond', '族', '+8% ally damage per level', 6, 90),
+  DojoDef('chm', 'Kitsune Charm', '狐', 'Start each run with +1 revive charm (max 2)', 2, 400),
+];
+
+// ───────────────────────── Shop ─────────────────────────
+class ShopItem {
+  final String id, name, kanji, desc;
+  final int cost, max; // max <= 0 means unlimited
+  const ShopItem(this.id, this.name, this.kanji, this.desc, this.cost, this.max);
+}
+
+const List<ShopItem> kShopItems = [
+  ShopItem('heal', 'Sake Gourd', '瓢', 'Restore all your HP', 60, 0),
+  ShopItem('maxhp', 'Temple Blessing', '祈', '+25 max HP', 150, 6),
+  ShopItem('tonic', 'Rage Tonic', '怒', '+8% damage permanently this run', 200, 6),
+  ShopItem('revive', 'Revive All Allies', '蘇', 'Bring every fallen ally back at 60% HP', 120, 0),
+  ShopItem('charm', 'Kitsune Charm', '狐', 'Extra life: revive once when slain', 260, 3),
+  ShopItem('allyhp', 'Ally Armor', '盾', '+20% ally health', 180, 5),
+];
+
+// ───────────────────────── Achievements ─────────────────────────
+class AchDef {
+  final String id, name, kanji, desc;
+  const AchDef(this.id, this.name, this.kanji, this.desc);
+}
+
+const List<AchDef> kAchievements = [
+  AchDef('first_blood', 'First Blood', '初', 'Defeat your first zombie'),
+  AchDef('slayer100', 'Hundred Cuts', '百', 'Defeat 100 zombies in total'),
+  AchDef('slayer1000', 'Thousand Petals', '千', 'Defeat 1000 zombies in total'),
+  AchDef('wave5', 'Dawn Guard', '五', 'Reach wave 5'),
+  AchDef('wave10', 'Tenth Moon', '十', 'Reach wave 10'),
+  AchDef('wave20', 'Twenty Winters', '廿', 'Reach wave 20'),
+  AchDef('wave30', 'Undying Blade', '卅', 'Reach wave 30'),
+  AchDef('boss', 'Giant Slayer', '鬼', 'Defeat a boss zombie'),
+  AchDef('demolition', 'Chain Blossom', '爆', 'Defeat 10 zombies with a single explosion'),
+  AchDef('healer', 'Hand of Mercy', '癒', 'Revive a fallen ally'),
+  AchDef('arsenal', 'Master of Arms', '武', 'Own 5 weapons at once'),
+  AchDef('rich', 'Golden Koban', '小', 'Collect 500 coins in one run'),
+  AchDef('ri10', 'Beyond the Form', '離', 'Reach wave 10 on Ri difficulty'),
+  AchDef('untouched', 'Untouchable', '無', 'Clear a wave (5+) without taking damage'),
+  AchDef('veteran', 'Seasoned Warrior', '歴', 'Complete 10 runs'),
+  AchDef('pyro', 'Dragon Breath', '炎', 'Burn 50 zombies to death'),
+  AchDef('grenadier', 'Hanabi Master', '玉', 'Defeat 5 zombies with one grenade, shell or rocket'),
+  AchDef('swordsman', 'Hundred Slashes', '刀', 'Defeat 100 zombies with melee weapons'),
+  AchDef('horde1', 'Tide Breaker', '波', 'Survive a campaign horde'),
+  AchDef('camp1', 'Road Opened', '道', 'Complete your first campaign'),
+  AchDef('camp_all', 'Blossom Legend', '伝', 'Complete all 7 campaigns'),
+  AchDef('maps10', 'Wanderer', '旅', 'Unlock 10 maps'),
+];
+
+// ───────────────────────── Maps (25) ─────────────────────────
+// ground: 0 grass, 1 stone paving, 2 tatami, 3 wood deck, 4 water, 5 snow, 6 zen sand, 7 dirt path, 8 night cobble, 9 field rows
+class MapDef {
+  final int index, ground, colA, colB, accent, petal, wallStyle, layout, seed, unlockWave;
+  final String name, kanji;
+  final double night, width, height;
+  final List<int> objs;
+  const MapDef(this.index, this.name, this.kanji, this.ground, this.colA, this.colB, this.accent, this.petal, this.night,
+      this.wallStyle, this.layout, this.seed, this.unlockWave, this.width, this.height, this.objs);
+}
+
+typedef _MS = (String, String, int, int, int, int, int, double);
+
+const List<_MS> _mapSeeds = [
+  ('Sakura Garden Path', '桜の庭', 0, 0xFF5E8C4A, 0xFF6FA05A, 0xFFFFB7C5, 0xFFFFC2D1, 0.0),
+  ('Dojo Courtyard', '道場', 3, 0xFFA98458, 0xFF96734A, 0xFFE8D4A8, 0xFFFFC2D1, 0.0),
+  ('Moonlit Bamboo Grove', '竹林', 7, 0xFF3E6B4B, 0xFF335A3F, 0xFFB8E8A0, 0xFFDDEEFF, 0.35),
+  ('Koi Pond Terrace', '鯉池', 4, 0xFF3F7F9F, 0xFF356F8E, 0xFFFF9A6B, 0xFFFFB7C5, 0.0),
+  ('Torii Shrine Grounds', '鳥居', 1, 0xFF8A8F98, 0xFF7A808A, 0xFFD94A3A, 0xFFFFC2D1, 0.0),
+  ('Castle Keep Yard', '城', 1, 0xFF77727C, 0xFF6A6572, 0xFFE8D4A8, 0xFFFFD6E0, 0.1),
+  ('Tatami Great Hall', '畳の間', 2, 0xFFC9B66F, 0xFFBBA862, 0xFF7A2E2E, 0xFFFFC2D1, 0.0),
+  ('Misty Mountain Pass', '霧山', 7, 0xFF6B7A68, 0xFF5E6E5C, 0xFFDDE8F0, 0xFFFFE0E8, 0.2),
+  ('Seaside Fishing Village', '漁村', 6, 0xFFCDB98A, 0xFFBFAB7C, 0xFF4A8FB5, 0xFFFFC2D1, 0.0),
+  ('Snowy Mountain Temple', '雪寺', 5, 0xFFE6EEF5, 0xFFD4E0EC, 0xFFB3342E, 0xFFFFD0DC, 0.1),
+  ('Autumn Maple Road', '紅葉', 7, 0xFF8A6A3A, 0xFF7A5C30, 0xFFE0602A, 0xFFFFA070, 0.0),
+  ('Hot Spring Retreat', '温泉', 1, 0xFF6F8A93, 0xFF5F7A83, 0xFFFFFFFF, 0xFFFFC2D1, 0.1),
+  ('Samurai Barracks', '兵舎', 3, 0xFF7A5E40, 0xFF6A4F36, 0xFFC9A04A, 0xFFFFC2D1, 0.0),
+  ('Lantern Festival Night', '祭', 8, 0xFF2B2740, 0xFF25223A, 0xFFFFB84A, 0xFFFFC2D1, 0.55),
+  ('Zen Rock Garden', '枯山水', 6, 0xFFD9D2BE, 0xFFCBC4AF, 0xFF6E8B6E, 0xFFFFC2D1, 0.0),
+  ('Plum Blossom Orchard', '梅林', 0, 0xFF6B8F55, 0xFF5C7F48, 0xFFE05A8A, 0xFFFFB0C8, 0.0),
+  ('Tea Plantation Hills', '茶園', 9, 0xFF5F9A4A, 0xFF4E8A3E, 0xFFB7E08A, 0xFFFFC2D1, 0.0),
+  ('Night Market Alley', '夜市', 8, 0xFF332B35, 0xFF2B2430, 0xFFFF6B4A, 0xFFFFC2D1, 0.5),
+  ("Shogun's Stronghold", '将軍', 1, 0xFF5A5560, 0xFF4D4954, 0xFFD4A94A, 0xFFFFC2D1, 0.2),
+  ('Thousand Torii Tunnel', '千本鳥居', 7, 0xFF4A3A33, 0xFF3F3029, 0xFFE0402A, 0xFFFFC2D1, 0.25),
+  ('Wisteria Arbor', '藤棚', 0, 0xFF5F7A66, 0xFF526C5A, 0xFFB48CE0, 0xFFD8B8F5, 0.1),
+  ('Blossom Storm Plains', '花嵐', 0, 0xFF7BA05A, 0xFF6D9150, 0xFFFF8FB0, 0xFFFFB7C5, 0.0),
+  ('Ghost Battlefield', '古戦場', 8, 0xFF3A3A42, 0xFF32323A, 0xFF9FE0B0, 0xFFE8D0F0, 0.6),
+  ('Moon Palace Gardens', '月宮', 1, 0xFF4A5478, 0xFF3F4A6C, 0xFFE8F0FF, 0xFFD8E4FF, 0.45),
+  ("Heaven's Cherry Peak", '天桜', 5, 0xFFF0E6EE, 0xFFE4D6E2, 0xFFFF7FA8, 0xFFFFB7C5, 0.0),
+];
+
+List<MapDef> _buildMaps() {
+  final out = <MapDef>[];
+  for (var i = 0; i < _mapSeeds.length; i++) {
+    final s = _mapSeeds[i];
+    // Every obstacle design appears on at least one map; every map also gets two gas urns.
+    final objs = <int>[for (var j = 0; j < 6; j++) (i * 6 + j) % 40, 36 + (i % 4), 36 + ((i + 2) % 4)];
+    out.add(MapDef(i, s.$1, s.$2, s.$3, s.$4, s.$5, s.$6, s.$7, s.$8, (i * 3) % 20, i % 8, 1000 + i * 97,
+        5 + (i ~/ 8), 2400.0 + (i % 5) * 240, 1800.0 + (i % 3) * 200, objs));
+  }
+  return out;
+}
+
+final List<MapDef> kMaps = _buildMaps();
