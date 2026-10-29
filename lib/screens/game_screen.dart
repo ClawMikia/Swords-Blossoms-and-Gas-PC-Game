@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/campaign.dart';
+import '../core/data.dart';
 import '../core/game.dart';
 import '../core/math.dart';
 import '../core/particles.dart';
@@ -49,7 +50,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     }
     _mouse.value = Offset(_size.width / 2 + 80, _size.height / 2);
     _ticker = createTicker(_tick)..start();
-    App.audio.playMusic(1);
+    App.audio.playMusic(game.isCampaign ? 1 : 2);
   }
 
   @override
@@ -100,7 +101,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     }
     game.sfx.clear();
     if (game.phase != Phase.gameOver && game.phase != Phase.victory) {
-      final want = (game.bossWave || game.hordeActive || game.finalStand) ? 2 : 1;
+      // survival always plays the horde music; campaign keeps the calm track until a boss / horde / final stand
+      final want = (!game.isCampaign || game.bossWave || game.hordeActive || game.finalStand) ? 2 : 1;
       if (want != _lastMusic) {
         _lastMusic = want;
         App.audio.playMusic(want);
@@ -189,6 +191,44 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     if (e is! KeyDownEvent) return _isBound(k) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.tab) return KeyEventResult.handled;
     final phase = game.phase;
+    final enter = k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+    // end screens: keyboard shortcuts for every button
+    if (phase == Phase.gameOver) {
+      if (enter || k == LogicalKeyboardKey.keyR) {
+        _retry();
+      } else if (k == LogicalKeyboardKey.keyT || k == App.key('pause') || k == LogicalKeyboardKey.backspace) {
+        _quit();
+      } else {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    }
+    if (phase == Phase.victory) {
+      if (enter) {
+        _toCampaign();
+      } else if (k == LogicalKeyboardKey.keyT || k == App.key('pause') || k == LogicalKeyboardKey.backspace) {
+        _quit();
+      } else {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    }
+    if (phase == Phase.paused) {
+      if (enter) {
+        game.togglePause();
+        _refresh();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyX) {
+        game.abandon();
+        _refresh();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyT) {
+        _quit();
+        return KeyEventResult.handled;
+      }
+    }
     if (k == App.key('pause')) {
       if (_mapOpen) {
         _toggleMap();
@@ -215,13 +255,35 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         _refresh();
         return KeyEventResult.handled;
       }
+      if (k == LogicalKeyboardKey.keyN) {
+        game.requestNextStage();
+        _refresh();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
     if (phase == Phase.shop) {
-      if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      if (enter) {
         game.nextWave();
         _refresh();
         return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
+        game.shopMove(k == LogicalKeyboardKey.arrowDown ? 1 : -1);
+        _refresh();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyB) {
+        game.shopActivate();
+        _refresh();
+        return KeyEventResult.handled;
+      }
+      for (var i = 0; i < kShopItems.length && i < _digits.length; i++) {
+        if (k == _digits[i]) {
+          game.shopBuyItem(i);
+          _refresh();
+          return KeyEventResult.handled;
+        }
       }
       return KeyEventResult.ignored;
     }

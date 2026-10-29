@@ -117,7 +117,8 @@ class GamePainter extends CustomPainter {
           charge: z.chargeTele > 0 ? 1 : 0,
           t: g.clock,
           burning: z.burnT > 0,
-          asleep: !z.awake);
+          asleep: !z.awake,
+          size: z.scale);
       canvas.restore();
       if (z.hp < z.maxHp && z.spawnT <= 0) {
         final bw = z.r * 2.4;
@@ -215,7 +216,8 @@ class GamePainter extends CustomPainter {
     // ───── screen-space ─────
     final rect = Offset.zero & size;
     final pc = Offset(size.width / 2 + (p.x - g.camX) * zoom, size.height / 2 + (p.y - g.camY) * zoom);
-    if (m.night > 0) {
+    if (g.isCampaign) _drawDarkness(canvas, size, zoom);
+    if (m.night > 0 && !g.isCampaign) {
       final sh = RadialGradient(colors: [const Color(0x00000000), Color.fromARGB((m.night * 215).round(), 8, 10, 34)], stops: const [0.2, 1.0])
           .createShader(Rect.fromCircle(center: pc, radius: size.height * 0.85));
       canvas.drawRect(rect, Paint()..shader = sh);
@@ -232,12 +234,6 @@ class GamePainter extends CustomPainter {
       canvas.drawRect(rect, Paint()..color = const Color(0x14FF3A1A));
     }
 
-    if (g.hordeActive && g.hordeWarnT > 0) {
-      final pulse = 0.5 + 0.5 * math.sin(g.clock * 8);
-      final hv = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((60 + pulse * 90).round(), 200, 20, 30)], stops: const [0.45, 1.0])
-          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
-      canvas.drawRect(rect, Paint()..shader = hv);
-    }
     _drawObjectiveArrow(canvas, size, zoom, pc);
 
     // crosshair
@@ -255,6 +251,58 @@ class GamePainter extends CustomPainter {
         canvas.drawArc(Rect.fromCircle(center: mp, radius: 17), -kPi / 2, (1 - p.reloadT / total) * kTau, false, strokeP(0xFF9FD3FF, 3));
       }
     }
+  }
+
+  /// Campaign darkness: the whole screen is dark except around flashlights carried by the player and the allies.
+  void _drawDarkness(Canvas canvas, Size size, double zoom) {
+    final rect = Offset.zero & size;
+    canvas.saveLayer(rect, Paint());
+    canvas.drawRect(rect, Paint()..color = const Color(0xEC04050E));
+    final clear = Paint()..blendMode = BlendMode.dstOut;
+    final blur = MaskFilter.blur(BlurStyle.normal, 16 * zoom);
+    const white = Color(0xFFFFFFFF);
+    void light(double wx, double wy, double ang, double cone, double reach, double ambient) {
+      final c = Offset(size.width / 2 + (wx - g.camX) * zoom, size.height / 2 + (wy - g.camY) * zoom);
+      final far = math.max(reach, ambient) * zoom + 40;
+      if (c.dx < -far || c.dx > size.width + far || c.dy < -far || c.dy > size.height + far) return;
+      // soft ambient glow around the carrier
+      clear.maskFilter = null;
+      clear.shader = RadialGradient(colors: const [white, white, Color(0x00FFFFFF)], stops: const [0.0, 0.45, 1.0])
+          .createShader(Rect.fromCircle(center: c, radius: ambient * zoom));
+      canvas.drawCircle(c, ambient * zoom, clear);
+      // flashlight beam
+      if (reach > 0) {
+        final r = reach * zoom;
+        final path = Path()
+          ..moveTo(c.dx, c.dy)
+          ..arcTo(Rect.fromCircle(center: c, radius: r), ang - cone, cone * 2, false)
+          ..close();
+        clear.maskFilter = blur;
+        clear.shader = RadialGradient(colors: const [white, Color(0xDDFFFFFF), Color(0x00FFFFFF)], stops: const [0.0, 0.6, 1.0])
+            .createShader(Rect.fromCircle(center: c, radius: r));
+        canvas.drawPath(path, clear);
+        clear.maskFilter = null;
+      }
+    }
+
+    final p = g.player;
+    light(p.x, p.y, p.face, 0.5, 540, 150);
+    for (final a in g.allies) {
+      if (a.downed) {
+        light(a.x, a.y, 0, 0, 0, 60);
+      } else {
+        light(a.x, a.y, a.face, 0.42, 400, 105);
+      }
+    }
+    // the safe room stays softly lit so the goal is readable once you arrive
+    final w = g.world;
+    if (w.hasSafeRoom) {
+      final c = Offset(size.width / 2 + (w.safeCx - g.camX) * zoom, size.height / 2 + (w.safeCy - g.camY) * zoom);
+      clear.maskFilter = null;
+      clear.shader = RadialGradient(colors: const [Color(0xCCFFFFFF), Color(0x00FFFFFF)]).createShader(Rect.fromCircle(center: c, radius: 300 * zoom));
+      canvas.drawCircle(c, 300 * zoom, clear);
+    }
+    canvas.restore();
   }
 
   /// Floors of the start room and the glowing safe room (campaign).

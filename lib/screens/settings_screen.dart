@@ -17,6 +17,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    Hotkeys.suspended = false;
     _focus.dispose();
     super.dispose();
   }
@@ -38,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = App.save;
+    Hotkeys.suspended = _listening != null; // no shortcuts while a key is being rebound
     return Scaffold(
       body: Focus(
         focusNode: _focus,
@@ -53,9 +55,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SamuraiButton(
                       label: 'Back',
                       kanji: '戻',
-                      width: 140,
+                      width: 170,
                       height: 44,
                       fontSize: 17,
+                      hotkey: LogicalKeyboardKey.escape,
                       onTap: () {
                         App.persist();
                         Navigator.of(context).pop();
@@ -107,9 +110,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             SamuraiButton(
                               label: 'Reset to defaults',
                               kanji: '初',
-                              width: 260,
+                              width: 300,
                               height: 42,
                               fontSize: 16,
+                              hotkey: LogicalKeyboardKey.keyR,
                               onTap: () => setState(() {
                                 s.keys = Keys.defaults();
                                 App.persist();

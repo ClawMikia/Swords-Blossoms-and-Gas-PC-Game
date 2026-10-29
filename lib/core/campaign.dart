@@ -99,13 +99,15 @@ class CarryState {
   int cur = 0;
   Map<int, int> mag = {};
   double maxHp = 100, dmgMul = 1, rateMul = 1, speedMul = 1, reloadMul = 1, critChance = 0.05;
-  double regen = 0, magnet = 130, coinMul = 1, allyMul = 1, armor = 0, xpMul = 1, allyHpMul = 1;
+  double regen = 0, magnet = 130, coinMul = 1, allyMul = 1, armor = 0, xpMul = 1, allyHpMul = 1, allyRegen = 0.6;
   int pierceBonus = 0, charms = 0, level = 1, xp = 0, coins = 0, kills = 0, score = 0;
   Map<String, int> stacks = {};
   Map<String, int> bought = {};
   List<int> allyAvatars = [];
   List<int> allyWeapons = [];
   List<double> allyMaxHp = [];
+  List<List<int>> allyArsenals = [];
+  List<int> allyCur = [];
 
   CarryState copy() {
     final c = CarryState()
@@ -125,6 +127,7 @@ class CarryState {
       ..armor = armor
       ..xpMul = xpMul
       ..allyHpMul = allyHpMul
+      ..allyRegen = allyRegen
       ..pierceBonus = pierceBonus
       ..charms = charms
       ..level = level
@@ -136,7 +139,9 @@ class CarryState {
       ..bought = {...bought}
       ..allyAvatars = [...allyAvatars]
       ..allyWeapons = [...allyWeapons]
-      ..allyMaxHp = [...allyMaxHp];
+      ..allyMaxHp = [...allyMaxHp]
+      ..allyArsenals = [for (final l in allyArsenals) [...l]]
+      ..allyCur = [...allyCur];
     return c;
   }
 }

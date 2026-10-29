@@ -9,6 +9,7 @@ class SaveData {
   int runs = 0;
   int bestWaveAll = 0;
   int meleeKills = 0, burnKills = 0;
+  int bossKills = 0, revives = 0, allyRevives = 0, hordes = 0, honorEarned = 0;
   List<int> campCleared = List<int>.filled(kCampaigns.length, 0); // stages cleared per campaign
   List<int> bestWave = List<int>.filled(kMaps.length, 0);
   Set<int> avatars = {0, 1, 2};
@@ -33,6 +34,8 @@ class SaveData {
     return n;
   }
 
+  int get stagesClearedTotal => campCleared.fold(0, (a, b) => a + b);
+
   bool campaignUnlocked(int c) => c <= 0 || campCleared[c - 1] >= kCampaigns[c - 1].stageCount;
   bool campaignDone(int c) => campCleared[c] >= kCampaigns[c].stageCount;
   bool stageUnlocked(int c, int s) => campaignUnlocked(c) && s <= campCleared[c];
@@ -40,6 +43,11 @@ class SaveData {
   Map<String, dynamic> toJson() => {
         'meleeKills': meleeKills,
         'burnKills': burnKills,
+        'bossKills': bossKills,
+        'revives': revives,
+        'allyRevives': allyRevives,
+        'hordes': hordes,
+        'honorEarned': honorEarned,
         'campCleared': campCleared,
         'honor': honor,
         'totalKills': totalKills,
@@ -69,6 +77,11 @@ class SaveData {
       s.bestWaveAll = (j['bestWaveAll'] ?? 0) as int;
       s.meleeKills = (j['meleeKills'] ?? 0) as int;
       s.burnKills = (j['burnKills'] ?? 0) as int;
+      s.bossKills = (j['bossKills'] ?? 0) as int;
+      s.revives = (j['revives'] ?? 0) as int;
+      s.allyRevives = (j['allyRevives'] ?? 0) as int;
+      s.hordes = (j['hordes'] ?? 0) as int;
+      s.honorEarned = (j['honorEarned'] ?? 0) as int;
       final cc = (j['campCleared'] as List?)?.map((e) => (e as num).toInt()).toList() ?? [];
       for (var i = 0; i < s.campCleared.length && i < cc.length; i++) {
         s.campCleared[i] = cc[i];

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/campaign.dart';
@@ -48,6 +49,14 @@ class _CampaignScreenState extends State<CampaignScreen> with SingleTickerProvid
   void _snack(String msg) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: Pal.crimson, content: Text(msg, style: jp(15)), duration: const Duration(seconds: 2)));
+  }
+
+  /// Keyboard: Q/E cycle through your unlocked samurai.
+  void _stepAvatar(int d) {
+    final owned = [for (var i = 0; i < kAvatars.length; i++) if (App.save.avatars.contains(i)) i];
+    if (owned.isEmpty) return;
+    final at = owned.indexOf(avatar);
+    setState(() => avatar = owned[((at < 0 ? 0 : at) + d + owned.length) % owned.length]);
   }
 
   void _selectCampaign(int i) {
@@ -121,7 +130,19 @@ class _CampaignScreenState extends State<CampaignScreen> with SingleTickerProvid
     final fin = isFinalStage(camp, stage);
     final world = stageWorld(camp, stage);
     final g = globalStageIndex(camp, stage);
-    return Scaffold(
+    return KeyNav(
+      keys: {
+        LogicalKeyboardKey.arrowUp: () => _selectCampaign((camp - 1 + kCampaigns.length) % kCampaigns.length),
+        LogicalKeyboardKey.arrowDown: () => _selectCampaign((camp + 1) % kCampaigns.length),
+        LogicalKeyboardKey.arrowLeft: () => _selectStage((stage - 1 + cd.stageCount) % cd.stageCount),
+        LogicalKeyboardKey.arrowRight: () => _selectStage((stage + 1) % cd.stageCount),
+        LogicalKeyboardKey.digit1: () => setState(() => diff = 0),
+        LogicalKeyboardKey.digit2: () => setState(() => diff = 1),
+        LogicalKeyboardKey.digit3: () => setState(() => diff = 2),
+        LogicalKeyboardKey.keyQ: () => _stepAvatar(-1),
+        LogicalKeyboardKey.keyE: () => _stepAvatar(1),
+      },
+      child: Scaffold(
       body: MenuBackdrop(
         dim: true,
         child: SafeArea(
@@ -129,7 +150,7 @@ class _CampaignScreenState extends State<CampaignScreen> with SingleTickerProvid
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
               child: Row(children: [
-                SamuraiButton(label: 'Back', kanji: '戻', width: 140, height: 44, fontSize: 17, onTap: () => Navigator.of(context).pop()),
+                SamuraiButton(label: 'Back', kanji: '戻', width: 170, height: 44, fontSize: 17, hotkey: LogicalKeyboardKey.escape, onTap: () => Navigator.of(context).pop()),
                 const SizedBox(width: 18),
                 Text('戦役  Campaign', style: jp(28, color: Pal.sakura, spacing: 2)),
                 const Spacer(),
@@ -220,13 +241,13 @@ class _CampaignScreenState extends State<CampaignScreen> with SingleTickerProvid
               decoration: const BoxDecoration(color: Color(0xCC120A10), border: Border(top: BorderSide(color: Pal.gold, width: 2))),
               child: Row(children: [
                 Expanded(child: Text('${cd.kanji} ${cd.name}  ›  ${sd.kanji} ${sd.name}   ·   ${kDiffs[diff].kanji} ${kDiffs[diff].name}   ·   ${kAvatars[avatar].kanji} ${kAvatars[avatar].name}', style: jp(16, color: Pal.sakuraPale, weight: FontWeight.w500), overflow: TextOverflow.ellipsis)),
-                SamuraiButton(label: fin ? 'Begin Final Stand' : 'Begin Stage', kanji: '開始', primary: true, width: 300, height: 54, fontSize: 21, onTap: App.save.stageUnlocked(camp, stage) ? _begin : null),
+                SamuraiButton(label: fin ? 'Begin Final Stand' : 'Begin Stage', kanji: '開始', primary: true, width: 360, height: 54, fontSize: 21, hotkey: LogicalKeyboardKey.enter, onTap: App.save.stageUnlocked(camp, stage) ? _begin : null),
               ]),
             ),
           ]),
         ),
       ),
-    );
+    ));
   }
 }
 

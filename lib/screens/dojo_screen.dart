@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/data.dart';
@@ -43,7 +44,7 @@ class _DojoScreenState extends State<DojoScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
               child: Row(children: [
-                SamuraiButton(label: 'Back', kanji: '戻', width: 140, height: 44, fontSize: 17, onTap: () => Navigator.of(context).pop()),
+                SamuraiButton(label: 'Back', kanji: '戻', width: 170, height: 44, fontSize: 17, hotkey: LogicalKeyboardKey.escape, onTap: () => Navigator.of(context).pop()),
                 const SizedBox(width: 18),
                 Text('道場  The Dojo', style: jp(28, color: Pal.sakura, spacing: 2)),
                 const Spacer(),
@@ -101,9 +102,10 @@ class _DojoScreenState extends State<DojoScreen> {
                           SamuraiButton(
                             label: maxed ? 'Mastered' : 'Train  $cost',
                             kanji: maxed ? '極' : '修',
-                            width: 190,
+                            width: 230,
                             height: 46,
                             fontSize: 16,
+                            hotkey: i < 10 ? const [LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5, LogicalKeyboardKey.digit6, LogicalKeyboardKey.digit7, LogicalKeyboardKey.digit8, LogicalKeyboardKey.digit9, LogicalKeyboardKey.digit0][i] : null,
                             onTap: maxed ? null : () => _buy(d),
                           ),
                         ]),

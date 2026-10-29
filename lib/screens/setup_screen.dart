@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/data.dart';
@@ -79,6 +80,23 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
     App.persist();
     App.audio.stopMusic();
     Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(diff, avatar, map))));
+  }
+
+  /// Keyboard: ←/→ cycle through your unlocked samurai.
+  void _stepAvatar(int d) {
+    final owned = [for (var i = 0; i < kAvatars.length; i++) if (App.save.avatars.contains(i)) i];
+    if (owned.isEmpty) return;
+    final at = owned.indexOf(avatar);
+    setState(() => avatar = owned[((at < 0 ? 0 : at) + d + owned.length) % owned.length]);
+  }
+
+  /// Keyboard: ↑/↓ cycle through unlocked maps.
+  void _stepMap(int d) {
+    final s = App.save;
+    final owned = [for (var i = 0; i < kMaps.length; i++) if (s.mapUnlocked(i)) i];
+    if (owned.isEmpty) return;
+    final at = owned.indexOf(map);
+    setState(() => map = owned[((at < 0 ? 0 : at) + d + owned.length) % owned.length]);
   }
 
   // ───────── difficulty ─────────
@@ -165,7 +183,17 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return KeyNav(
+      keys: {
+        LogicalKeyboardKey.arrowLeft: () => _stepAvatar(-1),
+        LogicalKeyboardKey.arrowRight: () => _stepAvatar(1),
+        LogicalKeyboardKey.arrowUp: () => _stepMap(-1),
+        LogicalKeyboardKey.arrowDown: () => _stepMap(1),
+        LogicalKeyboardKey.digit1: () => setState(() => diff = 0),
+        LogicalKeyboardKey.digit2: () => setState(() => diff = 1),
+        LogicalKeyboardKey.digit3: () => setState(() => diff = 2),
+      },
+      child: Scaffold(
       body: MenuBackdrop(
         dim: true,
         child: SafeArea(
@@ -173,7 +201,7 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
               child: Row(children: [
-                SamuraiButton(label: 'Back', kanji: '戻', width: 140, height: 44, fontSize: 17, onTap: () => Navigator.of(context).pop()),
+                SamuraiButton(label: 'Back', kanji: '戻', width: 170, height: 44, fontSize: 17, hotkey: LogicalKeyboardKey.escape, onTap: () => Navigator.of(context).pop()),
                 const SizedBox(width: 18),
                 Text('出陣  Prepare for Battle', style: jp(28, color: Pal.sakura, spacing: 2)),
                 const Spacer(),
@@ -219,13 +247,13 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                SamuraiButton(label: 'Begin Battle', kanji: '開始', primary: true, width: 280, height: 54, fontSize: 21, onTap: _begin),
+                SamuraiButton(label: 'Begin Battle', kanji: '開始', primary: true, width: 330, height: 54, fontSize: 21, hotkey: LogicalKeyboardKey.enter, onTap: _begin),
               ]),
             ),
           ]),
         ),
       ),
-    );
+    ));
   }
 }
 

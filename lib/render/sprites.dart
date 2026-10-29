@@ -308,10 +308,10 @@ void drawAvatar(Canvas c, AvatarDef a,
 
 // ───────────────────────── Zombies ─────────────────────────
 void drawZombie(Canvas c, ZombieDef d,
-    {double angle = 0, double walk = 0, double flash = 0, double swing = 0, double rise = 0, double charge = 0, double t = 0, bool burning = false, bool asleep = false}) {
+    {double angle = 0, double walk = 0, double flash = 0, double swing = 0, double rise = 0, double charge = 0, double t = 0, bool burning = false, bool asleep = false, double size = 1}) {
   c.save();
   c.rotate(angle);
-  final s = d.radius / 13 * (1 - 0.5 * rise);
+  final s = d.radius * size / 13 * (1 - 0.5 * rise);
   c.scale(s);
   final sw = math.sin(walk * 2);
   c.drawOval(Rect.fromCenter(center: const Offset(0, 3), width: 36, height: 28), fillP(0x40000000));

@@ -67,7 +67,7 @@ class GameHud extends StatelessWidget {
                     const SizedBox(width: 20),
                     Text('Click anywhere to rally your allies  ·  wheel to zoom', style: jp(13, color: Pal.paper, weight: FontWeight.w500)),
                     const SizedBox(width: 20),
-                    SamuraiButton(label: 'Close', kanji: '閉', width: 130, height: 38, fontSize: 15, onTap: toggleMap),
+                    SamuraiButton(label: 'Close', kanji: '閉', hint: 'M', width: 160, height: 38, fontSize: 15, onTap: toggleMap),
                   ]),
                   const SizedBox(height: 10),
                   MiniMap(game: g, repaint: frame, viewWorld: viewWorld, width: screen.width * 0.7, height: screen.height * 0.68),
@@ -233,7 +233,6 @@ class _WaveBar extends StatelessWidget {
     final horde = g.hordeActive;
     final allies = g.allies.where((a) => !a.downed).toList();
     final inRoom = allies.where((a) => g.world.inSafeRoom(a.x, a.y)).length;
-    final mins = (g.hordeTimer / 60).floor(), secs = (g.hordeTimer % 60).floor();
     return SamuraiPanel(
       corners: false,
       tint: horde ? const Color(0xFF4A1020) : null,
@@ -248,9 +247,7 @@ class _WaveBar extends StatelessWidget {
         ),
         const SizedBox(height: 3),
         if (g.roomTimer > 0)
-          SBar(frac: g.roomTimer / Game.roomHold, color: Pal.jade, width: 280, height: 10, label: Text('Securing the room…', style: jp(10, color: Colors.white)))
-        else if (!horde)
-          Text('Next horde in $mins:${secs.toString().padLeft(2, '0')}', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+          SBar(frac: g.roomTimer / Game.roomHold, color: Pal.jade, width: 280, height: 10, label: Text('Securing the room…', style: jp(10, color: Colors.white))),
       ]),
     );
   }
@@ -278,7 +275,7 @@ class _ResourcePanel extends StatelessWidget {
         ]),
       ),
       const SizedBox(width: 8),
-      SamuraiButton(label: 'Pause', kanji: '休', width: 112, height: 42, fontSize: 15, onTap: onPause),
+      SamuraiButton(label: 'Pause', kanji: '休', hint: 'Esc', width: 140, height: 42, fontSize: 15, onTap: onPause),
     ]);
   }
 }
@@ -314,8 +311,14 @@ class _WeaponBar extends StatelessWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   Text('${i + 1}', style: jp(10, color: Pal.goldDim)),
-                  const Spacer(),
-                  Text(w.kanji, style: jp(sel ? 20 : 15, color: Color(w.color))),
+                  const SizedBox(width: 2),
+                  // FittedBox keeps multi-character kanji inside the slot (this row used to overflow by up to 12 px)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: Text(w.kanji, style: jp(sel ? 20 : 15, color: Color(w.color)))),
+                    ),
+                  ),
                 ]),
                 if (sel) Text(w.name, style: jp(10, color: Pal.paper, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
                 if (sel || !inf) Text(sel && p.reloadT > 0 ? 'RELOAD' : (inf ? '∞' : '$mag/${w.mag}'), style: jp(sel ? 12 : 10, color: (!inf && mag == 0) ? const Color(0xFFFF6A6A) : Pal.gold)),
@@ -587,13 +590,14 @@ class _ShopOverlay extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              Text('Enter = next wave', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+              Text('↑/↓ pick weapon  ·  B buy / equip  ·  1-${kShopItems.length} supplies  ·  Enter next wave', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
               const SizedBox(width: 14),
               SamuraiButton(
                 label: g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}',
                 kanji: '進',
                 primary: true,
-                width: 300,
+                hint: 'Enter',
+                width: 340,
                 height: 54,
                 fontSize: 20,
                 onTap: () {
@@ -616,7 +620,7 @@ class _ShopOverlay extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: equipped ? const Color(0x553A1A24) : const Color(0x33000000), borderRadius: BorderRadius.circular(6), border: Border.all(color: equipped ? Pal.sakura : Pal.goldDim)),
+        decoration: BoxDecoration(color: equipped ? const Color(0x553A1A24) : const Color(0x33000000), borderRadius: BorderRadius.circular(6), border: Border.all(color: g.shopCursor == wi ? Pal.gold : (equipped ? Pal.sakura : Pal.goldDim), width: g.shopCursor == wi ? 3 : 1)),
         child: Row(children: [
           Text(w.kanji, style: jp(30, color: Color(w.color))),
           const SizedBox(width: 10),
@@ -630,7 +634,8 @@ class _ShopOverlay extends StatelessWidget {
           SamuraiButton(
             label: owned ? (equipped ? 'Equipped' : 'Equip') : '${w.cost}',
             kanji: owned ? '' : '両',
-            width: 112,
+            hint: g.shopCursor == wi ? 'B' : null,
+            width: g.shopCursor == wi ? 150 : 124,
             height: 38,
             fontSize: 14,
             onTap: equipped
@@ -672,7 +677,8 @@ class _ShopOverlay extends StatelessWidget {
           SamuraiButton(
             label: maxed ? 'Max' : '${g.priceOf(it.id)}',
             kanji: maxed ? '' : '両',
-            width: 112,
+            hint: '${kShopItems.indexOf(it) + 1}',
+            width: 150,
             height: 38,
             fontSize: 14,
             onTap: g.canBuy(it.id)
@@ -709,7 +715,8 @@ class _PauseOverlay extends StatelessWidget {
               label: 'Resume',
               kanji: '続',
               primary: true,
-              width: 300,
+              hint: 'Enter',
+              width: 340,
               onTap: () {
                 g.togglePause();
                 refresh();
@@ -719,14 +726,15 @@ class _PauseOverlay extends StatelessWidget {
             SamuraiButton(
               label: 'End run (claim honor)',
               kanji: '終',
-              width: 300,
+              hint: 'X',
+              width: 340,
               onTap: () {
                 g.abandon();
                 refresh();
               },
             ),
             const SizedBox(height: 10),
-            SamuraiButton(label: 'Quit to title', kanji: '退', width: 300, onTap: quit),
+            SamuraiButton(label: 'Quit to title', kanji: '退', hint: 'T', width: 340, onTap: quit),
           ]),
         ),
       ),
@@ -761,9 +769,9 @@ class _GameOverOverlay extends StatelessWidget {
               if (s?.newBest ?? false) Padding(padding: const EdgeInsets.only(top: 8), child: Text('★ New best wave on this map ★', style: jp(16, color: Pal.gold))),
               const SizedBox(height: 20),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                SamuraiButton(label: g.isCampaign ? 'Retry stage' : 'Fight again', kanji: '再', primary: true, width: 230, onTap: retry),
+                SamuraiButton(label: g.isCampaign ? 'Retry stage' : 'Fight again', kanji: '再', primary: true, hint: 'R', width: 270, onTap: retry),
                 const SizedBox(width: 14),
-                SamuraiButton(label: g.isCampaign ? 'Campaign' : 'Title', kanji: '戻', width: 180, onTap: quit),
+                SamuraiButton(label: g.isCampaign ? 'Campaign' : 'Title', kanji: '戻', hint: 'T', width: 220, onTap: quit),
               ]),
             ]),
           ),
@@ -815,7 +823,8 @@ class _StageClearOverlay extends StatelessWidget {
                     label: 'Supply cache',
                     kanji: '品',
                     primary: true,
-                    width: 240,
+                    hint: 'Enter',
+                    width: 290,
                     onTap: () {
                       g.openStageShop();
                       refresh();
@@ -824,7 +833,8 @@ class _StageClearOverlay extends StatelessWidget {
                 SamuraiButton(
                     label: 'Next stage',
                     kanji: '進',
-                    width: 220,
+                    hint: 'N',
+                    width: 250,
                     onTap: () {
                       g.requestNextStage();
                       refresh();
@@ -874,9 +884,9 @@ class _VictoryOverlay extends StatelessWidget {
               Row(children: [Text('Honor earned', style: jp(17, color: Pal.paper, weight: FontWeight.w500)), const Spacer(), Text('+${s?.honor ?? 0}', style: jp(20, color: Pal.gold))]),
               const SizedBox(height: 20),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                SamuraiButton(label: 'Campaigns', kanji: '戦', primary: true, width: 240, onTap: toCampaign),
+                SamuraiButton(label: 'Campaigns', kanji: '戦', primary: true, hint: 'Enter', width: 290, onTap: toCampaign),
                 const SizedBox(width: 14),
-                SamuraiButton(label: 'Title', kanji: '戻', width: 180, onTap: quit),
+                SamuraiButton(label: 'Title', kanji: '戻', hint: 'T', width: 220, onTap: quit),
               ]),
             ]),
           ),

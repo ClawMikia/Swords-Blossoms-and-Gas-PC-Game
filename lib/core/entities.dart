@@ -32,14 +32,22 @@ class Player extends Fighter {
 
 class Ally extends Fighter {
   final int avatar;
-  final int weapon;
+  final List<int> weapons; // arsenal: allies pick up weapon crates and switch between them
+  int cur = 0;
   final double slot; // preferred angle around the player
   double reviveProg = 0;
   double retarget = 0;
   double strafeDir = 1, strafeT = 0;
+  double switchCd = 1.5; // time until the next weapon-switch decision
+  double reviverT = 0; // > 0 while another ally is working on reviving this one
+  Ally? reviveTarget; // downed fellow this ally is currently running to revive
   Zombie? target;
-  Ally(double x, double y, this.avatar, this.weapon, this.slot, double hp) : super(x, y, 14, hp);
+  Pickup? crate; // weapon crate this ally is heading for
+  Ally(double x, double y, this.avatar, int weapon, this.slot, double hp)
+      : weapons = [weapon],
+        super(x, y, 14, hp);
 
+  int get weapon => weapons[cur];
   AvatarDef get def => kAvatars[avatar];
 }
 
@@ -56,6 +64,10 @@ class Zombie extends Body {
   double detourT = 0, detourDir = 1, stuckT = 0, lastX = 0, lastY = 0;
   double kbx = 0, kby = 0, burnT = 0, burnDps = 0, burnTick = 0, idleT = 0, idleAng = 0;
   bool dead = false, awake = true, horde = true, active = true;
+  double scale = 1; // visual/body size multiplier (campaign horde zombies are massive)
+  double senseT = 0, huntT = 0; // campaign sight: how long ago a survivor was seen
+  bool sees = false;
+  bool massive = false;
   int lastSrc = 0; // 0 gun, 1 melee, 2 burn, 3 explosion
   Zombie(this.id, this.def, double x, double y, this.hp, this.speed, this.dmg, double r)
       : maxHp = hp,

@@ -22,6 +22,12 @@ class RunSummary {
   const RunSummary(this.wave, this.kills, this.score, this.honor, this.coins, this.newBest);
 }
 
+/// Campaign horde zombies move this many times faster than before (+100%).
+const double kHordeSpeedMul = 2.0;
+
+/// Regular (non-horde) campaign zombies move this many times faster than in survival.
+const double kCampaignZombieSpeedMul = 1.4;
+
 class Game {
   static const int maxZombies = 220;
   static const double zcell = 96;
@@ -60,7 +66,10 @@ class Game {
   final Map<String, int> stacks = {};
   final Map<String, int> bought = {};
   List<String> upgradeChoices = [];
-  double allyHpMul = 1;
+  double allyHpMul = 1, allyRegen = 0.6;
+  int bossKillsRun = 0, shopCursor = 0, _slashLeft = 0;
+  bool allyFellThisStage = false;
+  double _achT = 0, _slashT = 0;
   RunSummary? summary;
   // banner shown by the HUD
   String bannerTitle = '', bannerSub = '';
@@ -135,6 +144,7 @@ class Game {
     } else if (isCampaign) {
       _applyCatchUp();
     }
+    if (isCampaign) _ensureAllyArsenals();
     world.navPlayer.build(p.x, p.y, force: true);
     if (isCampaign) {
       _initCampaign();
@@ -168,6 +178,7 @@ class Game {
       ..armor = p.armor
       ..xpMul = p.xpMul
       ..allyHpMul = allyHpMul
+      ..allyRegen = allyRegen
       ..pierceBonus = p.pierceBonus
       ..charms = p.charms
       ..level = level
@@ -178,8 +189,27 @@ class Game {
       ..bought = {...bought}
       ..allyAvatars = [for (final a in allies) a.avatar]
       ..allyWeapons = [for (final a in allies) a.weapon]
-      ..allyMaxHp = [for (final a in allies) a.maxHp];
+      ..allyMaxHp = [for (final a in allies) a.maxHp]
+      ..allyArsenals = [for (final a in allies) [...a.weapons]]
+      ..allyCur = [for (final a in allies) a.cur];
     return c;
+  }
+
+  /// Every campaign stage starts with each ally carrying at least one ranged and one melee weapon.
+  void _ensureAllyArsenals() {
+    for (final a in allies) {
+      if (!a.weapons.any((w) => kWeapons[w].isMelee)) _giveAllyWeapon(a, melee: true);
+      if (!a.weapons.any((w) => !kWeapons[w].isMelee)) _giveAllyWeapon(a, melee: false);
+    }
+  }
+
+  void _giveAllyWeapon(Ally a, {required bool melee}) {
+    final opts = [
+      for (var i = 0; i < kWeapons.length; i++)
+        if (!a.weapons.contains(i) && kWeapons[i].isMelee == melee && (melee || !kWeapons[i].isFlame)) i
+    ];
+    if (opts.isEmpty) return;
+    a.weapons.add(opts[rng.nextInt(opts.length)]);
   }
 
   void _applyCarry(CarryState c) {
@@ -210,6 +240,7 @@ class Game {
     p.pierceBonus = c.pierceBonus;
     p.charms = c.charms;
     allyHpMul = c.allyHpMul;
+    allyRegen = c.allyRegen;
     level = c.level;
     xp = c.xp;
     coins = c.coins;
@@ -223,6 +254,13 @@ class Game {
     for (var i = 0; i < allies.length && i < c.allyMaxHp.length; i++) {
       allies[i].maxHp = c.allyMaxHp[i];
       allies[i].hp = allies[i].maxHp * 0.8;
+    }
+    for (var i = 0; i < allies.length && i < c.allyArsenals.length; i++) {
+      if (c.allyArsenals[i].isEmpty) continue;
+      allies[i].weapons
+        ..clear()
+        ..addAll(c.allyArsenals[i]);
+      allies[i].cur = (i < c.allyCur.length ? c.allyCur[i] : 0).clamp(0, allies[i].weapons.length - 1);
     }
   }
 
@@ -361,7 +399,7 @@ class Game {
     waveTotal = _queue.length;
   }
 
-  void _spawnZombie(int def, {double? x, double? y, bool dormant = false}) {
+  void _spawnZombie(int def, {double? x, double? y, bool dormant = false, bool massive = false}) {
     final d = kZombies[def];
     double sx, sy;
     if (x != null && y != null) {
@@ -373,10 +411,14 @@ class Game {
       sy = pt.$2;
     }
     final n = scaleWave - 1;
-    final hpMul = diff.hp * (1 + 0.10 * n + 0.004 * n * n);
-    final dmgMul = diff.dmg * (1 + 0.04 * n);
-    final spdMul = diff.speed * math.min(1.5, 1 + 0.012 * n) * (0.92 + rng.nextDouble() * 0.16);
-    final z = Zombie(nextZid++, def, sx, sy, d.hp * hpMul, d.speed * spdMul, d.dmg * dmgMul, d.radius);
+    final sc = massive ? 1.7 : 1.0;
+    final hpMul = diff.hp * (1 + 0.10 * n + 0.004 * n * n) * (massive ? 2.2 : 1.0);
+    final dmgMul = diff.dmg * (1 + 0.04 * n) * (massive ? 1.3 : 1.0);
+    // massive horde zombies march at one steady pace so the pack stays together
+    final spdMul = massive ? diff.speed * math.min(1.3, 1 + 0.008 * n) * kHordeSpeedMul : diff.speed * math.min(1.5, 1 + 0.012 * n) * (0.92 + rng.nextDouble() * 0.16) * (isCampaign ? kCampaignZombieSpeedMul : 1.0);
+    final z = Zombie(nextZid++, def, sx, sy, d.hp * hpMul, d.speed * spdMul, d.dmg * dmgMul, d.radius * sc);
+    z.scale = sc;
+    z.massive = massive;
     z.abCd = 1 + rng.nextDouble() * 3;
     z.breathT = rng.nextDouble();
     z.face = rng.nextDouble() * kTau;
@@ -384,7 +426,7 @@ class Game {
       z.awake = false;
       z.horde = false;
       z.spawnT = 0;
-    } else {
+    } else if (!massive || rng.nextDouble() < 0.25) {
       particles.petalBurst(sx, sy, 4, 0xFFFFC2D1);
       particles.gasBurst(sx, sy, 0, kPi, 4, speed: 60);
     }
@@ -401,7 +443,7 @@ class Game {
     bannerTitle = sd.kanji;
     bannerSub = sd.name;
     _toast('${campDef!.kanji}  ${campDef!.name}', 'Stage ${cfg.stage + 1}: ${sd.name} — ${sd.sub}', sd.kanji, life: 5);
-    hordeTimer = 300 + rng.nextDouble() * 120; // first horde after 5-7 minutes
+    hordeTimer = 60 + rng.nextDouble() * 30; // first horde after 1:00-1:30
     if (finalStand) {
       _populateAmbient(small: true);
       _startFinalWave(1);
@@ -457,7 +499,7 @@ class Game {
     for (var i = 0; i < 6; i++) {
       add(2 + rng.nextInt(4), 0);
     }
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 6; i++) {
       add(6, 0);
     }
   }
@@ -486,15 +528,117 @@ class Game {
     bannerBoss = true;
     bannerTitle = '屍 の 群 れ';
     bannerSub = 'HORDE INCOMING';
-    _toast('Horde incoming!', 'Hold your ground — they come from every side.', '群', life: 5);
-    _sfx('horde_siren', gap: 0.5);
+    _toast('Horde incoming!', 'A pack of massive zombies is marching in.', '群', life: 5);
+    // samurai slash alert (three quick cuts) instead of the old siren
+    _slashLeft = 3;
+    _slashT = 0;
+  }
+
+  String _compass(double dx, double dy) {
+    const names = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+    final a = math.atan2(dy, dx);
+    return names[((a / (kPi / 4)).round() + 8) % 8];
+  }
+
+  /// The horde is one tight pack of massive zombies that appears together and marches as a single mass.
+  Nav? _navGoal;
+
+  /// Points along the walking route from the survivors to the safe room, 340-620 px ahead of them.
+  List<(double, double)> _routeAnchors() {
+    if (!world.hasSafeRoom) return const [];
+    final nav = _navGoal ??= Nav(world);
+    nav.build(world.safeCx, world.safeCy);
+    final out = <(double, double)>[];
+    var x = player.x, y = player.y;
+    for (var i = 0; i < 30; i++) {
+      final ang = nav.dirAt(x, y);
+      if (ang == null) break;
+      x += math.cos(ang) * Nav.cs;
+      y += math.sin(ang) * Nav.cs;
+      final d = distD(x, y, player.x, player.y);
+      if (d >= 340 && d <= 620 && !world.inSafeRoom(x, y)) out.add((x, y));
+    }
+    return out;
   }
 
   void _releaseHorde() {
     final g = globalStageIndex(cfg.campaign, cfg.stage);
-    final size = ((38 + 8 * g) * diff.count).round().clamp(36, 280);
-    _fillQueue(size, bosses: (hordesSurvived % 3 == 2 && g >= 2) ? 1 : 0);
+    // a real crowd: dozens of massive zombies, growing with the stage
+    final size = ((30 + 3.5 * g) * diff.count).round().clamp(28, 120);
+    final bosses = (hordesSurvived % 3 == 2 && g >= 2) ? 1 : 0;
+    _queue.clear();
+    const spacing = 46.0;
+    // free pack positions around a point: hex rings, not on walls/obstacles and not right on top of the survivors
+    List<(double, double)> slotsAround(double ax, double ay, int maxRing) {
+      final out = <(double, double)>[];
+      for (var ring = 0; ring <= maxRing; ring++) {
+        final n = ring == 0 ? 1 : 6 * ring;
+        for (var j = 0; j < n; j++) {
+          final ang = j * kTau / n + ring * 0.4;
+          final x = ax + math.cos(ang) * ring * spacing, y = ay + math.sin(ang) * ring * spacing;
+          if (distD(x, y, player.x, player.y) < 280 || world.circleBlocked(x, y, 24)) continue;
+          out.add((x, y));
+        }
+      }
+      return out;
+    }
+
+    // the pack appears ahead of the survivors, ON their route to the safe room, but still at a distance
+    var ax = 0.0, ay = 0.0;
+    var slots = <(double, double)>[];
+    for (final pt in _routeAnchors()) {
+      final sl = slotsAround(pt.$1, pt.$2, 14);
+      if (sl.length > slots.length) {
+        slots = sl;
+        ax = pt.$1;
+        ay = pt.$2;
+      }
+      if (slots.length >= size + bosses + 10) break;
+    }
+    // no usable route (or a very tight corridor): fall back to a roomy clearing nearby
+    final routeSlots = slots.length;
+    for (var i = 0; i < 24 && routeSlots < (size + bosses) ~/ 2; i++) {
+      final pt = world.randomFreePoint(rng, px: player.x, py: player.y, minDist: 380, maxDist: 540, r: 60);
+      if (world.inSafeRoom(pt.$1, pt.$2) || distD(pt.$1, pt.$2, player.x, player.y) < 340) continue;
+      final sl = slotsAround(pt.$1, pt.$2, 14);
+      if (sl.length > slots.length) {
+        slots = sl;
+        ax = pt.$1;
+        ay = pt.$2;
+      }
+      if (slots.length >= size + bosses + 10) break;
+    }
+    if (slots.isEmpty) {
+      final pt = world.randomFreePoint(rng, px: player.x, py: player.y, minDist: 320, maxDist: 700, r: 60);
+      ax = pt.$1;
+      ay = pt.$2;
+    }
+    final towards = angleTo(ax, ay, player.x, player.y);
+    final sw = scaleWave;
+    final want = size + bosses;
+    var placed = 0;
+    void place(double x, double y) {
+      final isBoss = placed < bosses;
+      final def = isBoss ? kFirstBoss + ((cfg.stage + cfg.campaign + wave) % 4) : _pickZombie(sw);
+      _spawnZombie(def, x: x, y: y, massive: !isBoss);
+      zombies.last.face = towards;
+      placed++;
+    }
+
+    for (final sl in slots) {
+      if (placed >= want) break;
+      place(sl.$1, sl.$2);
+    }
+    // not enough free slots (tight map): squeeze the rest in close to the pack, never far from it
+    for (var tries = 0; tries < 600 && placed < want; tries++) {
+      final ang = rng.nextDouble() * kTau, rad = 40 + rng.nextDouble() * 320;
+      final x = ax + math.cos(ang) * rad, y = ay + math.sin(ang) * rad;
+      if (distD(x, y, player.x, player.y) < 280 || world.circleBlocked(x, y, 22)) continue;
+      place(x, y);
+    }
+    waveTotal = placed;
     _spawnT = 0;
+    _toast('The horde has arrived!', '$placed massive zombies march from the ${_compass(ax - player.x, ay - player.y)}.', '群', life: 5);
   }
 
   bool _hordeAlive() {
@@ -518,7 +662,9 @@ class Game {
         } else if (_queue.isEmpty && (!_hordeAlive() || hordeClock > 150)) {
           hordeActive = false;
           hordesSurvived++;
-          hordeTimer = 300 + rng.nextDouble() * 120;
+          save.hordes++;
+          needsSave = true;
+          hordeTimer = 60 + rng.nextDouble() * 30; // next horde 1:00-1:30 later
           _ach('horde1');
           final bonus = ((20 + 6 * globalStageIndex(cfg.campaign, cfg.stage)) * player.coinMul * diff.coin).round();
           coins += bonus;
@@ -575,13 +721,16 @@ class Game {
     fires.clear();
     final fin = finalStand;
     final g = globalStageIndex(c, s);
-    final honor = (((g + 1) * 12 + kills * 0.1) * diff.honor * (fin ? 2 : 1)).round();
+    final honor = (((g + 1) * 12 + kills * 0.1) * diff.honor * (fin ? 2 : 1) * 5).round();
     save.honor += honor;
+    save.honorEarned += honor;
     save.totalKills += kills;
     if (s + 1 > save.campCleared[c]) save.campCleared[c] = s + 1;
+    if (!allyFellThisStage) _ach('flawless');
     if (fin) {
       save.runs++;
       _ach('camp1');
+      if (cfg.diff == 2) _ach('camp_ri');
       var all = true;
       for (var i = 0; i < kCampaigns.length; i++) {
         if (!save.campaignDone(i)) all = false;
@@ -616,6 +765,8 @@ class Game {
     coinsCollected += bonus;
     if (coinsCollected >= 500) _ach('rich');
     if (!damagedThisWave && wave >= 5) _ach('untouched');
+    if (!damagedThisWave && wave >= 10) _ach('untouched_wave_10');
+    if (!damagedThisWave && wave >= 15) _ach('untouched_wave_15');
     player.hp = math.min(player.maxHp, player.hp + player.maxHp * 0.25);
     for (final a in allies) {
       if (!a.downed) a.hp = math.min(a.maxHp, a.hp + a.maxHp * 0.35);
@@ -713,6 +864,9 @@ class Game {
       case 'armor':
         p.armor = math.min(0.6, p.armor + 0.06);
         break;
+      case 'allyregen':
+        allyRegen += 1.2;
+        break;
     }
     particles.petalBurst(p.x, p.y, 14, 0xFFFFC2D1);
     _sfx('buy', gap: 0.05);
@@ -768,6 +922,9 @@ class Game {
       case 'charm':
         p.charms++;
         break;
+      case 'allyregen':
+        allyRegen += 1.5;
+        break;
       case 'allyhp':
         allyHpMul *= 1.2;
         for (final a in allies) {
@@ -783,6 +940,27 @@ class Game {
   }
 
   bool ownsWeapon(int wi) => player.weapons.contains(wi);
+
+  void shopMove(int d) {
+    shopCursor = (shopCursor + d + kWeapons.length) % kWeapons.length;
+    _sfx('hover', gap: 0.02, vol: 0.5);
+  }
+
+  /// Keyboard: buy the highlighted weapon, or equip it when already owned.
+  void shopActivate() {
+    if (phase != Phase.shop) return;
+    final wi = shopCursor;
+    if (ownsWeapon(wi)) {
+      selectWeapon(player.weapons.indexOf(wi));
+    } else {
+      buyWeapon(wi);
+    }
+  }
+
+  /// Keyboard: buy the n-th supply item (0-based).
+  void shopBuyItem(int n) {
+    if (n >= 0 && n < kShopItems.length) buy(kShopItems[n].id);
+  }
 
   bool buyWeapon(int wi) {
     if (phase != Phase.shop || ownsWeapon(wi) || coins < kWeapons[wi].cost) return false;
@@ -864,11 +1042,26 @@ class Game {
       if (phase != Phase.playing) return;
     }
     if (pingT > 0) pingT -= dt;
+    if (_slashLeft > 0) {
+      _slashT -= dt;
+      if (_slashT <= 0) {
+        _slashLeft--;
+        _slashT = 0.17;
+        _sfx('horde_slash', gap: 0);
+        shake = math.max(shake, 0.3);
+      }
+    }
+    _achT -= dt;
+    if (_achT <= 0) {
+      _achT = 0.5;
+      _checkAchievements();
+    }
     world.navPlayer.build(player.x, player.y);
 
     _buildZGrid();
     if (isCampaign) _updateCampaign(dt);
     _updateWaveSpawns(dt);
+    _updatePack();
     _updatePlayer(dt);
     if (phase != Phase.playing) return;
     _updateAllies(dt);
@@ -907,11 +1100,50 @@ class Game {
   void _noise(double x, double y, double r) {
     final r2 = r * r;
     for (final z in zombies) {
-      if (!z.dead && !z.awake && dist2(z.x, z.y, x, y) < r2) z.awake = true;
+      if (!z.dead && !z.awake && dist2(z.x, z.y, x, y) < r2) {
+        // campaign: walls block sound too, so zombies behind walls stay asleep
+        if (isCampaign && !finalStand && !z.massive && world.segmentBlocked(z.x, z.y, x, y)) continue;
+        z.awake = true;
+        z.huntT = 5;
+      }
     }
   }
 
   double _stragglerT = 0;
+  double _packX = 0, _packY = 0, _packTx = 0, _packTy = 0;
+  int _packN = 0;
+
+  /// Centre of the massive horde pack and the survivor it is marching on (so the pack moves as one crowd).
+  void _updatePack() {
+    var sx = 0.0, sy = 0.0;
+    var n = 0;
+    for (final z in zombies) {
+      if (z.dead || !z.massive) continue;
+      sx += z.x;
+      sy += z.y;
+      n++;
+    }
+    _packN = n;
+    if (n == 0) return;
+    _packX = sx / n;
+    _packY = sy / n;
+    Fighter? t;
+    var best = double.infinity;
+    if (!player.downed) {
+      best = dist2(_packX, _packY, player.x, player.y);
+      t = player;
+    }
+    for (final a in allies) {
+      if (a.downed) continue;
+      final d2 = dist2(_packX, _packY, a.x, a.y);
+      if (d2 < best) {
+        best = d2;
+        t = a;
+      }
+    }
+    _packTx = t?.x ?? player.x;
+    _packTy = t?.y ?? player.y;
+  }
 
   void _updateWaveSpawns(double dt) {
     // Safety net: long after the last spawn, pull far-away stragglers closer so a wave can never stall.
@@ -920,7 +1152,7 @@ class Game {
       _stragglerT = 5;
       if (_queue.isEmpty && waveTime > 50) {
         for (final z in zombies) {
-          if (!z.dead && z.horde && dist2(z.x, z.y, player.x, player.y) > 1000 * 1000) {
+          if (!z.dead && z.horde && !z.massive && dist2(z.x, z.y, player.x, player.y) > 1000 * 1000) {
             final pt = world.randomFreePoint(rng, px: player.x, py: player.y, minDist: 650, maxDist: 850, r: z.r);
             z.x = pt.$1;
             z.y = pt.$2;
@@ -1043,9 +1275,11 @@ class Game {
         if (rng.nextDouble() < dt * 10) particles.heal(a.x, a.y);
         if (a.reviveProg >= 1) {
           _reviveAlly(a);
+          save.revives++;
+          needsSave = true;
           _ach('healer');
         }
-      } else {
+      } else if (a.reviverT <= 0) {
         a.reviveProg = math.max(0, a.reviveProg - dt * 0.8);
       }
     }
@@ -1090,6 +1324,9 @@ class Game {
       f.downed = true;
       f.reviveProg = 0;
       f.target = null;
+      f.reviveTarget = null;
+      f.crate = null;
+      allyFellThisStage = true;
       _sfx('ally_down', x: f.x, y: f.y, gap: 0.1);
       _text(f.x, f.y - 24, 'DOWN!', 0xFFFF6A6A, size: 16, life: 1.2);
     }
@@ -1099,11 +1336,12 @@ class Game {
     if (phase == Phase.gameOver) return;
     phase = Phase.gameOver;
     final honor = isCampaign
-        ? (((globalStageIndex(cfg.campaign, cfg.stage) + 1) * 4 + kills * 0.1) * diff.honor).round()
-        : ((wave * 6 + kills * 0.12) * diff.honor).round();
+        ? (((globalStageIndex(cfg.campaign, cfg.stage) + 1) * 4 + kills * 0.1) * diff.honor * 5).round()
+        : ((wave * 6 + kills * 0.12) * diff.honor * 5).round();
     final newBest = !isCampaign && wave > prevBest;
     summary = RunSummary(isCampaign ? cfg.stage + 1 : wave, kills, score, honor, coinsCollected, newBest);
     save.honor += honor;
+    save.honorEarned += honor;
     save.totalKills += kills;
     save.runs++;
     if (save.runs >= 10) _ach('veteran');
@@ -1250,6 +1488,7 @@ class Game {
               z.burnT = math.max(z.burnT, 1.4);
               z.burnDps = math.max(z.burnDps, f.dps);
               z.awake = true;
+              z.huntT = 5;
             }
           }
         }
@@ -1456,6 +1695,7 @@ class Game {
     z.hp -= dmg;
     z.lastSrc = src;
     z.awake = true;
+    z.huntT = 5;
     z.hitFlash = 0.12;
     particles.damage(z.x, z.y, ang);
     _sfx('zhit', x: z.x, y: z.y, gap: 0.06, vol: 0.6);
@@ -1498,6 +1738,9 @@ class Game {
       _explode(z.x, z.y, 95, zDmg: 60 + scaleWave * 6.0, sDmg: z.dmg * 1.5, byPlayer: false);
     }
     if (d.boss) {
+      save.bossKills++;
+      bossKillsRun++;
+      needsSave = true;
       _ach('boss');
       shake = 1;
       _explode(z.x, z.y, 160, zDmg: 0, sDmg: 0, byPlayer: false);
@@ -1522,7 +1765,7 @@ class Game {
       pickups.add(Pickup(1, z.x, z.y, 25, 20, 0));
     } else if (r < 0.61) {
       pickups.add(Pickup(2 + rng.nextInt(4), z.x, z.y, 0, 20, 0));
-    } else if (r < 0.616) {
+    } else if (r < 0.625) {
       pickups.add(Pickup(6, z.x, z.y, 0, 25, 0));
     }
     if (pickups.length > 260) pickups.removeRange(0, pickups.length - 260);
@@ -1647,6 +1890,17 @@ class Game {
   }
 
   // ───────────────────────── zombies ─────────────────────────
+  /// True when a living survivor is close enough AND in clear line of sight (no wall or obstacle in between).
+  bool _zombieSeesSurvivor(Zombie z) {
+    final r = z.d.boss ? 800.0 : 560.0;
+    final r2 = r * r;
+    if (!player.downed && dist2(z.x, z.y, player.x, player.y) < r2 && !world.segmentBlocked(z.x, z.y, player.x, player.y)) return true;
+    for (final a in allies) {
+      if (!a.downed && dist2(z.x, z.y, a.x, a.y) < r2 && !world.segmentBlocked(z.x, z.y, a.x, a.y)) return true;
+    }
+    return false;
+  }
+
   void _updateZombie(Zombie z, double dt) {
     final d = z.d;
     z.hitFlash = math.max(0, z.hitFlash - dt);
@@ -1684,13 +1938,36 @@ class Game {
       z.kby *= k;
       world.resolveCircle(z);
     }
+    // campaign: zombies only notice survivors they can actually see. Walls block their view; after losing
+    // sight they search for a few seconds and then go back to shuffling.
+    final sightRules = isCampaign && !finalStand && !z.massive;
+    if (sightRules) {
+      z.senseT -= dt;
+      if (z.senseT <= 0) {
+        z.senseT = 0.25 + rng.nextDouble() * 0.15;
+        z.sees = _zombieSeesSurvivor(z);
+      }
+      if (z.sees) {
+        z.huntT = 5;
+        if (!z.awake) {
+          z.awake = true;
+          z.abCd = 1 + rng.nextDouble() * 2;
+        }
+      } else if (z.awake) {
+        z.huntT -= dt;
+        if (z.huntT <= 0) z.awake = false;
+      }
+    }
     // sleeping zombies shuffle in place until a survivor comes close or noise wakes them
     if (!z.awake) {
       final wakeR = d.boss ? 800.0 : 520.0;
-      var wake = dist2(z.x, z.y, player.x, player.y) < wakeR * wakeR;
-      if (!wake) {
-        for (final a in allies) {
-          if (!a.downed && dist2(z.x, z.y, a.x, a.y) < wakeR * wakeR) wake = true;
+      var wake = false;
+      if (!sightRules) {
+        wake = dist2(z.x, z.y, player.x, player.y) < wakeR * wakeR;
+        if (!wake) {
+          for (final a in allies) {
+            if (!a.downed && dist2(z.x, z.y, a.x, a.y) < wakeR * wakeR) wake = true;
+          }
         }
       }
       if (wake) {
@@ -1724,6 +2001,15 @@ class Game {
         tgt = a;
       }
     }
+    if (z.massive && _packN > 0) {
+      // the whole pack marches on the same survivor, so it cannot split up between allies
+      final shared = _packTx == player.x && _packTy == player.y ? player : allies.where((a) => !a.downed && a.x == _packTx && a.y == _packTy).firstOrNull;
+      final near = tgt != null && best < 220 * 220;
+      if (shared != null && !near) {
+        tgt = shared;
+        best = dist2(z.x, z.y, shared.x, shared.y);
+      }
+    }
     if (tgt == null) return;
     final tx = tgt.x, ty = tgt.y;
     final dist = math.sqrt(best);
@@ -1752,10 +2038,23 @@ class Game {
     }
     if (z.detourT > 0) {
       z.detourT -= dt;
-      mvAng += z.detourDir * 1.3;
+      if (!z.massive) mvAng += z.detourDir * 1.3;
     }
 
     var sp = z.speed * (z.slowT > 0 ? 0.6 : 1.0);
+    // pack cohesion: stragglers are pulled toward the crowd, and zombies that run ahead wait for it
+    if (z.massive && _packN > 3 && dist > 260) {
+      final dc = distD(z.x, z.y, _packX, _packY);
+      if (dc > 130) {
+        final w = math.min(1.0, (dc - 130) / 160);
+        final ca = angleTo(z.x, z.y, _packX, _packY);
+        final bx = math.cos(mvAng) + math.cos(ca) * w * 1.4, by = math.sin(mvAng) + math.sin(ca) * w * 1.4;
+        mvAng = math.atan2(by, bx);
+        final packToTgt = distD(_packX, _packY, tx, ty);
+        if (dist < packToTgt - 90) sp *= 0.85; // ahead of the crowd: slow down
+        else if (dist > packToTgt + 90) sp *= 1.2; // lagging behind: catch up
+      }
+    }
     // abilities
     switch (d.ab) {
       case Ability.spit:
@@ -1878,20 +2177,251 @@ class Game {
     }
   }
 
+  // ───────────────────────── achievements ─────────────────────────
+  void _checkAchievements() {
+    final totalKills = save.totalKills + kills;
+    for (final a in kAchievements) {
+      if (a.kind.isEmpty || save.ach.contains(a.id)) continue;
+      bool ok;
+      switch (a.kind) {
+        case 'kills_total':
+          ok = totalKills >= a.n;
+          break;
+        case 'kills_run':
+          ok = kills >= a.n;
+          break;
+        case 'wave':
+          ok = !isCampaign && wave >= a.n;
+          break;
+        case 'wave_d':
+          ok = !isCampaign && cfg.diff == a.d && wave >= a.n;
+          break;
+        case 'boss_total':
+          ok = save.bossKills >= a.n;
+          break;
+        case 'boss_run':
+          ok = bossKillsRun >= a.n;
+          break;
+        case 'melee_total':
+          ok = save.meleeKills >= a.n;
+          break;
+        case 'burn_total':
+          ok = save.burnKills >= a.n;
+          break;
+        case 'rev_total':
+          ok = save.revives >= a.n;
+          break;
+        case 'ally_rev_total':
+          ok = save.allyRevives >= a.n;
+          break;
+        case 'coins_run':
+          ok = coinsCollected >= a.n;
+          break;
+        case 'level':
+          ok = level >= a.n;
+          break;
+        case 'runs':
+          ok = save.runs >= a.n;
+          break;
+        case 'honor_total':
+          ok = save.honorEarned >= a.n;
+          break;
+        case 'stages_total':
+          ok = save.stagesClearedTotal >= a.n;
+          break;
+        case 'camp_done':
+          ok = save.campaignDone(a.d);
+          break;
+        case 'hordes_total':
+          ok = save.hordes >= a.n;
+          break;
+        case 'hordes_run':
+          ok = hordesSurvived >= a.n;
+          break;
+        case 'arsenal':
+          ok = player.weapons.length >= a.n;
+          break;
+        case 'time_run':
+          ok = time >= a.n * 60.0;
+          break;
+        default:
+          ok = false; // flawless, camp_ri and untouched_wave are awarded by events
+      }
+      if (ok) _ach(a.id);
+    }
+  }
+
   // ───────────────────────── allies ─────────────────────────
+  /// How good a weapon is for the current fight: raw damage output scaled by how well its range suits the target.
+  double _allyWeaponScore(WeaponDef w, double d, int crowd) {
+    var dps = w.damage * w.rate * (w.pellets > 1 ? w.pellets * 0.55 : 1.0);
+    if (w.burn > 0) dps += w.burn * 0.6;
+    var k = 1.0;
+    if (w.isMelee) {
+      final reach = w.reach + 14;
+      if (d <= reach * 1.25) {
+        k = 1.3;
+      } else if (d <= reach * 2.4) {
+        k = 0.75;
+      } else {
+        k = 0.25;
+      }
+      if (crowd >= 4) k *= 1.1;
+    } else if (w.isFlame) {
+      k = d <= w.range * 0.8 ? 1.25 : 0.3;
+    } else if (w.isLob) {
+      if (d < 130) {
+        k = 0.35;
+      } else if (crowd >= 3) {
+        k = 1.45;
+      } else {
+        k = 0.9;
+      }
+    } else {
+      if (w.range < 500) {
+        k = d <= w.range * 0.85 ? 1.2 : 0.35;
+      } else if (d >= 450) {
+        k = 1.25;
+      } else if (d < 140) {
+        k = 0.8;
+      }
+      if (w.blast > 0 && crowd >= 3) k *= 1.3;
+      if (w.pierce >= 3 && crowd >= 3) k *= 1.2;
+    }
+    return dps * k;
+  }
+
+  /// Allies re-evaluate their arsenal and switch when another weapon suits the fight better.
+  /// While a campaign horde is on the map allies fight it with ranged weapons only.
+  bool get _hordeRangedOnly => isCampaign && hordeActive;
+
+  /// Immediately swap a melee weapon for the best ranged one in the arsenal (used when the horde arrives).
+  void _allyPickRanged(Ally a) {
+    var best = -1;
+    var bs = -1.0;
+    for (var i = 0; i < a.weapons.length; i++) {
+      final w = kWeapons[a.weapons[i]];
+      if (w.isMelee) continue;
+      final t = a.target;
+      final sc = _allyWeaponScore(w, t != null ? distD(a.x, a.y, t.x, t.y) : 400, 6) * (w.isFlame ? 0.7 : 1.0);
+      if (sc > bs) {
+        bs = sc;
+        best = i;
+      }
+    }
+    if (best < 0 || best == a.cur) return;
+    a.cur = best;
+    a.fireCd = math.max(a.fireCd, 0.25);
+    _text(a.x, a.y - 36, kWeapons[a.weapons[best]].kanji, 0xFFFFE08A, size: 14, life: 0.9);
+    _sfx('click', x: a.x, y: a.y, vol: 0.4, gap: 0.08);
+  }
+
+  void _allySwitchWeapon(Ally a) {
+    final t = a.target;
+    if (t == null || a.weapons.length < 2) return;
+    final d = distD(a.x, a.y, t.x, t.y);
+    var crowd = 0;
+    for (final z in zombies) {
+      if (!z.dead && z.active && z.awake && dist2(z.x, z.y, t.x, t.y) < 200 * 200) crowd++;
+    }
+    var best = a.cur;
+    var bs = -1.0;
+    for (var i = 0; i < a.weapons.length; i++) {
+      if (_hordeRangedOnly && kWeapons[a.weapons[i]].isMelee) continue;
+      final sc = _allyWeaponScore(kWeapons[a.weapons[i]], d, crowd) * (i == a.cur ? 1.15 : 1.0);
+      if (sc > bs) {
+        bs = sc;
+        best = i;
+      }
+    }
+    if (best != a.cur) {
+      a.cur = best;
+      a.fireCd = math.max(a.fireCd, 0.3);
+      _text(a.x, a.y - 36, kWeapons[a.weapons[best]].kanji, 0xFFFFE08A, size: 14, life: 0.9);
+      _sfx('click', x: a.x, y: a.y, vol: 0.4, gap: 0.08);
+    }
+  }
+
+  /// Allies only ever pick up weapon crates (never coins or items).
+  void _allyCollectCrate(Ally a, Pickup k) {
+    final missing = [for (var i = 0; i < kWeapons.length; i++) if (!a.weapons.contains(i)) i];
+    if (missing.isEmpty) {
+      a.crate = null;
+      return;
+    }
+    final wi = missing[rng.nextInt(missing.length)];
+    if (a.weapons.length >= 4) {
+      var worst = -1;
+      var ws = 1e9;
+      for (var i = 0; i < a.weapons.length; i++) {
+        if (i == a.cur) continue;
+        final sc = _allyWeaponScore(kWeapons[a.weapons[i]], 250, 2);
+        if (sc < ws) {
+          ws = sc;
+          worst = i;
+        }
+      }
+      if (worst >= 0) {
+        a.weapons.removeAt(worst);
+        if (worst < a.cur) a.cur--;
+      }
+    }
+    a.weapons.add(wi);
+    pickups.remove(k);
+    a.crate = null;
+    a.switchCd = 0;
+    particles.pickup(a.x, a.y, 0xFFFFC2D1);
+    _text(a.x, a.y - 34, kWeapons[wi].name, 0xFFFFC2D1, size: 13, life: 1.4);
+    _toast('${a.def.name} found ${kWeapons[wi].name}', 'Allies pick up weapon crates too.', kWeapons[wi].kanji, life: 2.6);
+    _sfx('pickup', x: a.x, y: a.y, gap: 0.05);
+  }
+
+  /// Chooses, for every downed ally, the closest healthy ally that should run over and revive it.
+  void _assignRevivers() {
+    for (final a in allies) {
+      a.reviveTarget = null;
+    }
+    for (final dn in allies) {
+      if (!dn.downed) continue;
+      if (input.interact && dist2(dn.x, dn.y, player.x, player.y) < 90 * 90) continue; // the player is on it
+      var foes = 0;
+      for (final z in zombies) {
+        if (!z.dead && z.active && z.awake && dist2(z.x, z.y, dn.x, dn.y) < 170 * 170) foes++;
+      }
+      if (foes >= 3) continue; // clear the area first
+      Ally? best;
+      var bd = 1e12;
+      for (final a in allies) {
+        if (a.downed || a.reviveTarget != null) continue;
+        final d2 = dist2(a.x, a.y, dn.x, dn.y);
+        if (d2 > 1100 * 1100 || d2 >= bd) continue;
+        best = a;
+        bd = d2;
+      }
+      if (best != null) best.reviveTarget = dn;
+    }
+  }
+
   void _updateAllies(double dt) {
     final pingActive = pingT > 0;
+    _assignRevivers();
     for (var i = 0; i < allies.length; i++) {
       final a = allies[i];
       a.hitFlash = math.max(0, a.hitFlash - dt);
       a.fireCd -= dt;
       a.swingT = math.max(0, a.swingT - dt);
       a.bashCd -= dt;
-      if (a.downed) continue;
+      if (a.downed) {
+        a.reviverT = math.max(0, a.reviverT - dt);
+        continue;
+      }
       _tickPoison(a, dt);
       if (a.downed) continue;
-      a.hp = math.min(a.maxHp, a.hp + 0.6 * dt);
+      a.hp = math.min(a.maxHp, a.hp + allyRegen * dt);
 
+      a.switchCd -= dt;
+      // horde on the map: drop melee weapons right away, ranged only until it is over
+      if (_hordeRangedOnly && kWeapons[a.weapon].isMelee) _allyPickRanged(a);
       final w = kWeapons[a.weapon];
       a.retarget -= dt;
       if (a.retarget <= 0) {
@@ -1908,6 +2438,26 @@ class Game {
           }
         }
         a.target = bestZ;
+        // weapon crates: allies go for these and nothing else
+        final cr = a.crate;
+        if (cr != null && (!pickups.contains(cr) || cr.ttl <= 0)) a.crate = null;
+        if (a.crate == null && a.weapons.length < 8 && a.reviveTarget == null) {
+          Pickup? bc;
+          var cd = 460.0 * 460.0;
+          for (final k in pickups) {
+            if (k.kind != 6) continue;
+            final d2 = dist2(a.x, a.y, k.x, k.y);
+            if (d2 < cd && dist2(k.x, k.y, player.x, player.y) < 800 * 800 && !world.segmentBlocked(a.x, a.y, k.x, k.y)) {
+              cd = d2;
+              bc = k;
+            }
+          }
+          if (bc != null && (a.target == null || bd > 220 * 220)) a.crate = bc;
+        }
+      }
+      if (a.switchCd <= 0) {
+        a.switchCd = 1.2 + rng.nextDouble() * 0.8;
+        _allySwitchWeapon(a);
       }
       final t = a.target;
       if (t != null && t.dead) a.target = null;
@@ -1924,8 +2474,21 @@ class Game {
           chaseStop = w.range * 0.6;
         }
       }
+      final rt = a.reviveTarget;
+      final cr2 = a.crate;
       double gx, gy;
-      if (chase) {
+      var goalStop = -1.0;
+      if (rt != null) {
+        gx = rt.x;
+        gy = rt.y;
+        goalStop = 38;
+        chase = false;
+      } else if (cr2 != null && !pingActive) {
+        gx = cr2.x;
+        gy = cr2.y;
+        goalStop = 14;
+        chase = false;
+      } else if (chase) {
         gx = tz0!.x;
         gy = tz0.y;
       } else if (pingActive) {
@@ -1938,14 +2501,14 @@ class Game {
       }
       var mx = 0.0, my = 0.0;
       final dg = distD(a.x, a.y, gx, gy);
-      final stop = chase ? chaseStop : (pingActive ? 60.0 : 50.0);
+      final stop = goalStop >= 0 ? goalStop : (chase ? chaseStop : (pingActive ? 60.0 : 50.0));
       if (dg > stop) {
         var ang = angleTo(a.x, a.y, gx, gy);
         if (world.segmentBlocked(a.x, a.y, gx, gy)) {
           final n = (pingActive ? world.navPing : world.navPlayer).dirAt(a.x, a.y);
           if (n != null) ang = n;
         }
-        final boost = dg > 250 ? 1.15 : 1.0;
+        final boost = (dg > 250 || rt != null) ? 1.15 : 1.0;
         mx = math.cos(ang) * boost;
         my = math.sin(ang) * boost;
       }
@@ -1969,7 +2532,7 @@ class Game {
       final fleeK = w.isMelee ? 0.0 : (w.isFlame ? 0.6 : 1.6);
       mx += fx * fleeK;
       my += fy * fleeK;
-      if (a.target != null && dg <= stop) {
+      if (a.target != null && dg <= stop && rt == null) {
         a.strafeT -= dt;
         if (a.strafeT <= 0) {
           a.strafeDir = rng.nextBool() ? 1 : -1;
@@ -1989,6 +2552,21 @@ class Game {
       a.y += my * spd * dt;
       world.resolveCircle(a);
       if (ml > 0.05) a.walkT += dt * 8;
+
+      // grab the weapon crate
+      if (cr2 != null && distD(a.x, a.y, cr2.x, cr2.y) < 30) _allyCollectCrate(a, cr2);
+      // revive a downed fellow ally
+      if (rt != null && rt.downed && distD(a.x, a.y, rt.x, rt.y) < 66) {
+        rt.reviveProg += dt / 3.0;
+        rt.reviverT = 0.25;
+        if (rng.nextDouble() < dt * 10) particles.heal(rt.x, rt.y);
+        if (rt.reviveProg >= 1) {
+          _reviveAlly(rt);
+          save.allyRevives++;
+          needsSave = true;
+          _text(a.x, a.y - 36, 'RESCUED!', 0xFF9CFFB0, size: 14, life: 1.2);
+        }
+      }
 
       final tz = a.target;
       if (tz != null) {

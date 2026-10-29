@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'dart:typed_data';
 
 import '../core/synth.dart';
 
@@ -33,6 +34,8 @@ const Map<String, _FileSfx> _fileMap = {
   'shoot_rocket': _FileSfx(_boom, 0.6, 1.15),
   'shoot_melee': _FileSfx(['melee_1', 'melee_2', 'melee_3', 'melee_4'], 0.9, 1.0),
   'explosion': _FileSfx(_boom, 1.0, 1.0),
+  // campaign horde alert: samurai slash (reuses the melee slash recordings)
+  'horde_slash': _FileSfx(['melee_1', 'melee_2', 'melee_3', 'melee_4'], 1.0, 0.92),
 };
 
 /// Plays procedurally synthesised sounds. All audio is generated in code (see core/synth.dart),
@@ -42,6 +45,10 @@ class AudioService {
   final Map<String, List<String>> _variants = {};
   final List<double> _rates = [];
   final List<AudioPlayer> _pool = [];
+  final Map<String, Uint8List> _src = {}; // path -> bytes, so a missing temp file can be rewritten on demand
+  final Map<String, int> _lastPlayMs = {};
+  final Stopwatch _clock = Stopwatch()..start();
+  final List<int> _recent = [];
   AudioPlayer? _music;
   int _next = 0;
   int _musicKind = -1;
@@ -57,8 +64,14 @@ class AudioService {
       await dir.create(recursive: true);
       for (final e in data.entries) {
         final f = File('${dir.path}${Platform.pathSeparator}${e.key.replaceAll(':', '_')}.wav');
-        await f.writeAsBytes(e.value);
+        final bytes = Uint8List.fromList(e.value);
+        try {
+          await f.writeAsBytes(bytes, flush: true);
+        } catch (_) {
+          // file may be locked by a previous run; it is rewritten on demand if it is really missing
+        }
         _paths[e.key] = f.path;
+        _src[f.path] = bytes;
       }
       // uploaded sound effects (assets/sounds) override the synthesised ones where mapped
       final have = <String, String>{};
@@ -68,15 +81,19 @@ class AudioService {
         try {
           final bytes = await rootBundle.load('assets/sounds/$f.wav');
           final file = File('${sdir.path}${Platform.pathSeparator}$f.wav');
-          await file.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+          final raw = Uint8List.fromList(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+          try {
+            await file.writeAsBytes(raw, flush: true);
+          } catch (_) {}
           have[f] = file.path;
+          _src[file.path] = raw;
         } catch (_) {}
       }
       _fileMap.forEach((name, m) {
         final list = [for (final f in m.files) if (have[f] != null) have[f]!];
         if (list.isNotEmpty) _variants[name] = list;
       });
-      for (var i = 0; i < 14; i++) {
+      for (var i = 0; i < 10; i++) {
         _pool.add(AudioPlayer());
         _rates.add(1.0);
       }
@@ -108,6 +125,15 @@ class AudioService {
     if (path == null) return;
     final vv = (vol * gain * sfxVol).clamp(0.0, 1.0);
     if (vv < 0.02) return;
+    // throttle: fewer simultaneous native playbacks means fewer native->Flutter events (the plugin sends them off the platform thread)
+    final now = _clock.elapsedMilliseconds;
+    final last = _lastPlayMs[name] ?? -1000;
+    if (now - last < 45 && name != 'horde_slash') return;
+    _lastPlayMs[name] = now;
+    _recent.removeWhere((t) => now - t > 1000);
+    if (_recent.length >= 22) return;
+    _recent.add(now);
+    if (!_ensureFile(path)) return;
     final idx = _next;
     final p = _pool[idx];
     _next = (_next + 1) % _pool.length;
@@ -118,6 +144,21 @@ class AudioService {
       }
       p.play(DeviceFileSource(path), volume: vv).catchError((Object _) {});
     } catch (_) {}
+  }
+
+  /// Makes sure the temp sound file still exists (the OS or a cleaner may remove it) and rewrites it if not.
+  bool _ensureFile(String path) {
+    try {
+      final f = File(path);
+      if (f.existsSync()) return true;
+      final bytes = _src[path];
+      if (bytes == null) return false;
+      f.parent.createSync(recursive: true);
+      f.writeAsBytesSync(bytes, flush: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> playMusic(int kind) async {

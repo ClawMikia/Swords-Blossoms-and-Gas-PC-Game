@@ -240,6 +240,7 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('coin', 'Merchant Soul', '商', '+15% coins', 5),
   UpgradeDef('ally', 'Brothers in Arms', '絆', '+15% ally damage & health', 6),
   UpgradeDef('armor', 'Lacquer Armor', '甲', '-6% damage taken', 6),
+  UpgradeDef('allyregen', 'Mending Bonds', '癒', 'Allies regenerate +1.2 HP every second', 5),
 ];
 
 // ───────────────────────── Dojo (permanent) ─────────────────────────
@@ -275,15 +276,19 @@ const List<ShopItem> kShopItems = [
   ShopItem('revive', 'Revive All Allies', '蘇', 'Bring every fallen ally back at 60% HP', 120, 0),
   ShopItem('charm', 'Kitsune Charm', '狐', 'Extra life: revive once when slain', 260, 3),
   ShopItem('allyhp', 'Ally Armor', '盾', '+20% ally health', 180, 5),
+  ShopItem('allyregen', 'Healing Salve', '薬', 'Allies regenerate +1.5 HP every second', 220, 5),
 ];
 
 // ───────────────────────── Achievements ─────────────────────────
 class AchDef {
   final String id, name, kanji, desc;
-  const AchDef(this.id, this.name, this.kanji, this.desc);
+  // Data-driven achievements (kind != ''): n = threshold, d = difficulty (-1 = any) or campaign index.
+  final String kind;
+  final int n, d;
+  const AchDef(this.id, this.name, this.kanji, this.desc, {this.kind = '', this.n = 0, this.d = -1});
 }
 
-const List<AchDef> kAchievements = [
+const List<AchDef> _baseAchievements = [
   AchDef('first_blood', 'First Blood', '初', 'Defeat your first zombie'),
   AchDef('slayer100', 'Hundred Cuts', '百', 'Defeat 100 zombies in total'),
   AchDef('slayer1000', 'Thousand Petals', '千', 'Defeat 1000 zombies in total'),
@@ -307,6 +312,62 @@ const List<AchDef> kAchievements = [
   AchDef('camp_all', 'Blossom Legend', '伝', 'Complete all 7 campaigns'),
   AchDef('maps10', 'Wanderer', '旅', 'Unlock 10 maps'),
 ];
+
+String _fmt(int n) {
+  final s = n.toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
+/// The 78 achievements added for long-term progress. Each is checked from the Game by `kind`.
+List<AchDef> _buildNewAchievements() {
+  final out = <AchDef>[];
+  void fam(String kind, List<int> ns, List<String> names, List<String> kanji, String Function(int) desc, {int d = -1}) {
+    for (var i = 0; i < ns.length; i++) {
+      out.add(AchDef('${kind}_${d >= 0 ? '${d}_' : ''}${ns[i]}', names[i], kanji[i], desc(ns[i]), kind: kind, n: ns[i], d: d));
+    }
+  }
+
+  fam('kills_total', [250, 500, 2500, 5000, 10000, 25000], ['Petal Storm', 'Five Hundred Falls', 'Rising Tide', 'Reaper of Sakura', 'Ten Thousand Graves', 'Legend of the Blade'],
+      ['嵐', '伍', '潮', '死', '万', '神'], (n) => 'Defeat ${_fmt(n)} zombies in total');
+  fam('kills_run', [50, 150, 300, 600, 1000, 2000], ['Warm-Up', 'Bloodied Blade', 'Rampage', 'Massacre of Blossoms', 'One-Samurai Army', 'Unstoppable'],
+      ['暖', '血', '暴', '殺', '軍', '無'], (n) => 'Defeat $n zombies in a single run');
+  fam('wave', [3, 15, 25, 40, 50], ['First Steps', 'Fifteenth Dawn', 'Twenty-Fifth Gate', 'Fortieth Moon', 'Half a Hundred'],
+      ['三', '拾', '門', '月', '半'], (n) => 'Reach wave $n in Survival');
+  fam('wave_d', [15], ['Gentle Master'], ['優'], (n) => 'Reach wave $n on Shu difficulty', d: 0);
+  fam('wave_d', [20], ['Ri-Born Survivor'], ['離'], (n) => 'Reach wave $n on Ri difficulty', d: 2);
+  fam('boss_total', [5, 10, 25, 50], ['Giant Hunter', 'Oni Bane', 'Nightmare Breaker', 'Yokai Scourge'], ['狩', '鬼', '悪', '妖'], (n) => 'Defeat $n boss zombies in total');
+  fam('boss_run', [3], ['Triple Fall'], ['三'], (n) => 'Defeat $n bosses in a single run');
+  fam('melee_total', [500, 1000, 2500], ['Blade Dancer', 'Steel Rain', 'Sword Saint'], ['舞', '鋼', '聖'], (n) => 'Defeat ${_fmt(n)} zombies with melee weapons');
+  fam('burn_total', [200, 500, 1000], ['Ember Touch', 'Wildfire', 'Inferno Lord'], ['火', '野', '獄'], (n) => 'Burn ${_fmt(n)} zombies to death');
+  fam('rev_total', [5, 25, 100], ['Steady Hands', 'Field Medic', 'Guardian Angel'], ['手', '医', '天'], (n) => 'Revive fallen allies $n times yourself');
+  fam('ally_rev_total', [1, 10, 50], ['Brothers Rise', 'Bond of Steel', 'No One Left Behind'], ['兄', '鋼', '誓'], (n) => 'Watch allies revive each other $n time${n == 1 ? '' : 's'}');
+  fam('coins_run', [1000, 2500, 5000, 10000], ['Pouch of Koban', 'Merchant Prince', 'Treasure Hoard', 'Dragon Vault'], ['袋', '商', '宝', '竜'], (n) => 'Collect ${_fmt(n)} coins in one run');
+  fam('level', [5, 10, 15, 20, 30], ['Apprentice', 'Adept', 'Master', 'Grandmaster', 'Immortal Sage'], ['弟', '達', '師', '宗', '仙'], (n) => 'Reach level $n in a run');
+  fam('runs', [25, 50, 100], ['Dedicated', 'Relentless', 'Centurion'], ['志', '倦', '百'], (n) => 'Complete $n runs');
+  fam('honor_total', [500, 2000, 10000, 50000], ['Honorable', 'Esteemed', 'Revered', 'Daimyo of Honor'], ['誉', '尊', '崇', '大'], (n) => 'Earn ${_fmt(n)} honor in total');
+  fam('stages_total', [5, 10, 20, 30], ['Road Walker', 'Trail Blazer', 'Pathfinder', 'Master of the Road'], ['歩', '拓', '導', '極'], (n) => 'Clear $n campaign stages in total');
+  for (var c = 0; c < 7; c++) {
+    const names = ['Blossom Road Victor', 'Moonshadow Victor', 'Snow Pilgrim Victor', 'Crimson Castle Victor', 'Harbor Victor', 'Yomi Gate Victor', 'Heaven Finale Victor'];
+    const kj = ['桜', '月', '雪', '紅', '潮', '黄', '天'];
+    const cn = ['The Blossom Road', 'Moonshadow Bamboo', 'Snow Lantern Pilgrimage', 'Crimson Castle', 'Tide-Song Harbor', 'Torii of Yomi', "Heaven's Cherry Finale"];
+    out.add(AchDef('camp_done_$c', names[c], kj[c], 'Complete the campaign "${cn[c]}"', kind: 'camp_done', n: c, d: c));
+  }
+  out.add(const AchDef('camp_ri', 'Shogun of Ri', '将', 'Complete a campaign on Ri difficulty', kind: 'camp_ri'));
+  fam('hordes_total', [5, 10, 25, 50], ['Wave Rider', 'Tide Turner', 'Sea Splitter', 'Storm of Titans'], ['乗', '転', '裂', '嵐'], (n) => 'Survive $n campaign hordes in total');
+  fam('hordes_run', [3], ['Triple Tide'], ['三'], (n) => 'Survive $n hordes in a single stage');
+  out.add(const AchDef('flawless', 'Unbroken Line', '陣', 'Clear a campaign stage without any ally falling', kind: 'flawless'));
+  fam('arsenal', [8, 12], ['Walking Armory', 'Weapon Master of Edo'], ['庫', '匠'], (n) => 'Own $n weapons at once');
+  fam('time_run', [5, 10, 20, 30], ['Five Minutes of Peace', 'Ten Minute Vigil', 'Twenty Minute Watch', 'Half-Hour Legend'], ['五', '十', '廿', '卅'], (n) => 'Survive $n minutes in a single run');
+  fam('untouched_wave', [10, 15], ['Ghost Step', 'Wind Without a Trace'], ['影', '風'], (n) => 'Clear wave $n or later without taking damage');
+  return out;
+}
+
+final List<AchDef> kAchievements = [..._baseAchievements, ..._buildNewAchievements()];
 
 // ───────────────────────── Maps (25) ─────────────────────────
 // ground: 0 grass, 1 stone paving, 2 tatami, 3 wood deck, 4 water, 5 snow, 6 zen sand, 7 dirt path, 8 night cobble, 9 field rows

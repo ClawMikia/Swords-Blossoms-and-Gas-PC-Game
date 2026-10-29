@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../render/sprites.dart';
@@ -112,20 +113,166 @@ class _AppearState extends State<Appear> {
   }
 }
 
+/// Short readable name of a key for hint badges.
+String keyHint(LogicalKeyboardKey k) {
+  if (k == LogicalKeyboardKey.escape) return 'Esc';
+  if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) return 'Enter';
+  if (k == LogicalKeyboardKey.space) return 'Space';
+  if (k == LogicalKeyboardKey.arrowLeft) return '←';
+  if (k == LogicalKeyboardKey.arrowRight) return '→';
+  if (k == LogicalKeyboardKey.arrowUp) return '↑';
+  if (k == LogicalKeyboardKey.arrowDown) return '↓';
+  final l = k.keyLabel;
+  return l.isEmpty ? (k.debugName ?? 'Key') : (l.length == 1 ? l.toUpperCase() : l);
+}
+
+LogicalKeyboardKey _normKey(LogicalKeyboardKey k) {
+  if (k == LogicalKeyboardKey.numpadEnter) return LogicalKeyboardKey.enter;
+  const pad = [
+    LogicalKeyboardKey.numpad0,
+    LogicalKeyboardKey.numpad1,
+    LogicalKeyboardKey.numpad2,
+    LogicalKeyboardKey.numpad3,
+    LogicalKeyboardKey.numpad4,
+    LogicalKeyboardKey.numpad5,
+    LogicalKeyboardKey.numpad6,
+    LogicalKeyboardKey.numpad7,
+    LogicalKeyboardKey.numpad8,
+    LogicalKeyboardKey.numpad9,
+  ];
+  const row = [
+    LogicalKeyboardKey.digit0,
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+  ];
+  final i = pad.indexOf(k);
+  return i >= 0 ? row[i] : k;
+}
+
+/// Global keyboard shortcuts for buttons. A button with a [SamuraiButton.hotkey] is triggered by that key
+/// while its screen is the visible one.
+class Hotkeys {
+  /// Set while a screen is capturing a key press (key rebinding) so shortcuts do not fire.
+  static bool suspended = false;
+  static final List<_SamuraiButtonState> _active = [];
+  static bool _installed = false;
+
+  static void _register(_SamuraiButtonState s) {
+    _active.add(s);
+    if (!_installed) {
+      _installed = true;
+      HardwareKeyboard.instance.addHandler(_handle);
+    }
+  }
+
+  static void _unregister(_SamuraiButtonState s) => _active.remove(s);
+
+  static bool _handle(KeyEvent e) {
+    if (suspended || e is! KeyDownEvent) return false;
+    final k = _normKey(e.logicalKey);
+    for (var i = _active.length - 1; i >= 0; i--) {
+      final s = _active[i];
+      if (s._canFire(k)) {
+        s._fire();
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
+/// Keyboard navigation for a menu screen: maps keys to actions (arrows repeat while held).
+class KeyNav extends StatefulWidget {
+  final Map<LogicalKeyboardKey, VoidCallback> keys;
+  final Widget child;
+  const KeyNav({super.key, required this.keys, required this.child});
+  @override
+  State<KeyNav> createState() => _KeyNavState();
+}
+
+class _KeyNavState extends State<KeyNav> {
+  final FocusNode _node = FocusNode(debugLabel: 'KeyNav');
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      focusNode: _node,
+      autofocus: true,
+      onKeyEvent: (n, e) {
+        if (Hotkeys.suspended || e is KeyUpEvent) return KeyEventResult.ignored;
+        final cb = widget.keys[_normKey(e.logicalKey)];
+        if (cb == null) return KeyEventResult.ignored;
+        if (e is KeyDownEvent || e is KeyRepeatEvent) {
+          App.audio.sfx('hover', vol: 0.5);
+          cb();
+        }
+        return KeyEventResult.handled;
+      },
+      child: widget.child,
+    );
+  }
+}
+
 /// Menu button: hover glow, katana-line sweep, press squash, click sound.
+/// [hotkey] makes the button respond to a keyboard shortcut (and shows a badge); [hint] only shows a badge
+/// for shortcuts handled elsewhere (for example inside the game screen).
 class SamuraiButton extends StatefulWidget {
   final String label, kanji;
   final VoidCallback? onTap;
   final double width, height;
   final bool primary;
   final double fontSize;
-  const SamuraiButton({super.key, required this.label, this.kanji = '', this.onTap, this.width = 260, this.height = 52, this.primary = false, this.fontSize = 20});
+  final LogicalKeyboardKey? hotkey;
+  final String? hint;
+  const SamuraiButton(
+      {super.key, required this.label, this.kanji = '', this.onTap, this.width = 260, this.height = 52, this.primary = false, this.fontSize = 20, this.hotkey, this.hint});
   @override
   State<SamuraiButton> createState() => _SamuraiButtonState();
 }
 
 class _SamuraiButtonState extends State<SamuraiButton> {
   bool _hover = false, _down = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.hotkey != null) Hotkeys._register(this);
+  }
+
+  @override
+  void dispose() {
+    Hotkeys._unregister(this);
+    super.dispose();
+  }
+
+  bool _canFire(LogicalKeyboardKey k) {
+    final hk = widget.hotkey;
+    if (hk == null || !mounted || widget.onTap == null) return false;
+    if (_normKey(hk) != k) return false;
+    return ModalRoute.of(context)?.isCurrent ?? true;
+  }
+
+  void _fire() {
+    App.audio.sfx('click');
+    setState(() => _down = true);
+    Future.delayed(const Duration(milliseconds: 110), () {
+      if (mounted) setState(() => _down = false);
+    });
+    widget.onTap?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +330,14 @@ class _SamuraiButtonState extends State<SamuraiButton> {
                   const SizedBox(width: 10),
                 ],
                 Flexible(child: Text(widget.label, overflow: TextOverflow.ellipsis, style: jp(widget.fontSize, color: enabled ? Pal.paper : const Color(0xFF8A8078), spacing: 1))),
+                if (widget.hotkey != null || widget.hint != null) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: const Color(0x66000000), borderRadius: BorderRadius.circular(4), border: Border.all(color: enabled ? Pal.goldDim : const Color(0xFF5A5048))),
+                    child: Text(widget.hint ?? keyHint(widget.hotkey!), style: jp(math.max(9.0, widget.fontSize * 0.55), color: enabled ? Pal.sakuraPale : const Color(0xFF6A6058), weight: FontWeight.w600, shadows: const [])),
+                  ),
+                ],
               ]),
             ]),
           ),

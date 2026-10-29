@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../core/campaign.dart';
 import '../core/data.dart';
+import '../core/entities.dart';
 import '../core/game.dart';
 import '../core/math.dart';
 import '../core/world.dart';
@@ -72,7 +73,8 @@ class MiniMapPainter extends CustomPainter {
     for (final f in g.fires) {
       canvas.drawCircle(geo.toMini(f.x, f.y), math.max(2, f.r * geo.scale), fillP(0x88FF7A2A));
     }
-    for (final z in g.zombies) {
+    // campaign: the dark hides every enemy from the map
+    for (final z in g.isCampaign ? const <Zombie>[] : g.zombies) {
       if (!z.awake && !z.d.boss && geo.scale < 0.05) continue; // sleepers only show when zoomed in
       final p = geo.toMini(z.x, z.y);
       canvas.drawCircle(p, z.d.boss ? 5 : 2.2, fillP(z.awake ? (z.d.boss ? 0xFFFF4A4A : 0xFFD8483A) : 0x66B08A8A));

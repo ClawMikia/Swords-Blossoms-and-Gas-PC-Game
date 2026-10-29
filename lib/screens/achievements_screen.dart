@@ -1,17 +1,44 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/data.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
 
-class AchievementsScreen extends StatelessWidget {
+class AchievementsScreen extends StatefulWidget {
   const AchievementsScreen({super.key});
+  @override
+  State<AchievementsScreen> createState() => _AchievementsScreenState();
+}
+
+class _AchievementsScreenState extends State<AchievementsScreen> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _by(double d) {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo((_scroll.offset + d).clamp(0.0, _scroll.position.maxScrollExtent), duration: const Duration(milliseconds: 140), curve: Curves.easeOut);
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = App.save;
-    return Scaffold(
+    return KeyNav(
+      keys: {
+        LogicalKeyboardKey.arrowDown: () => _by(120),
+        LogicalKeyboardKey.arrowUp: () => _by(-120),
+        LogicalKeyboardKey.pageDown: () => _by(520),
+        LogicalKeyboardKey.pageUp: () => _by(-520),
+        LogicalKeyboardKey.home: () => _by(-100000),
+        LogicalKeyboardKey.end: () => _by(100000),
+      },
+      child: Scaffold(
       body: MenuBackdrop(
         dim: true,
         child: SafeArea(
@@ -19,7 +46,7 @@ class AchievementsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
               child: Row(children: [
-                SamuraiButton(label: 'Back', kanji: '戻', width: 140, height: 44, fontSize: 17, onTap: () => Navigator.of(context).pop()),
+                SamuraiButton(label: 'Back', kanji: '戻', width: 170, height: 44, fontSize: 17, hotkey: LogicalKeyboardKey.escape, onTap: () => Navigator.of(context).pop()),
                 const SizedBox(width: 18),
                 Text('功績  Achievements', style: jp(28, color: Pal.sakura, spacing: 2)),
                 const Spacer(),
@@ -35,11 +62,12 @@ class AchievementsScreen extends StatelessWidget {
             ),
             Expanded(
               child: SingleChildScrollView(
+                controller: _scroll,
                 padding: const EdgeInsets.all(18),
                 child: Wrap(spacing: 12, runSpacing: 12, children: [
                   for (var i = 0; i < kAchievements.length; i++)
                     Appear(
-                      delayMs: 50 * i,
+                      delayMs: 25 * (i % 16),
                       child: _AchCard(def: kAchievements[i], done: s.ach.contains(kAchievements[i].id)),
                     ),
                 ]),
@@ -48,7 +76,7 @@ class AchievementsScreen extends StatelessWidget {
           ]),
         ),
       ),
-    );
+    ));
   }
 }
 

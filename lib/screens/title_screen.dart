@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../ui/backdrop.dart';
@@ -107,17 +108,17 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                 const SizedBox(height: 4),
                 Appear(delayMs: 1500, child: Text('An endless-wave survivor of katanas, cherry blossoms and poison breath', style: jp(15, color: Pal.sakuraPale, weight: FontWeight.w500, spacing: 1))),
                 const SizedBox(height: 34),
-                Appear(delayMs: 1000, child: SamuraiButton(label: 'Campaign', kanji: '戦役', primary: true, width: 320, height: 58, fontSize: 22, onTap: () => _go(const CampaignScreen()))),
+                Appear(delayMs: 1000, child: SamuraiButton(label: 'Campaign', kanji: '戦役', primary: true, width: 350, height: 58, fontSize: 22, hotkey: LogicalKeyboardKey.digit1, onTap: () => _go(const CampaignScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1075, child: SamuraiButton(label: 'Survival Waves', kanji: '出陣', width: 320, onTap: () => _go(const SetupScreen()))),
+                Appear(delayMs: 1075, child: SamuraiButton(label: 'Survival Waves', kanji: '出陣', width: 350, hotkey: LogicalKeyboardKey.digit2, onTap: () => _go(const SetupScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1150, child: SamuraiButton(label: 'Dojo  (Upgrades)', kanji: '道場', width: 320, onTap: () => _go(const DojoScreen()))),
+                Appear(delayMs: 1150, child: SamuraiButton(label: 'Dojo  (Upgrades)', kanji: '道場', width: 350, hotkey: LogicalKeyboardKey.digit3, onTap: () => _go(const DojoScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1300, child: SamuraiButton(label: 'Achievements', kanji: '功績', width: 320, onTap: () => _go(const AchievementsScreen()))),
+                Appear(delayMs: 1300, child: SamuraiButton(label: 'Achievements', kanji: '功績', width: 350, hotkey: LogicalKeyboardKey.digit4, onTap: () => _go(const AchievementsScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1450, child: SamuraiButton(label: 'Settings', kanji: '設定', width: 320, onTap: () => _go(const SettingsScreen()))),
+                Appear(delayMs: 1450, child: SamuraiButton(label: 'Settings', kanji: '設定', width: 350, hotkey: LogicalKeyboardKey.digit5, onTap: () => _go(const SettingsScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1600, child: SamuraiButton(label: 'Leave', kanji: '退出', width: 320, onTap: () => exit(0))),
+                Appear(delayMs: 1600, child: SamuraiButton(label: 'Leave', kanji: '退出', width: 350, hotkey: LogicalKeyboardKey.digit6, onTap: () => exit(0))),
                 const SizedBox(height: 26),
                 Appear(
                   delayMs: 1800,
