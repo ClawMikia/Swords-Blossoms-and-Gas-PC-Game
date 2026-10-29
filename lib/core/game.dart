@@ -1361,7 +1361,7 @@ class Game {
       {required bool player, required double dmgScale, int pierceBonus = 0, double crit = 0, double? tx, double? ty, int wid = -1}) {
     if (w.isMelee) {
       f.swingDir = -f.swingDir;
-      _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.damage > 100 ? 330 : 170, color: w.color);
+      _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.knock > 0 ? w.knock : (w.damage > 100 ? 330 : 170), color: w.color);
       return;
     }
     if (clock - _lastNoise > 0.3) {

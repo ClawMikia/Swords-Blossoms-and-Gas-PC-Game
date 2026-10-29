@@ -194,13 +194,21 @@ void drawWeapon(Canvas c, int wi) {
           fillP(0xFFFF7A3A));
       c.drawRect(const Rect.fromLTWH(14, -8, 8, 3), fillP(0xFFD4A94A));
       break;
-    default: // rocket pods (17)
+    case 17: // rocket pods
       c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(4, -8, 28, 16), const Radius.circular(3)), fillP(0xFF4A3A4A));
       for (final y in [-4.5, 0.0, 4.5]) {
         c.drawCircle(Offset(32, y), 3, fillP(0xFF1A1A1A));
         c.drawCircle(Offset(32, y), 1.6, fillP(0xFFFF9ACD));
       }
       c.drawRect(const Rect.fromLTWH(10, -8, 3, 16), fillP(0xFFFF9ACD));
+      break;
+    default: // Aiki-Jō: long wooden staff held in both hands
+      c.drawLine(const Offset(-14, 0), const Offset(96, 0), strokeP(0xFF6A4A2A, 5));
+      c.drawLine(const Offset(-14, -1), const Offset(96, -1), strokeP(0xFFD9B77A, 3));
+      c.drawCircle(const Offset(96, 0), 2.6, fillP(0xFFB98F52));
+      c.drawCircle(const Offset(-14, 0), 2.6, fillP(0xFFB98F52));
+      c.drawRect(const Rect.fromLTWH(34, -3.2, 3, 6.4), fillP(0xFFC8283A));
+      c.drawRect(const Rect.fromLTWH(60, -3.2, 3, 6.4), fillP(0xFFC8283A));
   }
 }
 

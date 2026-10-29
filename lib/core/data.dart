@@ -172,10 +172,10 @@ class WeaponDef {
   final double damage, rate, spread, speed, range, reload, blast, size;
   final int pellets, mag, pierce, cost, style, color;
   final int kind;
-  final double reach, arc, burn, fuse;
+  final double reach, arc, burn, fuse, knock;
   const WeaponDef(this.name, this.kanji, this.desc, this.sfx, this.damage, this.rate, this.pellets, this.spread, this.speed,
       this.range, this.mag, this.reload, this.pierce, this.blast, this.cost, this.style, this.color, this.size,
-      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0});
+      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0});
   bool get isMelee => kind == 1;
   bool get isLob => kind == 3;
   bool get isFlame => style == 6;
@@ -204,6 +204,7 @@ const List<WeaponDef> kWeapons = [
   WeaponDef('Oh-Zutsu Grenade Launcher', '臼砲', 'Lobs explosive shells that burst on landing.', 'launcher', 90, 1.5, 1, 0.03, 560, 620, 6, 2.4, 0, 112, 800, 10, 0xFFFFC040, 8, kind: 3),
   WeaponDef('Rai-Geki Rocket Launcher', '雷撃', 'Rockets accelerate and detonate on impact.', 'rocket', 150, 0.75, 1, 0.012, 420, 900, 3, 2.8, 0, 145, 1200, 7, 0xFFFF7A3A, 7),
   WeaponDef('Hana-Bachi Rocket Pods', '花蜂', 'Volley of three small rockets.', 'rocket', 58, 0.55, 3, 0.2, 400, 800, 6, 3.0, 0, 85, 1600, 7, 0xFFFF9ACD, 6),
+  WeaponDef('Aiki-Jō Staff', '合気杖', 'Long wooden jo. Fast thrusts that shove foes back. Low damage.', 'melee', 15, 4.4, 1, 0, 0, 0, 0, 0, 99, 0, 320, 0, 0xFFD9B77A, 4, kind: 1, reach: 122, arc: 0.6, knock: 430),
 ];
 
 /// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).

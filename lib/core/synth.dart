@@ -412,13 +412,41 @@ Map<String, Uint8List> _buildSfx(_S s) {
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0][kind];
-  final beats = [16, 32, 32][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0][kind];
+  final beats = [16, 32, 32, 32][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
   final rng = math.Random(100 + kind);
-  if (kind == 0) {
+  if (kind == 3) {
+    // zombie city: sleazy minor groove, deep plucked bass, hats, snare hits, dissonant bell stabs and a distant siren
+    const bass = [55.0, 55.0, 65.4, 55.0, 73.4, 55.0, 61.7, 58.3]; // A, A, C, A, D, A, B, Bb
+    const stab = [440.0, 523.3, 622.3, 659.3, 466.2]; // A, C, Eb, E, Bb: tritone and chromatic bite
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      if (i % 4 == 0 || i % 8 == 3) s.taiko(b, t, 0.95, pitch: 0.7);
+      if (i % 4 == 2) {
+        s.burst(b, t, 0.16, 0.5, decay: 22, smooth: 0.3); // snare
+        s.taiko(b, t, 0.25, pitch: 1.6);
+      }
+      for (var h = 0; h < 4; h++) {
+        s.tick(b, t + h * spb / 4, h % 2 == 0 ? 0.2 : 0.11, freq: 5200, k: 160);
+      }
+      // bass walks every beat with a syncopated off-beat push
+      final n = bass[(i + (i ~/ 8)) % bass.length];
+      s.pluck(b, t, n, 0.45, 0.85, decay: 0.994, bright: 0.35);
+      if (i % 2 == 1) s.pluck(b, t + spb * 0.75, n * 2, 0.25, 0.4, decay: 0.99, bright: 0.5);
+      // dissonant bell stabs
+      if (i % 8 == 6) s.bell(b, t, stab[rng.nextInt(stab.length)], 0.22, dur: 0.9);
+      if (i % 16 == 14) s.bell(b, t + spb * 0.5, stab[1] * 1.5, 0.18, dur: 1.1);
+    }
+    // wailing siren in the distance, twice per loop
+    for (var bar = 0; bar < 2; bar++) {
+      s.sweep(b, bar * 16 * spb + 9 * spb, spb * 3, 520, 760, 0.07, decay: 1.2, wave: 2, vib: 0.01);
+      s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3, 760, 520, 0.07, decay: 1.2, wave: 2, vib: 0.01);
+    }
+    s.gong(b, 0, 0.35, base: 55.0, dur: 3.5);
+  } else if (kind == 0) {
     // calm: koto arpeggios, drone, shakuhachi phrases, gong
     s.gong(b, 0, 0.5, base: 73.4, dur: 4);
     for (var i = 0; i < beats * 2; i++) {
@@ -463,7 +491,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < 4; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;
