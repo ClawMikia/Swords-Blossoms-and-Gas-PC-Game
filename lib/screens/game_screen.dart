@@ -36,7 +36,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   Duration _last = Duration.zero;
   Size _size = const Size(1280, 720);
-  bool _firing = false, _mapOpen = false;
+  bool _firing = false, _mapOpen = false, _blockHeld = false;
   int _counter = 0, _lastMusic = -1;
   bool _leaving = false;
   Phase _lastPhase = Phase.playing;
@@ -50,7 +50,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     }
     _mouse.value = Offset(_size.width / 2 + 80, _size.height / 2);
     _ticker = createTicker(_tick)..start();
-    App.audio.playMusic(game.isCampaign ? 1 : 2);
+    App.audio.playMusic(game.isWolf ? 4 : (game.isCampaign ? 1 : 2));
   }
 
   @override
@@ -76,6 +76,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     i.right = down('right', LogicalKeyboardKey.arrowRight);
     i.interact = kb.isLogicalKeyPressed(App.key('interact'));
     i.fire = _firing && !_mapOpen && game.phase == Phase.playing;
+    i.block = _blockHeld && !_mapOpen && game.phase == Phase.playing;
   }
 
   void _tick(Duration elapsed) {
@@ -102,7 +103,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     game.sfx.clear();
     if (game.phase != Phase.gameOver && game.phase != Phase.victory) {
       // survival always plays the horde music; campaign keeps the calm track until a boss / horde / final stand
-      final want = (!game.isCampaign || game.bossWave || game.hordeActive || game.finalStand) ? 2 : 1;
+      final want = game.isWolf ? 4 : ((!game.isCampaign || game.bossWave || game.hordeActive || game.finalStand) ? 2 : 1);
       if (want != _lastMusic) {
         _lastMusic = want;
         App.audio.playMusic(want);
@@ -149,6 +150,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   }
 
   void _toCampaign() {
+    if (game.isWolf) {
+      _retry();
+      return;
+    }
     App.persist();
     _leaving = true;
     App.audio.playMusic(0);
@@ -206,6 +211,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     if (phase == Phase.victory) {
       if (enter) {
         _toCampaign();
+      } else if (k == LogicalKeyboardKey.keyR && game.isWolf) {
+        _retry();
       } else if (k == LogicalKeyboardKey.keyT || k == App.key('pause') || k == LogicalKeyboardKey.backspace) {
         _quit();
       } else {
@@ -278,7 +285,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         _refresh();
         return KeyEventResult.handled;
       }
-      for (var i = 0; i < kShopItems.length && i < _digits.length; i++) {
+      for (var i = 0; i < game.shopItems.length && i < _digits.length; i++) {
         if (k == _digits[i]) {
           game.shopBuyItem(i);
           _refresh();
@@ -302,6 +309,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     }
     if (k == App.key('dash')) {
       game.input.dashPressed = true;
+      return KeyEventResult.handled;
+    }
+    if (k == App.key('build')) {
+      game.input.buildPressed = true;
       return KeyEventResult.handled;
     }
     if (k == App.key('prevWeapon')) {
@@ -343,13 +354,20 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                   _mouse.value = e.localPosition;
                   if (game.phase != Phase.playing) return;
                   if ((e.buttons & kPrimaryMouseButton) != 0) _firing = true;
-                  if ((e.buttons & kSecondaryMouseButton) != 0) {
+                  _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
+                  if ((e.buttons & kSecondaryMouseButton) != 0 && game.player.weapon.special != 3 && !game.isWolf) {
                     final z = _zoom;
                     game.setPing(game.camX + (e.localPosition.dx - _size.width / 2) / z, game.camY + (e.localPosition.dy - _size.height / 2) / z);
                   }
                 },
-                onPointerUp: (e) => _firing = false,
-                onPointerCancel: (e) => _firing = false,
+                onPointerUp: (e) {
+                  _firing = (e.buttons & kPrimaryMouseButton) != 0 && _firing;
+                  _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
+                },
+                onPointerCancel: (e) {
+                  _firing = false;
+                  _blockHeld = false;
+                },
                 onPointerSignal: (s) {
                   if (s is PointerScrollEvent && game.phase == Phase.playing) {
                     game.cycleWeapon(s.scrollDelta.dy > 0 ? 1 : -1);

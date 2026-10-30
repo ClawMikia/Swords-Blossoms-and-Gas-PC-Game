@@ -318,8 +318,14 @@ class Enf extends CBody {
   final int type;
   double atkCd = 0, sightMem = 0, leaveT = -1, retarget = 0, atkAnim = 0, wander = 0, wanderT = 0, stuckT = 0, flash = 0;
   bool seen = false, gone = false;
-  CZ? target;
-  Enf(double x, double y, this.type, double r) : super(x, y, r);
+  // retaliation: an enforcer can be hurt only after it has attacked a zombie (fired at one or struck one)
+  bool aggro = false;
+  double hp = 0, maxHp = 0;
+  CZ? target, victim;
+  Enf(double x, double y, this.type, double r) : super(x, y, r) {
+    maxHp = kEnforcers[type].hp;
+    hp = maxHp;
+  }
   EnforcerDef get def => kEnforcers[type];
 }
 
@@ -373,7 +379,7 @@ class CityGame {
 
   double aimX = 0, aimY = 0, camX = 0, camY = 0, shake = 0, shakeX = 0, shakeY = 0, clock = 0, time = 0, hurtFlash = 0;
   double heat = 0, sinceAction = 99, xp = 0;
-  int maxWanted = 0, infected = 0, converted = 0, level = 1;
+  int maxWanted = 0, infected = 0, converted = 0, level = 1, enfDowned = 0;
   final Map<String, int> ups = {};
   List<CityUpgrade> choices = [];
   bool quitHonor = false;
@@ -448,7 +454,7 @@ class CityGame {
   int get convertCount => allies.where((a) => a.isConvert && !a.dead).length;
   double get burstFrac => player.burstT <= 0 ? 1.0 : 1 - player.burstT / _burstCdFor(player);
   double get xpNeed => 70.0 + 55.0 * (level - 1);
-  int get honor => ((infected * 2 + time * 0.5 + maxWanted * 60) * diff.honor * 2).round();
+  int get honor => ((infected * 2 + enfDowned * 14 + time * 0.5 + maxWanted * 60) * diff.honor * 2).round();
 
   double _breathDps(CZ z) => z.breath * (z == player ? 1 + 0.22 * u('breath') : (z.isConvert ? allyMul : 1.0));
   double _breathRange(CZ z) => z.breathRange * (z == player ? 1 + 0.12 * u('range') : 1.0);
@@ -525,6 +531,41 @@ class CityGame {
     }
     if (rng.nextDouble() < 0.25) particles.damage(c.x, c.y, angleTo(src.x, src.y, c.x, c.y));
     if (c.hp <= 0) _killCiv(c, src);
+  }
+
+  /// Retaliation: zombies (the player and the allies) may hurt an enforcer once it has attacked them.
+  void _hurtEnf(Enf e, double dmg, CZ src, {double knock = 0}) {
+    if (e.gone || !e.aggro) return;
+    e.hp -= dmg * 0.55;
+    e.hitFlash = 0.12;
+    e.flash = 0.12;
+    e.sightMem = 7;
+    sinceAction = 0;
+    final ang = angleTo(src.x, src.y, e.x, e.y);
+    if (knock > 0) {
+      e.kx += math.cos(ang) * knock;
+      e.ky += math.sin(ang) * knock;
+    }
+    if (rng.nextDouble() < 0.3) particles.damage(e.x, e.y, ang);
+    if (e.hp <= 0) _downEnf(e);
+  }
+
+  void _downEnf(Enf e) {
+    if (e.gone) return;
+    e.gone = true;
+    e.hp = 0;
+    enfDowned++;
+    heat = math.min(700, heat + 12);
+    sinceAction = 0;
+    xp += 8 + e.def.hp * 0.12;
+    particles.death(e.x, e.y, 0xFFB8C0D0, false);
+    _snd('zdie', e.x, e.y, vol: 0.8, gap: 0.05);
+    _text(e.x, e.y - 20, 'FOUGHT BACK!', 0xFFFFC2D1, size: 13, life: 1.1);
+    while (xp >= xpNeed && phase == CityPhase.playing) {
+      xp -= xpNeed;
+      level++;
+      _levelUp();
+    }
   }
 
   /// A scream: neighbours become aware and panic.
@@ -657,6 +698,14 @@ class CityGame {
       if (world.segmentBlocked(z.x, z.y, c.x, c.y)) continue;
       _hurtCiv(c, dps * dt, z);
     }
+    for (final e in enfs) {
+      if (e.gone || !e.aggro) continue;
+      final d = distD(z.x, z.y, e.x, e.y);
+      if (d > range + e.r) continue;
+      if (angleDiff(ang, angleTo(z.x, z.y, e.x, e.y)).abs() > half) continue;
+      if (world.segmentBlocked(z.x, z.y, e.x, e.y)) continue;
+      _hurtEnf(e, dps * dt, z);
+    }
   }
 
   void _burst(CZ z) {
@@ -674,6 +723,12 @@ class CityGame {
       if (d > rad + c.r) continue;
       hit++;
       _hurtCiv(c, dmg * (1 - 0.35 * d / rad), z, burst: true);
+    }
+    for (final e in enfs) {
+      if (e.gone || !e.aggro) continue;
+      final d = distD(z.x, z.y, e.x, e.y);
+      if (d > rad + e.r) continue;
+      _hurtEnf(e, dmg * (1 - 0.35 * d / rad) * 0.9, z, knock: 220);
     }
     if (hit > 0) heat = math.min(700, heat + 4);
   }
@@ -834,10 +889,22 @@ class CityGame {
           best = c;
         }
       }
-      a.target = best;
+      // retaliation first: an enforcer that has attacked us (or the player) and is in sight beats any civilian
+      Enf? foe;
+      var fd = 560.0 * 560.0;
+      for (final e in enfs) {
+        if (e.gone || !e.aggro) continue;
+        final d2 = dist2(a.x, a.y, e.x, e.y);
+        if (d2 < fd && !world.segmentBlocked(a.x, a.y, e.x, e.y)) {
+          fd = d2;
+          foe = e;
+        }
+      }
+      a.target = foe ?? best;
     }
     final t = a.target;
     if (t is Civ && t.dead) a.target = null;
+    if (t is Enf && t.gone) a.target = null;
     final range = _breathRange(a);
     var mx = 0.0, my = 0.0;
     final tgt = a.target;
@@ -866,6 +933,9 @@ class CityGame {
         for (final c in civs) {
           if (!c.dead && dist2(a.x, a.y, c.x, c.y) < rad * rad) near += c.aware ? 1 : 2;
         }
+        for (final e in enfs) {
+          if (!e.gone && e.aggro && dist2(a.x, a.y, e.x, e.y) < rad * rad) near += 2;
+        }
         if (near >= 3) _burst(a);
       }
     } else {
@@ -882,7 +952,7 @@ class CityGame {
     }
     // keep away from nearby law enforcers
     for (final e in enfs) {
-      if (e.gone) continue;
+      if (e.gone || identical(e, a.target)) continue;
       final d2 = dist2(a.x, a.y, e.x, e.y);
       if (d2 < 240 * 240 && d2 > 1) {
         final d = math.sqrt(d2);
@@ -1070,6 +1140,8 @@ class CityGame {
           if (e.atkCd <= 0 && dist < d.range) {
             e.atkCd = 1 / (d.rate * (1 + 0.03 * lvl));
             e.atkAnim = 1;
+            e.aggro = true;
+            e.victim = t;
             final sp = 0.04 + (d.item9 ? 0.07 : 0.03);
             final a = ang + (rng.nextDouble() - 0.5) * sp * 2;
             bullets.add(EBullet(e.x + math.cos(a) * 16, e.y + math.sin(a) * 16, math.cos(a) * d.projSpeed, math.sin(a) * d.projSpeed,
@@ -1089,6 +1161,8 @@ class CityGame {
           if (e.atkCd <= 0 && dist < d.range + t.r + 6) {
             e.atkCd = 1 / (d.rate * (1 + 0.03 * lvl));
             e.atkAnim = 1;
+            e.aggro = true;
+            e.victim = t;
             _hurtZ(t, d.dmg * scale, ang, d.knock * 2.5);
             particles.slash(e.x, e.y, ang, d.range, d.cls == 2 ? 0xFFE8EEF4 : 0xFFFFE3EA);
             _snd('melee', e.x, e.y, vol: 0.5, gap: 0.05);

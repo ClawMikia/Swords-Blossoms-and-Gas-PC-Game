@@ -6,14 +6,18 @@ import 'entities.dart';
 import 'math.dart';
 import 'particles.dart';
 import 'save.dart';
+import 'wolf_data.dart';
 import 'world.dart';
+
+part 'wolf.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
 class GameConfig {
   final int diff, avatar, map;
   final int campaign, stage; // campaign < 0 = survival mode
-  const GameConfig(this.diff, this.avatar, this.map, {this.campaign = -1, this.stage = 0});
+  final int wolf; // >= 0: Lone Wolf sub-mode index (map is then the matching dedicated solo map)
+  const GameConfig(this.diff, this.avatar, this.map, {this.campaign = -1, this.stage = 0, this.wolf = -1});
 }
 
 class RunSummary {
@@ -95,16 +99,23 @@ class Game {
   int get xpNeed => _xpNeed(level);
   int _xpNeed(int lvl) => 26 + 18 * lvl + 2 * lvl * lvl;
   bool get isCampaign => cfg.campaign >= 0;
+  bool get isWolf => cfg.wolf >= 0;
+  WolfState? wolf;
+  WolfModeDef? get wolfDef => isWolf ? kWolfModes[cfg.wolf] : null;
+  List<ShopItem> get shopItems => [
+        for (final s in kShopItems)
+          if (!(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags)))) s
+      ];
   bool get finalStand => isCampaign && isFinalStage(cfg.campaign, cfg.stage);
   CampaignDef? get campDef => isCampaign ? kCampaigns[cfg.campaign] : null;
   StageDef? get stageDef => isCampaign ? kCampaigns[cfg.campaign].stages[cfg.stage] : null;
-  double get scaleWave => isCampaign ? stageScaleWave(cfg.campaign, cfg.stage) + (finalStand ? (wave - 1) * 1.5 : 0) : wave.toDouble();
+  double get scaleWave => isWolf ? (wolf?.scale ?? 1.0) : isCampaign ? stageScaleWave(cfg.campaign, cfg.stage) + (finalStand ? (wave - 1) * 1.5 : 0) : wave.toDouble();
   double get allyPower => (1 + 0.07 * (scaleWave - 1)) * player.allyMul;
   int get zombiesLeft => zombies.length + _queue.length;
 
   Game(this.cfg, this.save, {int? seed, CarryState? carry})
       : rng = math.Random(seed),
-        world = World(cfg.campaign >= 0 ? stageMap(cfg.campaign, cfg.stage) : kMaps[cfg.map]) {
+        world = World(cfg.wolf >= 0 ? kWolfMaps[cfg.wolf] : (cfg.campaign >= 0 ? stageMap(cfg.campaign, cfg.stage) : kMaps[cfg.map])) {
     _zcols = (world.w / zcell).ceil() + 1;
     _zrows = (world.h / zcell).ceil() + 1;
     _zg = List.generate(_zcols * _zrows, (_) => <Zombie>[]);
@@ -125,16 +136,18 @@ class Game {
     for (final w in p.weapons) {
       p.mag[w] = kWeapons[w].mag;
     }
-    // four randomly selected CPU allies (distinct avatars, never the player's)
-    final pool = [for (var i = 0; i < kAvatars.length; i++) if (i != cfg.avatar) i]..shuffle(rng);
-    final allyAv = (carry != null && carry.allyAvatars.length == 4) ? carry.allyAvatars : pool.take(4).toList();
-    final allyWp = (carry != null && carry.allyWeapons.length == 4) ? carry.allyWeapons : [for (final av in allyAv) _pickAllyWeapon(av)];
-    for (var i = 0; i < 4; i++) {
-      final ang = i * kPi / 2 + 0.6;
-      final av = allyAv[i];
-      allies.add(Ally(world.spawnX + math.cos(ang) * 90, world.spawnY + math.sin(ang) * 90, av, allyWp[i], ang, kAvatars[av].hp * 0.9));
+    // four randomly selected CPU allies (distinct avatars, never the player's). Lone Wolf has none.
+    if (!isWolf) {
+      final pool = [for (var i = 0; i < kAvatars.length; i++) if (i != cfg.avatar) i]..shuffle(rng);
+      final allyAv = (carry != null && carry.allyAvatars.length == 4) ? carry.allyAvatars : pool.take(4).toList();
+      final allyWp = (carry != null && carry.allyWeapons.length == 4) ? carry.allyWeapons : [for (final av in allyAv) _pickAllyWeapon(av)];
+      for (var i = 0; i < 4; i++) {
+        final ang = i * kPi / 2 + 0.6;
+        final av = allyAv[i];
+        allies.add(Ally(world.spawnX + math.cos(ang) * 90, world.spawnY + math.sin(ang) * 90, av, allyWp[i], ang, kAvatars[av].hp * 0.9));
+      }
     }
-    prevBest = save.bestWave[cfg.map];
+    prevBest = isWolf ? 0 : save.bestWave[cfg.map];
     camX = p.x;
     camY = p.y;
     aimX = p.x + 100;
@@ -148,6 +161,8 @@ class Game {
     world.navPlayer.build(p.x, p.y, force: true);
     if (isCampaign) {
       _initCampaign();
+    } else if (isWolf) {
+      _initWolf();
     } else {
       startWave(1);
     }
@@ -359,6 +374,7 @@ class Game {
     bannerSub = bossWave ? 'BOSS WAVE $n' : 'WAVE $n';
     _spawnT = 1.2;
     _sfx(bossWave ? 'boss' : 'wave_start', gap: 0.2);
+    if (isWolf) return;
     if (n > save.bestWave[cfg.map]) {
       save.bestWave[cfg.map] = n;
       needsSave = true;
@@ -430,6 +446,7 @@ class Game {
       particles.petalBurst(sx, sy, 4, 0xFFFFC2D1);
       particles.gasBurst(sx, sy, 0, kPi, 4, speed: 60);
     }
+    if (isWolf && !dormant) _wolfTagZombie(z);
     zombies.add(z);
   }
 
@@ -756,6 +773,7 @@ class Game {
   }
 
   void _waveClear() {
+    if (isWolf && _wolfWaveCleared()) return;
     if (finalStand && wave >= 3) {
       _stageComplete();
       return;
@@ -790,6 +808,8 @@ class Game {
     phase = Phase.playing;
     if (finalStand) {
       _startFinalWave(wave + 1);
+    } else if (isWolf) {
+      _wolfStartWave(wave + 1);
     } else {
       startWave(wave + 1);
     }
@@ -807,7 +827,7 @@ class Game {
   }
 
   void _openLevelUp() {
-    final opts = [for (final u in kUpgrades) if ((stacks[u.id] ?? 0) < u.max) u.id]..shuffle(rng);
+    final opts = [for (final u in kUpgrades) if ((stacks[u.id] ?? 0) < u.max && !(isWolf && (u.id == 'ally' || u.id == 'allyregen'))) u.id]..shuffle(rng);
     upgradeChoices = opts.take(3).toList();
     if (upgradeChoices.isEmpty) {
       pendingLevel = 0;
@@ -896,6 +916,7 @@ class Game {
     if (coins < priceOf(id)) return false;
     if (id == 'heal' && player.hp >= player.maxHp - 0.5) return false;
     if (id == 'revive' && !allies.any((a) => a.downed)) return false;
+    if (id == 'repair' && !wolfCanRepair) return false;
     return true;
   }
 
@@ -913,6 +934,9 @@ class Game {
         break;
       case 'tonic':
         p.dmgMul += 0.08;
+        break;
+      case 'repair':
+        _wolfRepair();
         break;
       case 'revive':
         for (final a in allies) {
@@ -959,7 +983,8 @@ class Game {
 
   /// Keyboard: buy the n-th supply item (0-based).
   void shopBuyItem(int n) {
-    if (n >= 0 && n < kShopItems.length) buy(kShopItems[n].id);
+    final items = shopItems;
+    if (n >= 0 && n < items.length) buy(items[n].id);
   }
 
   bool buyWeapon(int wi) {
@@ -994,6 +1019,7 @@ class Game {
 
   // ───────────────────────── ping ─────────────────────────
   void setPing(double x, double y) {
+    if (isWolf) return; // the ping flow field is reserved for raiders
     pingX = clampD(x, 60, world.w - 60);
     pingY = clampD(y, 60, world.h - 60);
     pingT = 10;
@@ -1060,6 +1086,10 @@ class Game {
 
     _buildZGrid();
     if (isCampaign) _updateCampaign(dt);
+    if (isWolf) {
+      _updateWolf(dt);
+      if (phase != Phase.playing) return;
+    }
     _updateWaveSpawns(dt);
     _updatePack();
     _updatePlayer(dt);
@@ -1075,7 +1105,7 @@ class Game {
     _updatePickups(dt);
     zombies.removeWhere((z) => z.dead);
 
-    if (phase == Phase.playing && !stageDone && _queue.isEmpty && !_hordeAlive() && (!isCampaign || finalStand)) _waveClear();
+    if (phase == Phase.playing && !stageDone && _queue.isEmpty && !_hordeAlive() && (!isCampaign || finalStand) && (!isWolf || (wolf?.usesWaves ?? false))) _waveClear();
   }
 
   void _buildZGrid() {
@@ -1099,14 +1129,17 @@ class Game {
   /// Wakes sleeping zombies near a noise (gunfire, explosions).
   void _noise(double x, double y, double r) {
     final r2 = r * r;
+    var woken = 0;
     for (final z in zombies) {
       if (!z.dead && !z.awake && dist2(z.x, z.y, x, y) < r2) {
         // campaign: walls block sound too, so zombies behind walls stay asleep
-        if (isCampaign && !finalStand && !z.massive && world.segmentBlocked(z.x, z.y, x, y)) continue;
+        if ((isCampaign && !finalStand && !z.massive || wolfStealth) && world.segmentBlocked(z.x, z.y, x, y)) continue;
         z.awake = true;
         z.huntT = 5;
+        woken++;
       }
     }
+    if (woken > 0) _wolfNoiseWake(woken);
   }
 
   double _stragglerT = 0;
@@ -1203,12 +1236,13 @@ class Game {
       my /= len;
     }
     p.face = math.atan2(aimY - p.y, aimX - p.x);
+    p.blocking = input.block && p.weapon.special == 3 && p.dashT <= 0;
 
     if (input.dashPressed) {
       input.dashPressed = false;
       if (p.dashCd <= 0) {
         p.dashT = 0.18;
-        p.dashCd = 1.3;
+        p.dashCd = p.weapon.special == 2 ? 0.85 : 1.3;
         p.iframes = 0.25;
         p.dashDx = len > 0 ? mx : math.cos(p.face);
         p.dashDy = len > 0 ? my : math.sin(p.face);
@@ -1221,7 +1255,7 @@ class Game {
       p.y += p.dashDy * 760 * dt;
       particles.dashTrail(p.x, p.y, avatar.accent);
     } else {
-      final sp = 190 * avatar.speed * p.speedMul * (p.hasteT > 0 ? 1.35 : 1.0);
+      final sp = 190 * avatar.speed * p.speedMul * (p.hasteT > 0 ? 1.35 : 1.0) * (p.weapon.special == 2 ? 1.12 : 1.0) * (p.blocking ? 0.6 : 1.0) * (isWolf && wolf?.carried != null ? 0.9 : 1.0);
       p.vx = mx * sp;
       p.vy = my * sp;
       p.x += p.vx * dt;
@@ -1252,8 +1286,15 @@ class Game {
         _meleeSwing(p, 74, 1.7, 26 * dmgScale, p.face, p.critChance, true, knock: 260, color: 0xFFFFE3EA);
       }
     }
+    if (input.buildPressed) {
+      input.buildPressed = false;
+      if (isWolf) _wolfBuild();
+    }
     // fire
-    if (input.fire && p.fireCd <= 0 && p.reloadT <= 0) {
+    if (w.special != 1) p.iaiCharge = 0;
+    if (w.special == 1) {
+      _updateIaido(dt, w, dmgScale);
+    } else if (input.fire && !p.blocking && p.fireCd <= 0 && p.reloadT <= 0) {
       if (!w.infiniteAmmo && (p.mag[p.weaponId] ?? 0) <= 0) {
         _startReload();
       } else {
@@ -1333,7 +1374,11 @@ class Game {
   }
 
   void _gameOver() {
-    if (phase == Phase.gameOver) return;
+    if (phase == Phase.gameOver || phase == Phase.victory) return;
+    if (isWolf) {
+      _wolfFinish(false, 'You fell in battle.');
+      return;
+    }
     phase = Phase.gameOver;
     final honor = isCampaign
         ? (((globalStageIndex(cfg.campaign, cfg.stage) + 1) * 4 + kills * 0.1) * diff.honor * 5).round()
@@ -1361,7 +1406,7 @@ class Game {
       {required bool player, required double dmgScale, int pierceBonus = 0, double crit = 0, double? tx, double? ty, int wid = -1}) {
     if (w.isMelee) {
       f.swingDir = -f.swingDir;
-      _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.knock > 0 ? w.knock : (w.damage > 100 ? 330 : 170), color: w.color);
+      _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.knock > 0 ? w.knock : (w.damage > 100 ? 330 : 170), color: w.color, special: w.special);
       return;
     }
     if (clock - _lastNoise > 0.3) {
@@ -1411,14 +1456,14 @@ class Game {
   }
 
   /// Melee arc attack: damages every zombie inside the cone, knocks them back and swats away spit.
-  void _meleeSwing(Fighter f, double reach, double arc, double dmg, double ang, double crit, bool player,
-      {double knock = 200, int color = 0xFFE8EEF4}) {
+  int _meleeSwing(Fighter f, double reach, double arc, double dmg, double ang, double crit, bool player,
+      {double knock = 200, int color = 0xFFE8EEF4, int special = 0}) {
     f.swingT = 0.22;
     particles.slash(f.x, f.y, ang, reach, color);
     _sfx('shoot_melee', x: f.x, y: f.y, gap: 0.05, vol: player ? 1 : 0.6);
     if (clock - _lastNoise > 0.3) {
       _lastNoise = clock;
-      _noise(f.x, f.y, 260);
+      _noise(f.x, f.y, wolfStealth ? 90 : 260);
     }
     var hits = 0;
     final r = reach + 40;
@@ -1435,8 +1480,26 @@ class Game {
           final slack = d > 1 ? math.atan(z.r / d) : kPi;
           if (angleDiff(ang, a).abs() > arc / 2 + slack) continue;
           final isCrit = rng.nextDouble() < crit;
-          _hurtZombie(z, dmg * (isCrit ? 2 : 1), a, crit: isCrit, shownByPlayer: player, src: 1);
+          var mul = isCrit ? 2.0 : 1.0;
+          var sneak = false;
+          if (player) {
+            final toAtk = math.atan2(f.y - z.y, f.x - z.x);
+            if (special == 2 && (!z.awake || angleDiff(z.face, toAtk).abs() > 1.9)) {
+              mul = math.max(mul, 3.0);
+              sneak = true;
+            } else if (!z.awake && wolfStealth) {
+              mul = math.max(mul, 3.0);
+              sneak = true;
+            }
+          }
+          final killed = _hurtZombie(z, dmg * mul, a, crit: isCrit || sneak, shownByPlayer: player, src: 1);
+          if (killed && sneak) {
+            save.backstabs++;
+            needsSave = true;
+            if (save.backstabs >= 25) _ach('wolf_stab25');
+          }
           if (!z.dead) {
+            if (special == 3) z.stunT = math.max(z.stunT, z.d.boss ? 0.35 : 1.1);
             final k = (z.d.boss ? knock * 0.2 : knock * (13 / z.r).clamp(0.4, 1.4)) * 2.2;
             z.kbx += math.cos(a) * k;
             z.kby += math.sin(a) * k;
@@ -1461,6 +1524,7 @@ class Game {
       if (d < reach + o.r && angleDiff(ang, angleTo(f.x, f.y, o.x, o.y)).abs() < arc / 2 + 0.25) _damageObstacle(i, dmg);
     }
     if (hits > 0 && player && dmg > 80) shake = math.max(shake, 0.3);
+    return hits;
   }
 
   void _addFire(double x, double y, double r, double dps) {
@@ -1571,6 +1635,18 @@ class Game {
         if (b.hostile) {
           final p = player;
           if (dist2(b.x, b.y, p.x, p.y) < (p.r + 6) * (p.r + 6)) {
+            if (_blockCheck(b.x - b.vx * 0.03, b.y - b.vy * 0.03)) {
+              _guardParry(b.x, b.y);
+              b.hostile = false;
+              b.fromPlayer = true;
+              b.vx = -b.vx * 1.15;
+              b.vy = -b.vy * 1.15;
+              b.life = 1.2;
+              b.pierce = 0;
+              b.dmg *= 2.2;
+              b.hit.clear();
+              break;
+            }
             _hurtSurvivor(p, b.dmg * 0.5, poison: true);
             _spawnCloud(b.x, b.y, b.dmg);
             dead = true;
@@ -1721,6 +1797,7 @@ class Game {
     particles.death(z.x, z.y, d.body, d.boss);
     _sfx(d.boss ? 'boss_die' : 'zdie', x: z.x, y: z.y, gap: 0.05, vol: d.boss ? 1 : 0.7);
     _drop(z);
+    if (isWolf) _wolfOnKill(z);
     if (z.lastSrc == 1) {
       meleeKillsRun++;
       save.meleeKills++;
@@ -1776,8 +1853,10 @@ class Game {
     if (f is Player) {
       if (f.shieldT > 0 || f.iframes > 0 || f.dashT > 0) return;
       dmg *= (1 - f.armor);
+      if (f.blocking) dmg *= 0.3;
       f.hitFlash = 0.2;
       damagedThisWave = true;
+      if (isWolf) wolf?.damaged = true;
       shake = math.max(shake, 0.45);
       hurtFlash = 1;
       _sfx('hurt', gap: 0.12);
@@ -1892,7 +1971,7 @@ class Game {
   // ───────────────────────── zombies ─────────────────────────
   /// True when a living survivor is close enough AND in clear line of sight (no wall or obstacle in between).
   bool _zombieSeesSurvivor(Zombie z) {
-    final r = z.d.boss ? 800.0 : 560.0;
+    final r = z.d.boss ? 800.0 : (wolfStealth ? 380.0 : 560.0);
     final r2 = r * r;
     if (!player.downed && dist2(z.x, z.y, player.x, player.y) < r2 && !world.segmentBlocked(z.x, z.y, player.x, player.y)) return true;
     for (final a in allies) {
@@ -1938,9 +2017,13 @@ class Game {
       z.kby *= k;
       world.resolveCircle(z);
     }
+    if (z.stunT > 0) {
+      z.stunT -= dt;
+      return;
+    }
     // campaign: zombies only notice survivors they can actually see. Walls block their view; after losing
     // sight they search for a few seconds and then go back to shuffling.
-    final sightRules = isCampaign && !finalStand && !z.massive;
+    final sightRules = (isCampaign && !finalStand && !z.massive) || wolfStealth;
     if (sightRules) {
       z.senseT -= dt;
       if (z.senseT <= 0) {
@@ -1952,6 +2035,7 @@ class Game {
         if (!z.awake) {
           z.awake = true;
           z.abCd = 1 + rng.nextDouble() * 2;
+          _wolfNotice(z);
         }
       } else if (z.awake) {
         z.huntT -= dt;
@@ -2001,6 +2085,7 @@ class Game {
         tgt = a;
       }
     }
+    if (isWolf && _wolfZombieHook(z, dt)) return;
     if (z.massive && _packN > 0) {
       // the whole pack marches on the same survivor, so it cannot split up between allies
       final shared = _packTx == player.x && _packTy == player.y ? player : allies.where((a) => !a.downed && a.x == _packTx && a.y == _packTy).firstOrNull;
@@ -2041,7 +2126,7 @@ class Game {
       if (!z.massive) mvAng += z.detourDir * 1.3;
     }
 
-    var sp = z.speed * (z.slowT > 0 ? 0.6 : 1.0);
+    var sp = z.speed * (z.slowT > 0 ? 0.6 : 1.0) * (isWolf ? wolf!.speedBoost : 1.0);
     // pack cohesion: stragglers are pulled toward the crowd, and zombies that run ahead wait for it
     if (z.massive && _packN > 3 && dist > 260) {
       final dc = distD(z.x, z.y, _packX, _packY);
@@ -2140,6 +2225,10 @@ class Game {
       if (d.ab == Ability.explode) {
         z.hp = 0;
         _killZombie(z);
+        return;
+      }
+      if (tgt is Player && _blockCheck(z.x, z.y)) {
+        _guardParry(z.x, z.y, z: z);
         return;
       }
       _hurtSurvivor(tgt, z.dmg, poison: true);
@@ -2668,6 +2757,9 @@ class Game {
         }
         particles.pickup(p.x, p.y, 0xFFFFC2D1);
         _sfx('pickup', gap: 0.05);
+        break;
+      case 7:
+        _wolfCollectOil();
         break;
     }
   }

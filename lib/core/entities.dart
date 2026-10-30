@@ -23,6 +23,9 @@ class Player extends Fighter {
   int pierceBonus = 0, charms = 0;
   double rageT = 0, hasteT = 0, shieldT = 0, iframes = 0;
   double reviveHold = 0;
+  // new blades: iaido charge (seconds held), bokken guard, ninjato light feet
+  double iaiCharge = 0, iaiCd = 0, iaiFlash = 0;
+  bool blocking = false;
   Player(double x, double y, this.avatar, double hp) : super(x, y, 14, hp);
 
   AvatarDef get def => kAvatars[avatar];
@@ -68,6 +71,8 @@ class Zombie extends Body {
   double senseT = 0, huntT = 0; // campaign sight: how long ago a survivor was seen
   bool sees = false;
   bool massive = false;
+  double stunT = 0; // bokken hits freeze a zombie briefly
+  int wolfRole = 0; // Lone Wolf: 0 hunts the player, 1 raids the banner/gates/flags
   int lastSrc = 0; // 0 gun, 1 melee, 2 burn, 3 explosion
   Zombie(this.id, this.def, double x, double y, this.hp, this.speed, this.dmg, double r)
       : maxHp = hp,
@@ -142,4 +147,5 @@ class SfxEvent {
 class InputState {
   bool up = false, down = false, left = false, right = false, fire = false, interact = false;
   bool reloadPressed = false, dashPressed = false, bashPressed = false;
+  bool block = false, buildPressed = false;
 }

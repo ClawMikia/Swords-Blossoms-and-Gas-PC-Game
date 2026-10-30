@@ -13,6 +13,7 @@ import 'city_setup_screen.dart';
 import 'dojo_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
+import 'wolf_setup_screen.dart';
 
 class TitleScreen extends StatefulWidget {
   const TitleScreen({super.key});
@@ -115,13 +116,15 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                 const SizedBox(height: 12),
                 Appear(delayMs: 1112, child: SamuraiButton(label: 'Zombie City', kanji: '屍街', width: 350, hotkey: LogicalKeyboardKey.digit3, onTap: () => _go(const CitySetupScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1150, child: SamuraiButton(label: 'Dojo  (Upgrades)', kanji: '道場', width: 350, hotkey: LogicalKeyboardKey.digit4, onTap: () => _go(const DojoScreen()))),
+                Appear(delayMs: 1131, child: SamuraiButton(label: 'Lone Wolf', kanji: '独狼', width: 350, hotkey: LogicalKeyboardKey.digit4, onTap: () => _go(const WolfSetupScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1300, child: SamuraiButton(label: 'Achievements', kanji: '功績', width: 350, hotkey: LogicalKeyboardKey.digit5, onTap: () => _go(const AchievementsScreen()))),
+                Appear(delayMs: 1150, child: SamuraiButton(label: 'Dojo  (Upgrades)', kanji: '道場', width: 350, hotkey: LogicalKeyboardKey.digit5, onTap: () => _go(const DojoScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1450, child: SamuraiButton(label: 'Settings', kanji: '設定', width: 350, hotkey: LogicalKeyboardKey.digit6, onTap: () => _go(const SettingsScreen()))),
+                Appear(delayMs: 1300, child: SamuraiButton(label: 'Achievements', kanji: '功績', width: 350, hotkey: LogicalKeyboardKey.digit6, onTap: () => _go(const AchievementsScreen()))),
                 const SizedBox(height: 12),
-                Appear(delayMs: 1600, child: SamuraiButton(label: 'Leave', kanji: '退出', width: 350, hotkey: LogicalKeyboardKey.digit7, onTap: () => exit(0))),
+                Appear(delayMs: 1450, child: SamuraiButton(label: 'Settings', kanji: '設定', width: 350, hotkey: LogicalKeyboardKey.digit7, onTap: () => _go(const SettingsScreen()))),
+                const SizedBox(height: 12),
+                Appear(delayMs: 1600, child: SamuraiButton(label: 'Leave', kanji: '退出', width: 350, hotkey: LogicalKeyboardKey.digit8, onTap: () => exit(0))),
                 const SizedBox(height: 26),
                 Appear(
                   delayMs: 1800,

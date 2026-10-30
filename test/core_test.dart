@@ -7,6 +7,7 @@ import 'package:swords_blossoms_gas/core/data.dart';
 import 'package:swords_blossoms_gas/core/game.dart';
 import 'package:swords_blossoms_gas/core/save.dart';
 import 'package:swords_blossoms_gas/core/synth.dart';
+import 'package:swords_blossoms_gas/core/wolf_data.dart';
 import 'package:swords_blossoms_gas/core/world.dart';
 
 void main() {
@@ -71,8 +72,8 @@ void main() {
     expect(r.ach.contains('boss'), isTrue);
   });
 
-  test('18 weapons: every weapon fires headless without errors', () {
-    expect(kWeapons.length, equals(18));
+  test('22 weapons: every weapon fires headless without errors', () {
+    expect(kWeapons.length, equals(22));
     for (var wi = 0; wi < kWeapons.length; wi++) {
       final g = Game(const GameConfig(1, 0, 0), SaveData(), seed: 40 + wi);
       g.player.weapons
@@ -169,5 +170,41 @@ void main() {
     }
     expect(g.phase == Phase.victory, isTrue);
     expect(wavesSeen, equals(3));
+  });
+  test('lone wolf: ten sub-modes build, run and have no allies', () {
+    expect(kWolfModes.length, equals(10));
+    expect(kWolfMaps.length, equals(10));
+    for (var m = 0; m < kWolfModes.length; m++) {
+      final g = Game(GameConfig(1, 0, m, wolf: m), SaveData(), seed: 11 + m);
+      expect(g.allies, isEmpty);
+      expect(g.world.circleBlocked(g.world.spawnX, g.world.spawnY, 30), isFalse);
+      g.player.maxHp = g.player.hp = 1e9;
+      for (var f = 0; f < 600; f++) {
+        g.update(1 / 60);
+      }
+      expect(g.wolfHud().title.isNotEmpty, isTrue);
+    }
+  });
+
+  test('lone wolf: goals end the run with a win', () {
+    var g = Game(const GameConfig(1, 0, 2, wolf: 2), SaveData(), seed: 3);
+    g.player.maxHp = g.player.hp = 1e9;
+    g.player.x = g.world.goalX;
+    g.player.y = g.world.goalY;
+    g.update(1 / 60);
+    expect(g.phase, equals(Phase.victory));
+    g = Game(const GameConfig(1, 0, 6, wolf: 6), SaveData(), seed: 3);
+    g.player.maxHp = g.player.hp = 1e9;
+    for (final s in g.world.spots) {
+      g.player.x = s.$1;
+      g.player.y = s.$2;
+      g.update(1 / 60);
+    }
+    expect(g.phase, equals(Phase.victory));
+  });
+
+  test('lone wolf music is synthesized', () {
+    final audio = buildAllAudio();
+    expect(audio.containsKey('music:4'), isTrue);
   });
 }

@@ -471,8 +471,13 @@ class CityPainter extends CustomPainter {
       canvas.drawCircle(Offset(e.x, e.y), 17, strokeP(withAlpha(col, 0.9), 2));
       canvas.save();
       canvas.translate(e.x, e.y);
-      drawPerson(canvas, d.style, angle: e.face, walk: e.walkT, attack: e.atkAnim);
+      drawPerson(canvas, d.style, angle: e.face, walk: e.walkT, attack: e.atkAnim, flash: e.hitFlash);
       canvas.restore();
+      if (e.aggro && e.hp < e.maxHp) {
+        final f = clampD(e.hp / e.maxHp, 0, 1);
+        canvas.drawRect(Rect.fromLTWH(e.x - 15, e.y - 28, 30, 4), fillP(0xAA000000));
+        canvas.drawRect(Rect.fromLTWH(e.x - 15, e.y - 28, 30 * f, 4), fillP(0xFFFF6A6A));
+      }
     }
     // zombies: allies and followers first, then the player on top
     for (final a in g.allies) {

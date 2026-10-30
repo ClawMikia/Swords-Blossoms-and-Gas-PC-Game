@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/data.dart';
 import '../core/game.dart';
 import '../core/math.dart';
+import '../core/wolf_data.dart';
 import '../core/particles.dart';
 import '../core/world.dart';
 import 'ground.dart';
@@ -70,6 +71,8 @@ class GamePainter extends CustomPainter {
       drawObstacle(canvas, o.d, o.r, hpFrac: o.d.hp > 0 ? o.hp / o.d.hp : 1, t: g.clock, seed: o.def * 7 + i);
       canvas.restore();
     }
+
+    if (g.isWolf) _drawWolfLayer(canvas, view);
 
     // burning ground
     for (final f in g.fires) {
@@ -159,6 +162,18 @@ class GamePainter extends CustomPainter {
         angle: p.face, walk: p.walkT, weapon: p.weaponId, flash: p.hitFlash, shield: p.shieldT > 0, swing: p.swingT / 0.22, swingDir: p.swingDir);
     canvas.restore();
     glow(canvas, p.x, p.y - 22, 6, 0xFFFFE08A, alpha: 0.6);
+    if (p.blocking) {
+      canvas.drawArc(Rect.fromCircle(center: Offset(p.x, p.y), radius: 34), p.face - 1.35, 2.7, false, strokeP(withAlpha(0xFFFFE08A, 0.55 + 0.25 * math.sin(g.clock * 12)), 5));
+      canvas.drawArc(Rect.fromCircle(center: Offset(p.x, p.y), radius: 40), p.face - 1.1, 2.2, false, strokeP(0x44FFFFFF, 2));
+    }
+    if (p.iaiCharge > 0) {
+      final f = clampD(p.iaiCharge / 0.6, 0, 1);
+      glow(canvas, p.x, p.y, 20 + 26 * f, 0xFFBFE9FF, alpha: 0.25 + 0.4 * f);
+      canvas.drawArc(Rect.fromCircle(center: Offset(p.x, p.y), radius: 26), -kPi / 2, f * kTau, false, strokeP(f >= 1 ? 0xFFFFFFFF : 0xFFBFE9FF, 3));
+    }
+    if (p.iaiFlash > 0) glow(canvas, p.x, p.y, 60, 0xFFFFFFFF, alpha: p.iaiFlash / 0.3);
+    final carried = g.wolf?.carried;
+    if (carried != null) _drawFlag(canvas, p.x - math.cos(p.face) * 14, p.y - math.sin(p.face) * 14 - 6, 0xFFFFFFFF, 0.8, 1);
 
     // bullets
     for (final b in g.bullets) {
@@ -216,8 +231,9 @@ class GamePainter extends CustomPainter {
     // ───── screen-space ─────
     final rect = Offset.zero & size;
     final pc = Offset(size.width / 2 + (p.x - g.camX) * zoom, size.height / 2 + (p.y - g.camY) * zoom);
-    if (g.isCampaign) _drawDarkness(canvas, size, zoom);
-    if (m.night > 0 && !g.isCampaign) {
+    final dawn = g.wolf?.def.kind == WolfKind.dawn;
+    if (g.isCampaign || dawn) _drawDarkness(canvas, size, zoom);
+    if (m.night > 0 && !g.isCampaign && !dawn) {
       final sh = RadialGradient(colors: [const Color(0x00000000), Color.fromARGB((m.night * 215).round(), 8, 10, 34)], stops: const [0.2, 1.0])
           .createShader(Rect.fromCircle(center: pc, radius: size.height * 0.85));
       canvas.drawRect(rect, Paint()..shader = sh);
@@ -286,7 +302,11 @@ class GamePainter extends CustomPainter {
     }
 
     final p = g.player;
-    light(p.x, p.y, p.face, 0.5, 540, 150);
+    if (g.wolf?.def.kind == WolfKind.dawn) {
+      light(p.x, p.y, 0, 0, 0, 110 + 280 * g.wolfLightFrac + 6 * math.sin(g.clock * 7));
+    } else {
+      light(p.x, p.y, p.face, 0.5, 540, 150);
+    }
     for (final a in g.allies) {
       if (a.downed) {
         light(a.x, a.y, 0, 0, 0, 60);
@@ -339,11 +359,132 @@ class GamePainter extends CustomPainter {
     }
   }
 
+  // ───────── Lone Wolf world layer ─────────
+  void _drawTorii(Canvas canvas, double x, double y, double sc, int color, bool lit) {
+    if (lit) glow(canvas, x, y - 30 * sc, 70 * sc, color, alpha: 0.28 + 0.1 * math.sin(g.clock * 3));
+    final dark = mixColor(color, 0xFF000000, 0.45);
+    canvas.drawOval(Rect.fromCenter(center: Offset(x, y + 4 * sc), width: 86 * sc, height: 16 * sc), fillP(0x44000000));
+    for (final dx in [-30.0, 30.0]) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + dx * sc - 5 * sc, y - 66 * sc, 10 * sc, 70 * sc), Radius.circular(2 * sc)), fillP(color));
+      canvas.drawRect(Rect.fromLTWH(x + dx * sc - 3 * sc, y - 66 * sc, 3 * sc, 70 * sc), fillP(withAlpha(0xFFFFFFFF, 0.18)));
+    }
+    canvas.drawRect(Rect.fromLTWH(x - 46 * sc, y - 56 * sc, 92 * sc, 8 * sc), fillP(color));
+    canvas.drawPath(
+        Path()
+          ..moveTo(x - 54 * sc, y - 72 * sc)
+          ..lineTo(x + 54 * sc, y - 72 * sc)
+          ..lineTo(x + 46 * sc, y - 62 * sc)
+          ..lineTo(x - 46 * sc, y - 62 * sc)
+          ..close(),
+        fillP(dark));
+  }
+
+  void _drawFlag(Canvas canvas, double x, double y, int color, double sc, double wave) {
+    canvas.drawLine(Offset(x, y + 18 * sc), Offset(x, y - 40 * sc), strokeP(0xFF4A3220, 3 * sc));
+    final sway = math.sin(g.clock * 5 + x * 0.01) * 3 * sc * wave;
+    canvas.drawPath(
+        Path()
+          ..moveTo(x, y - 40 * sc)
+          ..quadraticBezierTo(x + 14 * sc, y - 42 * sc + sway, x + 28 * sc, y - 36 * sc + sway)
+          ..lineTo(x + 28 * sc, y - 18 * sc + sway)
+          ..quadraticBezierTo(x + 14 * sc, y - 22 * sc + sway, x, y - 20 * sc)
+          ..close(),
+        fillP(color));
+    canvas.drawCircle(Offset(x, y - 41 * sc), 2.4 * sc, fillP(0xFFD4A94A));
+  }
+
+  void _hpBar(Canvas canvas, double x, double y, double wd, double frac, int color) {
+    canvas.drawRect(Rect.fromLTWH(x - wd / 2, y, wd, 5), fillP(0xAA000000));
+    canvas.drawRect(Rect.fromLTWH(x - wd / 2, y, wd * clampD(frac, 0, 1), 5), fillP(color));
+  }
+
+  void _drawWolfLayer(Canvas canvas, Rect view) {
+    final st = g.wolf;
+    if (st == null) return;
+    final w = g.world;
+    final t = g.clock;
+    if (w.hasTerritory) {
+      final r = Rect.fromLTRB(w.terrX0, w.terrY0, w.terrX1, w.terrY1);
+      canvas.drawRect(r, fillP(0x1CFFE08A));
+      canvas.drawRect(r.deflate(6), strokeP(withAlpha(0xFFFFE08A, 0.35 + 0.1 * math.sin(t * 2)), 3));
+    }
+    if (st.def.kind == WolfKind.flags) {
+      for (var i = 0; i < w.slots.length; i++) {
+        canvas.drawCircle(Offset(w.slots[i].$1, w.slots[i].$2), 26, strokeP(0x66FFE08A, 2));
+      }
+    }
+    if (st.def.kind == WolfKind.gas) {
+      final c = Offset(w.cx, w.cy);
+      final path = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(view.inflate(600))
+        ..addOval(Rect.fromCircle(center: c, radius: st.ringR));
+      canvas.drawPath(path, fillP(0x55507A28));
+      canvas.drawCircle(c, st.ringR, strokeP(withAlpha(0xFFB8FF6A, 0.65 + 0.3 * math.sin(t * 4)), 6));
+      canvas.drawCircle(c, st.ringR - 14, strokeP(0x338AE04A, 10));
+    }
+    if (w.hasGoal) {
+      _drawTorii(canvas, w.goalX, w.goalY, 1.8, 0xFFE0402A, true);
+      final tp = cachedText('出口', 0xFFFFE08A, 16);
+      tp.paint(canvas, Offset(w.goalX - tp.width / 2, w.goalY + 14));
+    }
+    for (var i = 0; i < st.checkpoints.length; i++) {
+      final s = w.spots[i];
+      _drawTorii(canvas, s.$1, s.$2, 1.0, st.checkpoints[i] ? 0xFF6E6E78 : 0xFFFFC060, !st.checkpoints[i]);
+    }
+    for (final s in st.scrolls) {
+      if (s.taken) continue;
+      glow(canvas, s.x, s.y, 34 + 4 * math.sin(t * 4), 0xFFFFE08A, alpha: 0.55);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(s.x, s.y), width: 30, height: 14), const Radius.circular(5)), fillP(0xFFF2E4BE));
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(s.x, s.y), width: 30, height: 14), const Radius.circular(5)), strokeP(0xFF8A5A2B, 1.6));
+      canvas.drawCircle(Offset(s.x - 15, s.y), 4, fillP(0xFF8A3A2A));
+      canvas.drawCircle(Offset(s.x + 15, s.y), 4, fillP(0xFF8A3A2A));
+      canvas.drawLine(Offset(s.x - 8, s.y - 2), Offset(s.x + 8, s.y - 2), strokeP(0xFF6A4A2A, 1));
+      canvas.drawLine(Offset(s.x - 8, s.y + 2), Offset(s.x + 5, s.y + 2), strokeP(0xFF6A4A2A, 1));
+    }
+    for (final pr in st.props) {
+      if (!view.inflate(80).contains(Offset(pr.x, pr.y))) continue;
+      if (pr.kind == 0) {
+        _drawTorii(canvas, pr.x, pr.y, 0.9, pr.alive ? 0xFFD4A94A : 0xFF55555E, false);
+      } else {
+        glow(canvas, pr.x, pr.y - 20, 50, 0xFFFF5A5A, alpha: pr.alive ? 0.3 : 0.0);
+        _drawFlag(canvas, pr.x, pr.y, pr.alive ? 0xFFC8283A : 0xFF55555E, 1.4, pr.alive ? 1 : 0.2);
+        final tp = cachedText('守', 0xFFFFE08A, 18);
+        if (pr.alive) tp.paint(canvas, Offset(pr.x + 6, pr.y - 70));
+      }
+      if (pr.alive && pr.hp < pr.maxHp - 1) _hpBar(canvas, pr.x, pr.y - (pr.kind == 1 ? 78 : 80), 54, pr.hp / pr.maxHp, pr.hp / pr.maxHp < 0.3 ? 0xFFFF5A5A : 0xFF9CFFB0);
+    }
+    for (final f in st.flags) {
+      if (f.state == 1) continue;
+      final home = f.state == 0;
+      if (home) glow(canvas, f.x, f.y - 14, 44 + 5 * math.sin(t * 3), 0xFFFF5A5A, alpha: 0.35);
+      _drawFlag(canvas, f.x, f.y, home ? 0xFFE0402A : 0xFF3FB86A, 1.3, 1);
+      if (f.state == 2 && f.hold < 0.995) {
+        canvas.drawArc(Rect.fromCircle(center: Offset(f.x, f.y - 4), radius: 34), -kPi / 2, f.hold * kTau, false, strokeP(f.hold < 0.35 ? 0xFFFF5A5A : 0xFFFFE08A, 4));
+      }
+    }
+  }
+
   /// Screen-edge compass pointing at the safe room.
   void _drawObjectiveArrow(Canvas canvas, Size size, double zoom, Offset pc) {
     final w = g.world;
-    if (!g.isCampaign || g.finalStand || g.stageDone || !w.hasSafeRoom || g.phase != Phase.playing) return;
-    final tx = size.width / 2 + (w.safeCx - g.camX) * zoom, ty = size.height / 2 + (w.safeDoorY - g.camY) * zoom;
+    double wx, wy;
+    String text;
+    var color = 0xFF9CFFB0;
+    if (g.isWolf) {
+      final t = g.wolfTarget;
+      if (t == null || g.phase != Phase.playing) return;
+      wx = t.$1;
+      wy = t.$2;
+      text = g.wolfTargetLabel;
+      color = 0xFFFFE08A;
+    } else {
+      if (!g.isCampaign || g.finalStand || g.stageDone || !w.hasSafeRoom || g.phase != Phase.playing) return;
+      wx = w.safeCx;
+      wy = w.safeDoorY;
+      text = '安全  ${(g.safeRoomDistance / 10).round()} m';
+    }
+    final tx = size.width / 2 + (wx - g.camX) * zoom, ty = size.height / 2 + (wy - g.camY) * zoom;
     final margin = 70.0;
     final inside = tx > margin && tx < size.width - margin && ty > margin && ty < size.height - margin;
     if (inside) return;
@@ -368,9 +509,9 @@ class GamePainter extends CustomPainter {
           ..lineTo(0 + bob, 0)
           ..lineTo(-8 + bob, 14)
           ..close(),
-        fillP(0xFF9CFFB0));
+        fillP(color));
     canvas.restore();
-    final label = cachedText('安全  ${(g.safeRoomDistance / 10).round()} m', 0xFFCFFFE0, 14);
+    final label = cachedText(text, g.isWolf ? 0xFFFFF0C0 : 0xFFCFFFE0, 14);
     label.paint(canvas, Offset(pos.dx - label.width / 2, pos.dy + 18));
   }
 

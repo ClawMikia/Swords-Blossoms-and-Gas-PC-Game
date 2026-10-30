@@ -202,6 +202,35 @@ void drawWeapon(Canvas c, int wi) {
       }
       c.drawRect(const Rect.fromLTWH(10, -8, 3, 16), fillP(0xFFFF9ACD));
       break;
+    case 19: // iaido blade: long sheathed katana with a gold guard and a cyan edge glint
+      c.drawLine(const Offset(5, 0), const Offset(17, 0), strokeP(0xFF1B1B26, 4.4));
+      c.drawLine(const Offset(7, 0), const Offset(16, 0), strokeP(0xFFBFE9FF, 1.1));
+      c.drawCircle(const Offset(19, 0), 3.8, fillP(0xFFD4A94A));
+      c.drawLine(const Offset(21, 0), const Offset(62, 0), strokeP(0xFF22222E, 4.2));
+      c.drawLine(const Offset(24, -1.6), const Offset(60, -1.6), strokeP(0xFF8A6A3A, 0.9));
+      c.drawCircle(const Offset(62, 0), 2.2, fillP(0xFFBFE9FF));
+      break;
+    case 20: // ninjato: short straight blade, square guard, violet wrap
+      c.drawLine(const Offset(3, 0), const Offset(14, 0), strokeP(0xFF3A2A5A, 3.8));
+      c.drawLine(const Offset(5, 0), const Offset(13, 0), strokeP(0xFF9C8CF0, 1));
+      c.drawRect(const Rect.fromLTWH(14, -4, 3, 8), fillP(0xFF1A1A22));
+      c.drawLine(const Offset(17, 0), const Offset(48, 0), strokeP(0xFFD8DEE8, 3.2));
+      c.drawLine(const Offset(19, -0.8), const Offset(46, -0.8), strokeP(0xFFFFFFFF, 0.7));
+      c.drawPath(
+          Path()
+            ..moveTo(48, -1.6)
+            ..lineTo(53, 0)
+            ..lineTo(48, 1.6)
+            ..close(),
+          fillP(0xFFD8DEE8));
+      break;
+    case 21: // aiki bokken: oak training sword
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(4, -2.6, 58, 5.2), const Radius.circular(2.6)), fillP(0xFFC8A064));
+      c.drawLine(const Offset(24, -1), const Offset(58, -1), strokeP(0xFFA07A44, 0.8));
+      c.drawLine(const Offset(24, 1), const Offset(54, 1), strokeP(0xFFE0BC84, 0.7));
+      c.drawRect(const Rect.fromLTWH(15, -4.4, 3, 8.8), fillP(0xFF4A3220));
+      c.drawLine(const Offset(5, 0), const Offset(14, 0), strokeP(0xFF8A2A2A, 3.2));
+      break;
     default: // Aiki-Jō: long wooden staff held in both hands
       c.drawLine(const Offset(-14, 0), const Offset(96, 0), strokeP(0xFF6A4A2A, 5));
       c.drawLine(const Offset(-14, -1), const Offset(96, -1), strokeP(0xFFD9B77A, 3));
@@ -717,6 +746,13 @@ void drawPickup(Canvas c, int kind, double t) {
       c.drawCircle(Offset.zero, 8.5, fillP(0xFF22222A));
       c.drawLine(const Offset(4, -7), const Offset(9, -12), strokeP(0xFFB89A5A, 2));
       c.drawCircle(const Offset(9.5, -12.5), 2.2 + math.sin(t * 9).abs() * 1.5, fillP(0xFFFFC040));
+      break;
+    case 7: // oil flask for the Dawn Watch lantern
+      glow(c, 0, 0, 22, 0xFFFFB84A, alpha: 0.85 + 0.15 * math.sin(t * 4));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, 3), width: 12, height: 14), const Radius.circular(4)), fillP(0xFF8A4A1E));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, 3), width: 12, height: 14), const Radius.circular(4)), strokeP(0xFFFFC060, 1.2));
+      c.drawRect(const Rect.fromLTWH(-2.5, -8, 5, 5), fillP(0xFF6A3A16));
+      c.drawCircle(Offset(0, -11 - math.sin(t * 9).abs() * 1.2), 2.6, fillP(0xFFFFD070));
       break;
     default: // weapon crate
       glow(c, 0, 0, 24, 0xFFFFC2D1, alpha: 0.9 + 0.1 * math.sin(t * 3));

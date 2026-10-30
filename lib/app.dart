@@ -7,7 +7,7 @@ import 'core/save.dart';
 
 /// Rebindable keyboard actions.
 class Keys {
-  static const List<String> actions = ['up', 'down', 'left', 'right', 'dash', 'melee', 'reload', 'interact', 'prevWeapon', 'nextWeapon', 'map', 'pause'];
+  static const List<String> actions = ['up', 'down', 'left', 'right', 'dash', 'melee', 'reload', 'interact', 'prevWeapon', 'nextWeapon', 'map', 'pause', 'build'];
   static const Map<String, String> labels = {
     'up': 'Move up',
     'down': 'Move down',
@@ -21,6 +21,7 @@ class Keys {
     'nextWeapon': 'Next weapon',
     'map': 'Big map',
     'pause': 'Pause',
+    'build': 'Raise barricade (Lone Wolf)',
   };
 
   static Map<String, int> defaults() => {
@@ -36,6 +37,7 @@ class Keys {
         'nextWeapon': LogicalKeyboardKey.keyF.keyId,
         'map': LogicalKeyboardKey.keyM.keyId,
         'pause': LogicalKeyboardKey.escape.keyId,
+        'build': LogicalKeyboardKey.keyB.keyId,
       };
 }
 

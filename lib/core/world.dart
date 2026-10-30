@@ -44,7 +44,16 @@ class World {
   double safeX0 = 0, safeY0 = 0, safeX1 = 0, safeY1 = 0, safeDoorY = 0;
   double startX0 = 0, startY0 = 0, startX1 = 0, startY1 = 0;
   final List<List<double>> _reserved = []; // x0,y0,x1,y1 rectangles kept free of obstacles
-  bool get isCampaign => map.layout >= 8;
+  bool get isCampaign => map.layout == 8 || map.layout == 9;
+  bool get isWolf => map.layout >= 20;
+
+  // Lone Wolf extras: territory compound, gates, flag homes / scroll spots / checkpoints, planted-flag slots, exit torii
+  bool hasTerritory = false, hasGoal = false;
+  double terrX0 = 0, terrY0 = 0, terrX1 = 0, terrY1 = 0, goalX = 0, goalY = 0, bannerX = 0, bannerY = 0;
+  final List<(double, double)> gates = [];
+  final List<(double, double)> spots = [];
+  final List<(double, double)> slots = [];
+  bool inTerritory(double x, double y) => hasTerritory && x > terrX0 && x < terrX1 && y > terrY0 && y < terrY1;
   double get safeCx => (safeX0 + safeX1) / 2;
   double get safeCy => (safeY0 + safeY1) / 2;
   bool inSafeRoom(double x, double y) => hasSafeRoom && x > safeX0 && x < safeX1 && y > safeY0 && y < safeY1;
@@ -60,7 +69,7 @@ class World {
 
   // ───────────── build ─────────────
   void _build() {
-    final campaign = map.layout >= 8;
+    final campaign = map.layout == 8 || map.layout == 9;
     final tries = campaign ? 14 : 1;
     for (var attempt = 0; attempt < tries; attempt++) {
       walls.clear();
@@ -68,6 +77,11 @@ class World {
       _reserved.clear();
       hasSafeRoom = false;
       hasStartRoom = false;
+      hasTerritory = false;
+      hasGoal = false;
+      gates.clear();
+      spots.clear();
+      slots.clear();
       final rng = math.Random(map.seed + attempt * 7919);
       walls.addAll([
         WallSeg(0, 0, w, wt),
@@ -81,6 +95,8 @@ class World {
         _campaignRoute(rng, attempt >= 12);
       } else if (map.layout == 9) {
         _finalStand(rng);
+      } else if (map.layout >= 20) {
+        _wolfLayout(rng, map.layout - 20);
       } else {
         _layout(rng);
       }
@@ -337,6 +353,163 @@ class World {
     }
   }
 
+  // ───────────── Lone Wolf layouts ─────────────
+  bool _reservedHit(double x0, double y0, double x1, double y1) {
+    for (final z in _reserved) {
+      if (x0 < z[2] && x1 > z[0] && y0 < z[3] && y1 > z[1]) return true;
+    }
+    return false;
+  }
+
+  void _scatterWalls(math.Random rng, int n, {double minLen = 100, double maxLen = 260, double keepClear = 340}) {
+    var tries = 0;
+    final placed = <WallSeg>[];
+    while (placed.length < n && tries++ < 600) {
+      final bw = minLen + rng.nextDouble() * (maxLen - minLen);
+      final horiz = rng.nextBool();
+      final ww = horiz ? bw : wt, hh = horiz ? wt : bw;
+      final px = 160 + rng.nextDouble() * (w - 320 - ww), py = 160 + rng.nextDouble() * (h - 320 - hh);
+      if (distD(px + ww / 2, py + hh / 2, spawnX, spawnY) < keepClear) continue;
+      if (_reservedHit(px - 40, py - 40, px + ww + 40, py + hh + 40)) continue;
+      var ok = true;
+      for (final o in placed) {
+        if (px < o.x + o.w + 120 && px + ww > o.x - 120 && py < o.y + o.h + 120 && py + hh > o.y - 120) ok = false;
+      }
+      if (ok) placed.add(WallSeg(px, py, ww, hh));
+    }
+    walls.addAll(placed);
+  }
+
+  void _reserveAround(double x, double y, double r) => _reserve(x - r, y - r, x + r, y + r);
+
+  /// kind: 0 stand, 1 dojo, 2 torii, 3 flags, 4 gas, 5 dawn, 6 scroll, 7 duel, 8 shadow, 9 rush
+  void _wolfLayout(math.Random rng, int kind) {
+    switch (kind) {
+      case 1: // walled dojo with a west and an east gate
+        const rw = 1160.0, rh = 820.0;
+        final x0 = cx - rw / 2, y0 = cy - rh / 2, x1 = x0 + rw, y1 = y0 + rh;
+        _hWall(x0, x1, y0, [], 0);
+        _hWall(x0, x1, y1, [], 0);
+        _vWall(x0, y0, y1, [cy], 115);
+        _vWall(x1, y0, y1, [cy], 115);
+        hasTerritory = true;
+        terrX0 = x0 + wt / 2;
+        terrX1 = x1 - wt / 2;
+        terrY0 = y0 + wt / 2;
+        terrY1 = y1 - wt / 2;
+        gates.addAll([(x0, cy), (x1, cy)]);
+        bannerX = cx;
+        bannerY = cy - 170;
+        _reserve(x0 - 120, y0 - 120, x1 + 120, y1 + 120);
+        spawnX = cx;
+        spawnY = cy + 70;
+        _scatterWalls(rng, 6);
+        break;
+      case 2: // long zig-zag pilgrim road
+        spawnX = 300;
+        spawnY = cy;
+        goalX = w - 330;
+        goalY = cy;
+        hasGoal = true;
+        _reserveAround(spawnX, spawnY, 260);
+        _reserveAround(goalX, goalY, 300);
+        for (var i = 0; i < 8; i++) {
+          final x = 950 + i * 720.0;
+          final gy = i.isEven ? cy - 360 : cy + 360;
+          _vWall(x, wt, h - wt, [gy], 200);
+          _reserve(x - 260, gy - 260, x + 260, gy + 260);
+        }
+        for (final cxp in [2700.0, 4140.0, 5580.0]) {
+          spots.add((cxp, cy));
+          _reserveAround(cxp, cy, 150);
+        }
+        break;
+      case 3: // flag fields with a three-sided home compound open to the east
+        spawnX = 640;
+        spawnY = cy;
+        const x0 = 240.0, x1 = 920.0;
+        final y0 = cy - 340, y1 = cy + 340;
+        _hWall(x0, x1, y0, [], 0);
+        _hWall(x0, x1, y1, [], 0);
+        _vWall(x0, y0, y1, [], 0);
+        hasTerritory = true;
+        terrX0 = x0 + wt / 2;
+        terrX1 = x1;
+        terrY0 = y0 + wt / 2;
+        terrY1 = y1 - wt / 2;
+        for (final dy in [-190.0, 0.0, 190.0]) {
+          slots.add((x0 + 210, cy + dy));
+        }
+        _reserve(x0 - 100, y0 - 100, x1 + 160, y1 + 100);
+        for (final f in [(1950.0, 640.0), (2600.0, h - 660.0), (3400.0, cy)]) {
+          spots.add(f);
+          _reserveAround(f.$1, f.$2, 170);
+        }
+        _scatterWalls(rng, 8);
+        break;
+      case 6: // ruined library: six scroll spots
+        for (final f in [(0.18, 0.2), (0.5, 0.12), (0.82, 0.22), (0.2, 0.8), (0.52, 0.88), (0.84, 0.78)]) {
+          spots.add((w * f.$1, h * f.$2));
+          _reserveAround(w * f.$1, h * f.$2, 140);
+        }
+        _scatterWalls(rng, 11);
+        break;
+      case 7: // arena with four low covers and a ring of pillars
+        walls.addAll([
+          WallSeg(cx - 130, cy - 440 - wt / 2, 260, wt),
+          WallSeg(cx - 130, cy + 440 - wt / 2, 260, wt),
+          WallSeg(cx - 440 - wt / 2, cy - 130, wt, 260),
+          WallSeg(cx + 440 - wt / 2, cy - 130, wt, 260),
+        ]);
+        for (var i = 0; i < 8; i++) {
+          final a = i * kTau / 8 + kTau / 16;
+          _place(cx + math.cos(a) * 700, cy + math.sin(a) * 700, map.objs[i % 6]);
+        }
+        break;
+      case 8: // shadow keep: three dividers, side rooms, exit torii in the east
+        spawnX = 320;
+        spawnY = cy;
+        goalX = w - 340;
+        goalY = cy;
+        hasGoal = true;
+        _reserveAround(spawnX, spawnY, 260);
+        _reserveAround(goalX, goalY, 320);
+        _vWall(1200, wt, h - wt, [650, 1950], 150);
+        _vWall(2500, wt, h - wt, [1300, 2300], 150);
+        _vWall(3800, wt, h - wt, [800, 1750], 150);
+        _hWall(1200, 2500, 1400, [1850], 140);
+        _hWall(2500, 3800, 1000, [3150], 140);
+        _hWall(2500, 3800, 1950, [2900], 140);
+        _hWall(wt, 1200, 1100, [600], 150);
+        _scatterWalls(rng, 6, keepClear: 420);
+        break;
+      case 9: // plaza
+        _scatterWalls(rng, 7, maxLen: 190);
+        break;
+      default: // 0 stand, 4 gas, 5 dawn: scattered cover
+        _scatterWalls(rng, kind == 0 ? 11 : (kind == 4 ? 9 : 8));
+        break;
+    }
+  }
+
+  /// Adds an obstacle while the game runs (barricades). Returns its index.
+  int addObstacle(double x, double y, int def, {double? hp}) {
+    final d = kObstacles[def];
+    final o = Obst(x, y, d.r, def, hp ?? d.hp);
+    obstacles.add(o);
+    final i = obstacles.length - 1;
+    final x0 = ((o.x - o.r) / cell).floor().clamp(0, cols - 1), x1 = ((o.x + o.r) / cell).floor().clamp(0, cols - 1);
+    final y0 = ((o.y - o.r) / cell).floor().clamp(0, rows - 1), y1 = ((o.y + o.r) / cell).floor().clamp(0, rows - 1);
+    for (var yy = y0; yy <= y1; yy++) {
+      for (var xx = x0; xx <= x1; xx++) {
+        obCells[yy * cols + xx].add(i);
+      }
+    }
+    navPlayer.refreshAround(x, y, o.r + 60);
+    navPing.refreshAround(x, y, o.r + 60);
+    return i;
+  }
+
   bool _circleRect(double x, double y, double r, WallSeg s) {
     final nx = clampD(x, s.x, s.x + s.w), ny = clampD(y, s.y, s.y + s.h);
     return dist2(x, y, nx, ny) < r * r;
@@ -371,7 +544,7 @@ class World {
         }
       }
     }
-    final count = (w * h / (map.layout >= 8 ? 95000 : 110000)).round();
+    final count = (w * h / (isCampaign ? 95000 : 110000)).round();
     var attempts = 0;
     var placed = 0;
     while (placed < count && attempts < count * 40) {

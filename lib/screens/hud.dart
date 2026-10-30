@@ -48,7 +48,7 @@ class GameHud extends StatelessWidget {
         })),
         Positioned(bottom: 12, left: 0, right: 0, child: Center(child: _WeaponBar(g: g))),
         Positioned(left: 12, bottom: 12, child: MiniMap(game: g, repaint: frame, viewWorld: viewWorld, width: mapW, height: mapH, onExpand: toggleMap)),
-        Positioned(right: 12, bottom: 12, child: _HintBox()),
+        Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf)),
         Positioned(right: 12, top: 118, child: _Toasts(g: g)),
         if (g.bannerT > 0) Positioned.fill(child: IgnorePointer(child: _WaveBanner(g: g))),
         Positioned(bottom: 92, left: 0, right: 0, child: IgnorePointer(child: Center(child: _RevivePrompt(g: g)))),
@@ -197,6 +197,7 @@ class _WaveBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (g.isCampaign) return _campaignBar();
+    if (g.isWolf) return _wolfBar();
     final left = g.zombiesLeft;
     final frac = g.waveTotal == 0 ? 0.0 : 1 - left / g.waveTotal;
     return SamuraiPanel(
@@ -209,6 +210,30 @@ class _WaveBar extends StatelessWidget {
         SBar(frac: frac, color: g.bossWave ? Pal.crimsonBright : Pal.sakura, width: 280, height: 12, label: Text('Foes left $left', style: jp(10, color: Colors.white))),
       ]),
     );
+  }
+
+  Widget _wolfBar() {
+    final h = g.wolfHud();
+    final danger = h.danger;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      SamuraiPanel(
+        corners: false,
+        tint: danger ? const Color(0xFF4A1020) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(h.title, style: jp(15, color: Pal.goldDim, spacing: 1)),
+          Text(h.line1, style: jp(19, color: danger ? const Color(0xFFFF8A8A) : Pal.sakura, spacing: 1)),
+          if (h.line2.isNotEmpty) Text(h.line2, style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+          const SizedBox(height: 4),
+          SBar(frac: h.frac, color: danger ? Pal.crimsonBright : Pal.sakura, width: 300, height: 12, label: Text(h.bar, style: jp(10, color: Colors.white))),
+        ]),
+      ),
+      if (h.alert.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(h.alert, style: jp(16, color: const Color(0xFFFF8A8A), spacing: 1)),
+        ),
+    ]);
   }
 
   Widget _campaignBar() {
@@ -337,8 +362,21 @@ class _WeaponBar extends StatelessWidget {
 }
 
 class _HintBox extends StatelessWidget {
+  final bool wolf;
+  const _HintBox({this.wolf = false});
   @override
   Widget build(BuildContext context) {
+    if (wolf) {
+      return Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: const Color(0x99120A10), borderRadius: BorderRadius.circular(6)),
+        child: Text(
+          'Click: attack  ·  Right-click: guard (Aiki Bokken)\n${App.keyLabel('dash')}: dash  ·  ${App.keyLabel('melee')}: melee  ·  ${App.keyLabel('reload')}: reload  ·  ${App.keyLabel('build')}: barricade\nIaido: hold click, release to draw\n${App.keyLabel('prevWeapon')}/${App.keyLabel('nextWeapon')}: weapon  ·  ${App.keyLabel('map')}: map  ·  ${App.keyLabel('pause')}: pause',
+          textAlign: TextAlign.right,
+          style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const []),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(color: const Color(0x99120A10), borderRadius: BorderRadius.circular(6)),
@@ -571,9 +609,9 @@ class _ShopOverlay extends StatelessWidget {
                   child: ListView(children: [
                     const SectionTitle('品', 'Supplies'),
                     const SizedBox(height: 6),
-                    for (final it in kShopItems) _itemRow(it),
+                    for (final it in g.shopItems) _itemRow(it),
                     const SizedBox(height: 10),
-                    const SectionTitle('仲', 'Allies'),
+                    if (!g.isWolf) const SectionTitle('仲', 'Allies'),
                     const SizedBox(height: 6),
                     for (final a in g.allies)
                       Padding(
@@ -590,7 +628,7 @@ class _ShopOverlay extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              Text('↑/↓ pick weapon  ·  B buy / equip  ·  1-${kShopItems.length} supplies  ·  Enter next wave', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+              Text('↑/↓ pick weapon  ·  B buy / equip  ·  1-${g.shopItems.length} supplies  ·  Enter next wave', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
               const SizedBox(width: 14),
               SamuraiButton(
                 label: g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}',
@@ -677,7 +715,7 @@ class _ShopOverlay extends StatelessWidget {
           SamuraiButton(
             label: maxed ? 'Max' : '${g.priceOf(it.id)}',
             kanji: maxed ? '' : '両',
-            hint: '${kShopItems.indexOf(it) + 1}',
+            hint: '${g.shopItems.indexOf(it) + 1}',
             width: 150,
             height: 38,
             fontSize: 14,
@@ -749,6 +787,7 @@ class _GameOverOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = g.summary;
+    if (g.isWolf) return _WolfResult(g: g, retry: retry, quit: quit);
     return _Dim(
       child: Appear(
         from: const Offset(0, 0.2),
@@ -864,6 +903,7 @@ class _VictoryOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = g.summary;
+    if (g.isWolf) return _WolfResult(g: g, retry: () => toCampaign(), quit: quit, victory: true);
     final cd = g.campDef!;
     return _Dim(
       child: Appear(
@@ -885,6 +925,54 @@ class _VictoryOverlay extends StatelessWidget {
               const SizedBox(height: 20),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 SamuraiButton(label: 'Campaigns', kanji: '戦', primary: true, hint: 'Enter', width: 290, onTap: toCampaign),
+                const SizedBox(width: 14),
+                SamuraiButton(label: 'Title', kanji: '戻', hint: 'T', width: 220, onTap: quit),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Result card for Lone Wolf wins and losses.
+class _WolfResult extends StatelessWidget {
+  final Game g;
+  final VoidCallback retry, quit;
+  final bool victory;
+  const _WolfResult({required this.g, required this.retry, required this.quit, this.victory = false});
+  @override
+  Widget build(BuildContext context) {
+    final w = g.wolf!;
+    final win = w.win;
+    return _Dim(
+      child: Appear(
+        from: const Offset(0, 0.2),
+        child: SizedBox(
+          width: 600,
+          child: SamuraiPanel(
+            padding: const EdgeInsets.all(24),
+            tint: win ? const Color(0xFF3A2A10) : const Color(0xFF3A1020),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(win ? '勝利' : '敗北', style: jp(80, color: win ? Pal.gold : const Color(0xFFFF5A5A), spacing: 10)),
+              Text(w.headline, style: jp(20, color: Pal.sakura), textAlign: TextAlign.center),
+              const SizedBox(height: 4),
+              Text(w.sub, textAlign: TextAlign.center, style: jp(14, color: Pal.sakuraPale, weight: FontWeight.w500)),
+              const SizedBox(height: 14),
+              for (final r in w.rows)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(children: [
+                    Text(r.$1, style: jp(17, color: Pal.paper, weight: FontWeight.w500)),
+                    const Spacer(),
+                    Text(r.$2, style: jp(20, color: (r.$1 == 'Honor' || r.$1 == 'Rank') ? Pal.gold : Pal.sakuraPale)),
+                  ]),
+                ),
+              if (w.newBest) Padding(padding: const EdgeInsets.only(top: 8), child: Text('★ New best score ★', style: jp(16, color: Pal.gold))),
+              const SizedBox(height: 18),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                SamuraiButton(label: 'Fight again', kanji: '再', primary: true, hint: victory ? 'Enter / R' : 'R', width: 270, onTap: retry),
                 const SizedBox(width: 14),
                 SamuraiButton(label: 'Title', kanji: '戻', hint: 'T', width: 220, onTap: quit),
               ]),

@@ -16,6 +16,9 @@ class SaveData {
   Map<String, int> dojo = {};
   Set<String> ach = {};
   int lastAvatar = 0, lastMap = 0, lastDiff = 0;
+  // Lone Wolf, new blades, Zombie City retaliation
+  Map<String, int> wolfBest = {}, wolfBestTime = {}, wolfWins = {};
+  int wolfRuns = 0, backstabs = 0, guards = 0, enfKills = 0, lastWolf = 0;
   double sfxVol = 0.8, musicVol = 0.5;
   Map<String, int> keys = {}; // action -> LogicalKeyboardKey.keyId (filled by the UI layer)
 
@@ -57,6 +60,14 @@ class SaveData {
         'avatars': avatars.toList(),
         'dojo': dojo,
         'ach': ach.toList(),
+        'wolfBest': wolfBest,
+        'wolfBestTime': wolfBestTime,
+        'wolfWins': wolfWins,
+        'wolfRuns': wolfRuns,
+        'backstabs': backstabs,
+        'guards': guards,
+        'enfKills': enfKills,
+        'lastWolf': lastWolf,
         'lastAvatar': lastAvatar,
         'lastMap': lastMap,
         'lastDiff': lastDiff,
@@ -95,6 +106,15 @@ class SaveData {
       final dj = j['dojo'] as Map?;
       if (dj != null) s.dojo = dj.map((k, v) => MapEntry(k as String, (v as num).toInt()));
       s.ach = ((j['ach'] as List?) ?? []).map((e) => e as String).toSet();
+      Map<String, int> intMap(String k) => ((j[k] as Map?) ?? {}).map((a, b) => MapEntry(a as String, (b as num).toInt()));
+      s.wolfBest = intMap('wolfBest');
+      s.wolfBestTime = intMap('wolfBestTime');
+      s.wolfWins = intMap('wolfWins');
+      s.wolfRuns = (j['wolfRuns'] ?? 0) as int;
+      s.backstabs = (j['backstabs'] ?? 0) as int;
+      s.guards = (j['guards'] ?? 0) as int;
+      s.enfKills = (j['enfKills'] ?? 0) as int;
+      s.lastWolf = (j['lastWolf'] ?? 0) as int;
       s.lastAvatar = (j['lastAvatar'] ?? 0) as int;
       s.lastMap = (j['lastMap'] ?? 0) as int;
       s.lastDiff = (j['lastDiff'] ?? 0) as int;

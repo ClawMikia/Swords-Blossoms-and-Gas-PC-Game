@@ -94,6 +94,9 @@ class _CityScreenState extends State<CityScreen> with SingleTickerProviderStateM
         s.honor += game.honor;
         s.honorEarned += game.honor;
         s.totalKills += game.infected;
+        s.enfKills += game.enfDowned;
+        if (game.enfDowned >= 5) s.ach.add('city_fight5');
+        if (s.enfKills >= 50) s.ach.add('city_fight50');
         App.persist();
       }
     }

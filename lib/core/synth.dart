@@ -412,8 +412,8 @@ Map<String, Uint8List> _buildSfx(_S s) {
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0, 108.0][kind];
-  final beats = [16, 32, 32, 32][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0][kind];
+  final beats = [16, 32, 32, 32, 32][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
@@ -446,6 +446,34 @@ Uint8List _music(_S s, int kind) {
       s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3, 760, 520, 0.07, decay: 1.2, wave: 2, vib: 0.01);
     }
     s.gong(b, 0, 0.35, base: 55.0, dur: 3.5);
+  } else if (kind == 4) {
+    // lone wolf: fast war-drum battle theme. Galloping taiko, driving shamisen ostinato, war-horn swells, gong hits.
+    final scale = _in;
+    const riff = [0, 0, 3, 0, 5, 3, 2, 0];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      s.taiko(b, t, 1.0, pitch: 0.75);
+      s.taiko(b, t + spb * 0.5, 0.55, pitch: 1.0);
+      if (i % 2 == 1) {
+        s.taiko(b, t + spb * 0.25, 0.4, pitch: 1.25);
+        s.taiko(b, t + spb * 0.75, 0.45, pitch: 1.25);
+      }
+      if (i % 4 == 2) s.burst(b, t, 0.14, 0.45, decay: 24, smooth: 0.3);
+      s.tick(b, t + spb * 0.25, 0.18, freq: 2600, k: 90);
+      s.tick(b, t + spb * 0.75, 0.18, freq: 2600, k: 90);
+      for (var h = 0; h < 2; h++) {
+        final deg = riff[(i * 2 + h) % 8] + (i % 16 >= 8 ? 2 : 0);
+        final note = scale[deg.clamp(0, scale.length - 1)];
+        s.pluck(b, t + h * spb / 2, note, 0.3, 0.65, decay: 0.992, bright: 0.95);
+      }
+      if (i % 4 == 0) s.pluck(b, t, scale[0] * 0.5, 0.7, 0.85, decay: 0.996, bright: 0.5);
+      if (i % 8 == 0) s.gong(b, t, 0.45, base: 73.4, dur: 2.0);
+    }
+    for (var bar = 0; bar < beats ~/ 16; bar++) {
+      s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3.5, 110, 165, 0.12, decay: 0.8, wave: 1, vib: 0.02);
+      s.flute(b, bar * 16 * spb + 4 * spb, scale[9], 3 * spb, 0.28);
+      s.flute(b, bar * 16 * spb + 8 * spb, scale[10], 3 * spb, 0.28);
+    }
   } else if (kind == 0) {
     // calm: koto arpeggios, drone, shakuhachi phrases, gong
     s.gong(b, 0, 0.5, base: 73.4, dur: 4);
@@ -491,7 +519,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 4; i++) {
+  for (var i = 0; i < 5; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;

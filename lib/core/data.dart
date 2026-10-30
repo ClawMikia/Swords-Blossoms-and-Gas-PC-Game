@@ -173,9 +173,11 @@ class WeaponDef {
   final int pellets, mag, pierce, cost, style, color;
   final int kind;
   final double reach, arc, burn, fuse, knock;
+  // special: 0 none, 1 iaido (hold to charge, release to draw), 2 ninjato (backstab crits), 3 bokken (stun + guard)
+  final int special;
   const WeaponDef(this.name, this.kanji, this.desc, this.sfx, this.damage, this.rate, this.pellets, this.spread, this.speed,
       this.range, this.mag, this.reload, this.pierce, this.blast, this.cost, this.style, this.color, this.size,
-      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0});
+      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0, this.special = 0});
   bool get isMelee => kind == 1;
   bool get isLob => kind == 3;
   bool get isFlame => style == 6;
@@ -205,19 +207,26 @@ const List<WeaponDef> kWeapons = [
   WeaponDef('Rai-Geki Rocket Launcher', '雷撃', 'Rockets accelerate and detonate on impact.', 'rocket', 150, 0.75, 1, 0.012, 420, 900, 3, 2.8, 0, 145, 1200, 7, 0xFFFF7A3A, 7),
   WeaponDef('Hana-Bachi Rocket Pods', '花蜂', 'Volley of three small rockets.', 'rocket', 58, 0.55, 3, 0.2, 400, 800, 6, 3.0, 0, 85, 1600, 7, 0xFFFF9ACD, 6),
   WeaponDef('Aiki-Jō Staff', '合気杖', 'Long wooden jo. Fast thrusts that shove foes back. Low damage.', 'melee', 15, 4.4, 1, 0, 0, 0, 0, 0, 99, 0, 320, 0, 0xFFD9B77A, 4, kind: 1, reach: 122, arc: 0.6, knock: 430),
+  // ── round 5 melee (19-21) ──
+  WeaponDef('Iai-Giri Iaido Blade', '居合斬', 'Hold attack to sheathe and charge, release for a lightning draw: a dash and one huge cut.', 'melee', 62, 1.2, 1, 0, 0, 0, 0, 0, 99, 0, 550, 0, 0xFFBFE9FF, 4,
+      kind: 1, reach: 104, arc: 2.3, knock: 260, special: 1),
+  WeaponDef('Ninja-to Shadow Blade', '忍者刀', 'Short straight blade. Blindingly fast. Backstabs and sleeping foes take triple damage; light feet.', 'melee', 24, 7.4, 1, 0, 0, 0, 0, 0, 99, 0, 400, 0, 0xFF9C8CF0, 4,
+      kind: 1, reach: 68, arc: 1.3, knock: 110, special: 2),
+  WeaponDef('Aiki Bokken', '合気木刀', 'Oak training sword. Blunt hits stun and shove foes. Hold right mouse to guard and deflect bullets and bites.', 'melee', 34, 2.3, 1, 0, 0, 0, 0, 0, 99, 0, 380, 0, 0xFFE0B77A, 4,
+      kind: 1, reach: 90, arc: 1.9, knock: 400, special: 3),
 ];
 
 /// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).
 const Map<int, List<int>> kAllyWeaponPool = {
-  0: [8, 0, 1],
+  0: [8, 19, 0, 1],
   1: [8, 1, 11],
   2: [11, 0, 4],
-  3: [4, 11, 3],
-  4: [10, 3, 14],
-  5: [11, 4, 2],
+  3: [4, 20, 11, 3],
+  4: [10, 21, 3, 14],
+  5: [20, 11, 4, 2],
   6: [12, 2, 15],
-  7: [16, 1, 8],
-  8: [2, 1, 15],
+  7: [16, 19, 1, 8],
+  8: [2, 21, 1, 15],
   9: [17, 13, 6],
 };
 
@@ -278,7 +287,11 @@ const List<ShopItem> kShopItems = [
   ShopItem('charm', 'Kitsune Charm', '狐', 'Extra life: revive once when slain', 260, 3),
   ShopItem('allyhp', 'Ally Armor', '盾', '+20% ally health', 180, 5),
   ShopItem('allyregen', 'Healing Salve', '薬', 'Allies regenerate +1.5 HP every second', 220, 5),
+  ShopItem('repair', 'Dojo Repair', '修', 'Lone Wolf: restore 45% of your gate, flag and barricade health', 110, 0),
 ];
+
+/// Supplies that make no sense when fighting alone.
+const Set<String> kAllyShopIds = {'revive', 'allyhp', 'allyregen'};
 
 // ───────────────────────── Achievements ─────────────────────────
 class AchDef {
@@ -368,7 +381,33 @@ List<AchDef> _buildNewAchievements() {
   return out;
 }
 
-final List<AchDef> kAchievements = [..._baseAchievements, ..._buildNewAchievements()];
+/// Lone Wolf, new blades and Zombie City retaliation. Granted directly from the game code by id.
+const List<AchDef> _wolfAchievements = [
+  AchDef('wolf_first', 'Lone Wolf', '独', 'Win any Lone Wolf sub-mode'),
+  AchDef('wolf_stand', 'Last Man Standing', '砦', 'Win Last Stand'),
+  AchDef('wolf_dojo', 'Gatekeeper', '門', 'Win Hold the Dojo'),
+  AchDef('wolf_torii', 'Swift Pilgrim', '参', 'Win Race to the Torii'),
+  AchDef('wolf_flags', 'Banner Bearer', '旗', 'Win Flag Raid'),
+  AchDef('wolf_gas', 'Fog Walker', '霧', 'Win Gas Lockdown'),
+  AchDef('wolf_dawn', 'Dawn Breaker', '暁', 'Win Dawn Watch'),
+  AchDef('wolf_scroll', 'Keeper of Scrolls', '巻', 'Win Scroll Hunt'),
+  AchDef('wolf_duel', 'Oni Slayer', '鬼', 'Win Oni Duel'),
+  AchDef('wolf_shadow', 'Night Whisper', '影', 'Win Shadow Infiltration'),
+  AchDef('wolf_rush', 'Storm of Steel', '嵐', 'Win Kill Rush'),
+  AchDef('wolf_all', 'Wolf of Edo', '狼', 'Win all 10 Lone Wolf sub-modes'),
+  AchDef('wolf_ghost', 'Perfect Shadow', '幻', 'Win Shadow Infiltration without raising the alarm'),
+  AchDef('wolf_combo30', 'Blade Tempest', '連', 'Reach a 30 combo in Kill Rush'),
+  AchDef('wolf_walls10', 'Wall Builder', '壁', 'Raise 10 barricades in one Hold the Dojo run'),
+  AchDef('wolf_untouched', 'Untouched Wolf', '無', 'Win a Lone Wolf sub-mode without taking damage'),
+  AchDef('wolf_iai5', 'Quick Draw Master', '抜', 'Defeat 5 zombies with a single Iaido draw'),
+  AchDef('wolf_stab25', 'Back-Alley Blade', '刺', 'Defeat 25 zombies with backstabs or sneak cuts'),
+  AchDef('wolf_guard30', 'Unmoving Oak', '樫', 'Deflect 30 attacks with the Aiki Bokken'),
+  AchDef('wolf_oil', 'Lamplighter', '灯', 'Collect 10 oil flasks in one Dawn Watch'),
+  AchDef('city_fight5', 'Fight Back', '反', 'Down 5 enforcers that attacked you in Zombie City'),
+  AchDef('city_fight50', 'Street Reckoning', '街', 'Down 50 enforcers in Zombie City in total'),
+];
+
+final List<AchDef> kAchievements = [..._baseAchievements, ..._buildNewAchievements(), ..._wolfAchievements];
 
 // ───────────────────────── Maps (25) ─────────────────────────
 // ground: 0 grass, 1 stone paving, 2 tatami, 3 wood deck, 4 water, 5 snow, 6 zen sand, 7 dirt path, 8 night cobble, 9 field rows

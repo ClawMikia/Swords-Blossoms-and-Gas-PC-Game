@@ -9,6 +9,7 @@ import '../core/data.dart';
 import '../core/entities.dart';
 import '../core/game.dart';
 import '../core/math.dart';
+import '../core/wolf_data.dart';
 import '../core/world.dart';
 import 'sprites.dart';
 
@@ -51,6 +52,52 @@ void _drawStatic(Canvas canvas, World world, MiniGeom geo, {bool lite = false}) 
   }
 }
 
+/// Lone Wolf markers: territory, gate and banner, flags, scrolls, checkpoints, exit torii and the gas ring.
+void _drawWolfMarks(Canvas canvas, Game g, MiniGeom geo) {
+  final w = g.world, st = g.wolf;
+  if (st == null) return;
+  if (w.hasTerritory) {
+    final a = geo.toMini(w.terrX0, w.terrY0), b = geo.toMini(w.terrX1, w.terrY1);
+    canvas.drawRect(Rect.fromPoints(a, b), fillP(0x33FFE08A));
+    canvas.drawRect(Rect.fromPoints(a, b), strokeP(0xFFFFE08A, 1.4));
+  }
+  for (final pr in st.props) {
+    final p = geo.toMini(pr.x, pr.y);
+    final col = pr.alive ? (pr.kind == 1 ? 0xFFFF5A5A : 0xFFFFE08A) : 0xFF666666;
+    canvas.drawRect(Rect.fromCenter(center: p, width: pr.kind == 1 ? 7 : 5, height: pr.kind == 1 ? 7 : 5), fillP(col));
+  }
+  if (w.hasGoal) {
+    final p = geo.toMini(w.goalX, w.goalY);
+    canvas.drawCircle(p, 7, fillP(0x99FF3A2A));
+    canvas.drawCircle(p, 9, strokeP(0xFFFF6A4A, 1.6));
+  }
+  for (var i = 0; i < st.checkpoints.length; i++) {
+    final p = geo.toMini(w.spots[i].$1, w.spots[i].$2);
+    canvas.drawCircle(p, 4, fillP(st.checkpoints[i] ? 0x66888888 : 0xFFFFE08A));
+  }
+  for (final s in st.scrolls) {
+    if (s.taken) continue;
+    final p = geo.toMini(s.x, s.y);
+    canvas.drawRect(Rect.fromCenter(center: p, width: 6, height: 6), fillP(0xFFFFE08A));
+    canvas.drawRect(Rect.fromCenter(center: p, width: 9, height: 9), strokeP(0xFFFFFFFF, 1));
+  }
+  for (final f in st.flags) {
+    final p = geo.toMini(f.x, f.y);
+    final col = f.state == 2 ? 0xFF9CFFB0 : (f.state == 1 ? 0xFFFFFFFF : 0xFFFF5A5A);
+    canvas.drawPath(
+        Path()
+          ..moveTo(p.dx, p.dy - 7)
+          ..lineTo(p.dx + 7, p.dy - 3.5)
+          ..lineTo(p.dx, p.dy)
+          ..close(),
+        fillP(col));
+    canvas.drawLine(Offset(p.dx, p.dy - 7), Offset(p.dx, p.dy + 4), strokeP(col, 1.4));
+  }
+  if (st.def.kind == WolfKind.gas) {
+    canvas.drawCircle(geo.toMini(w.cx, w.cy), st.ringR * geo.scale, strokeP(0xFF8AE04A, 2));
+  }
+}
+
 class MiniMapPainter extends CustomPainter {
   final Game g;
   final double zoom;
@@ -74,12 +121,13 @@ class MiniMapPainter extends CustomPainter {
       canvas.drawCircle(geo.toMini(f.x, f.y), math.max(2, f.r * geo.scale), fillP(0x88FF7A2A));
     }
     // campaign: the dark hides every enemy from the map
-    for (final z in g.isCampaign ? const <Zombie>[] : g.zombies) {
+    for (final z in (g.isCampaign || g.wolf?.def.kind == WolfKind.dawn) ? const <Zombie>[] : g.zombies) {
       if (!z.awake && !z.d.boss && geo.scale < 0.05) continue; // sleepers only show when zoomed in
       final p = geo.toMini(z.x, z.y);
       canvas.drawCircle(p, z.d.boss ? 5 : 2.2, fillP(z.awake ? (z.d.boss ? 0xFFFF4A4A : 0xFFD8483A) : 0x66B08A8A));
       if (z.d.boss) canvas.drawCircle(p, 8, strokeP(0xAAFF4A4A, 1.4));
     }
+    if (g.isWolf) _drawWolfMarks(canvas, g, geo);
     for (final a in g.allies) {
       final p = geo.toMini(a.x, a.y);
       canvas.drawCircle(p, 3.2, fillP(a.downed ? 0xFF8A8A94 : 0xFF6AC8FF));
@@ -142,6 +190,11 @@ class MapPreviewPainter extends CustomPainter {
 final Map<int, World> _previewWorlds = {};
 
 World previewWorld(int mapIndex) => _previewWorlds.putIfAbsent(mapIndex, () => World(kMaps[mapIndex]));
+
+final Map<int, World> _wolfWorlds = {};
+
+/// Cached world of a Lone Wolf map, used for previews on the Lone Wolf screen.
+World wolfWorld(int mode) => _wolfWorlds.putIfAbsent(mode, () => World(kWolfMaps[mode]));
 
 final Map<int, World> _stageWorlds = {};
 
