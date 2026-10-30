@@ -114,6 +114,7 @@ class Pickup {
   double x, y, ttl, bob;
   int value;
   double vx = 0, vy = 0;
+  bool leave = false; // the player declined this weapon crate (inventory full); ignored until they walk away
   Pickup(this.kind, this.x, this.y, this.value, this.ttl, this.bob);
 }
 

@@ -377,6 +377,7 @@ class CityGame {
   final List<CFloat> floats = [];
   final List<CSfx> sfx = [];
 
+  double viewW = 0, viewH = 0; // visible world size, set by the screen so the camera never shows beyond the map
   double aimX = 0, aimY = 0, camX = 0, camY = 0, shake = 0, shakeX = 0, shakeY = 0, clock = 0, time = 0, hurtFlash = 0;
   double heat = 0, sinceAction = 99, xp = 0;
   int maxWanted = 0, infected = 0, converted = 0, level = 1, enfDowned = 0;
@@ -771,6 +772,11 @@ class CityGame {
     }
     camX += (player.x - camX) * math.min(1, dt * 6);
     camY += (player.y - camY) * math.min(1, dt * 6);
+    if (viewW > 0) {
+      final hw = viewW / 2 + 10, hh = viewH / 2 + 10;
+      camX = world.w <= hw * 2 ? world.w / 2 : camX.clamp(hw, world.w - hw).toDouble();
+      camY = world.h <= hh * 2 ? world.h / 2 : camY.clamp(hh, world.h - hh).toDouble();
+    }
 
     if (player.downed) {
       _downT += dt;

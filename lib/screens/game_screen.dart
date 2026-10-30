@@ -64,7 +64,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  double get _zoom => GamePainter.zoomFor(_size);
+  double get _zoom => GamePainter.zoomFor(_size, game.world.w, game.world.h);
 
   void _readKeys() {
     final kb = HardwareKeyboard.instance;
@@ -84,6 +84,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     _last = elapsed;
     if (dt <= 0) dt = 1 / 60;
     if (dt > 0.05) dt = 0.05;
+    game.viewW = _size.width / _zoom;
+    game.viewH = _size.height / _zoom;
     _readKeys();
     final z = _zoom;
     final m = _mouse.value;
@@ -195,6 +197,20 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     final k = e.logicalKey;
     if (e is! KeyDownEvent) return _isBound(k) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.tab) return KeyEventResult.handled;
+    if (game.swapOpen) {
+      for (var i = 0; i < _digits.length && i < game.player.weapons.length; i++) {
+        if (k == _digits[i]) {
+          game.resolveSwap(i);
+          setState(() {});
+          return KeyEventResult.handled;
+        }
+      }
+      if (k == LogicalKeyboardKey.keyX || k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.enter) {
+        game.resolveSwap(-1);
+        setState(() {});
+      }
+      return KeyEventResult.handled;
+    }
     final phase = game.phase;
     final enter = k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
     // end screens: keyboard shortcuts for every button

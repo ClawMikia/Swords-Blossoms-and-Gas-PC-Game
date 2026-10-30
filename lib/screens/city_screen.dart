@@ -53,7 +53,7 @@ class _CityScreenState extends State<CityScreen> with SingleTickerProviderStateM
     super.dispose();
   }
 
-  double get _zoom => CityPainter.zoomFor(_size);
+  double get _zoom => CityPainter.zoomFor(_size, game.world.w, game.world.h);
 
   void _readKeys() {
     final kb = HardwareKeyboard.instance;
@@ -72,6 +72,8 @@ class _CityScreenState extends State<CityScreen> with SingleTickerProviderStateM
     _last = elapsed;
     if (dt <= 0) dt = 1 / 60;
     if (dt > 0.05) dt = 0.05;
+    game.viewW = _size.width / _zoom;
+    game.viewH = _size.height / _zoom;
     _readKeys();
     final z = _zoom;
     final m = _mouse.value;

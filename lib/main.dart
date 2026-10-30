@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
+import 'platform/display.dart';
 import 'screens/title_screen.dart';
 import 'ui/kit.dart';
 
@@ -9,6 +10,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await App.init();
   runApp(const SwordsBlossomsGasApp());
+  Display.init(); // saved fullscreen / window size, F11 and the mouse lock (Windows)
 }
 
 class SwordsBlossomsGasApp extends StatelessWidget {

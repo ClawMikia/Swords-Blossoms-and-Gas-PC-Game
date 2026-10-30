@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swords_blossoms_gas/core/campaign.dart';
 import 'package:swords_blossoms_gas/core/data.dart';
+import 'package:swords_blossoms_gas/core/entities.dart';
 import 'package:swords_blossoms_gas/core/game.dart';
 import 'package:swords_blossoms_gas/core/save.dart';
 import 'package:swords_blossoms_gas/core/synth.dart';
@@ -206,5 +207,28 @@ void main() {
   test('lone wolf music is synthesized', () {
     final audio = buildAllAudio();
     expect(audio.containsKey('music:4'), isTrue);
+  });
+  test('full inventory: a weapon crate or shop weapon asks which weapon to swap', () {
+    final g = Game(const GameConfig(1, 0, 0), SaveData(), seed: 4);
+    g.allies.clear();
+    final p = g.player;
+    p.weapons
+      ..clear()
+      ..addAll([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    p.cur = 0;
+    g.pickups.add(Pickup(6, p.x, p.y, 0, 30, 0));
+    g.update(1 / 60);
+    expect(g.swapOpen, isTrue);
+    g.resolveSwap(-1);
+    expect(g.swapOpen, isFalse);
+    expect(p.weapons.length, equals(9));
+    g.phase = Phase.shop;
+    g.coins = 5000;
+    final buy = [for (var i = 0; i < kWeapons.length; i++) if (!g.ownsWeapon(i)) i].first;
+    expect(g.buyWeapon(buy), isFalse);
+    expect(g.swapOpen, isTrue);
+    g.resolveSwap(0);
+    expect(g.ownsWeapon(buy), isTrue);
+    expect(p.weapons.length, equals(9));
   });
 }

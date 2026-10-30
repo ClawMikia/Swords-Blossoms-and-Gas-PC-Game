@@ -56,6 +56,7 @@ class Game {
 
   Phase phase = Phase.playing;
   double time = 0, clock = 0;
+  double viewW = 0, viewH = 0; // visible world size, set by the screen so the camera never shows beyond the map
   double camX = 0, camY = 0, shake = 0, shakeX = 0, shakeY = 0, hurtFlash = 0;
   double aimX = 0, aimY = 0;
   double pingX = 0, pingY = 0, pingT = 0;
@@ -987,8 +988,53 @@ class Game {
     if (n >= 0 && n < items.length) buy(items[n].id);
   }
 
+  // ── full inventory: choose an owned weapon to swap out, or leave the new one ──
+  static const int kMaxWeapons = 9;
+  int swapWeapon = -1, swapPrice = 0;
+  Pickup? swapPick;
+  bool get swapOpen => swapWeapon >= 0;
+
+  /// slot >= 0 swaps that weapon out; slot < 0 leaves the new weapon (a crate stays on the ground, a shop weapon is not bought).
+  void resolveSwap(int slot) {
+    if (swapWeapon < 0) return;
+    final p = player;
+    final wi = swapWeapon;
+    if (slot >= 0 && slot < p.weapons.length) {
+      if (swapPrice > 0) {
+        if (coins < swapPrice) {
+          swapWeapon = -1;
+          swapPick = null;
+          return;
+        }
+        coins -= swapPrice;
+      }
+      final old = p.weapons[slot];
+      p.weapons.removeAt(slot);
+      p.mag.remove(old);
+      p.weapons.insert(slot, wi);
+      p.mag[wi] = kWeapons[wi].mag;
+      p.cur = slot;
+      p.reloadT = 0;
+      if (swapPick != null) pickups.remove(swapPick);
+      _toast('Swapped ${kWeapons[old].name}', 'for ${kWeapons[wi].name}', kWeapons[wi].kanji);
+      _sfx(swapPrice > 0 ? 'buy' : 'pickup', gap: 0.05);
+    } else {
+      swapPick?.leave = true;
+      _sfx('click', gap: 0.05);
+    }
+    swapWeapon = -1;
+    swapPick = null;
+    swapPrice = 0;
+  }
+
   bool buyWeapon(int wi) {
     if (phase != Phase.shop || ownsWeapon(wi) || coins < kWeapons[wi].cost) return false;
+    if (player.weapons.length >= kMaxWeapons) {
+      swapWeapon = wi;
+      swapPick = null;
+      swapPrice = kWeapons[wi].cost;
+      return false;
+    }
     coins -= kWeapons[wi].cost;
     _giveWeapon(wi);
     _sfx('buy', gap: 0.05);
@@ -1038,7 +1084,7 @@ class Game {
 
   // ───────────────────────── main update ─────────────────────────
   void update(double dt) {
-    if (phase == Phase.paused) return;
+    if (phase == Phase.paused || swapOpen) return;
     dt = math.min(dt, 0.05);
     clock += dt;
     particles.update(dt);
@@ -1059,6 +1105,11 @@ class Game {
     shakeY = (rng.nextDouble() - .5) * 18 * shake * shake;
     camX = lerpD(camX, player.x, math.min(1, dt * 7));
     camY = lerpD(camY, player.y, math.min(1, dt * 7));
+    if (viewW > 0) {
+      final hw = viewW / 2 + 10, hh = viewH / 2 + 10;
+      camX = world.w <= hw * 2 ? world.w / 2 : camX.clamp(hw, world.w - hw).toDouble();
+      camY = world.h <= hh * 2 ? world.h / 2 : camY.clamp(hh, world.h - hh).toDouble();
+    }
     if (phase != Phase.playing) return;
 
     time += dt;
@@ -2698,14 +2749,34 @@ class Game {
         k.x += (p.x - k.x) / math.max(d, 1) * s;
         k.y += (p.y - k.y) / math.max(d, 1) * s;
       }
-      if (d < 26) {
-        _collect(k);
-        pickups.removeAt(i);
+      if (k.leave) {
+        if (d > 70) k.leave = false;
+        continue;
+      }
+      if (d < 26 && swapWeapon < 0) {
+        if (_collect(k)) pickups.removeAt(i);
       }
     }
   }
 
-  void _collect(Pickup k) {
+  /// A weapon crate with a full inventory opens the swap prompt instead of being picked up.
+  bool _collect(Pickup k) {
+    if (k.kind == 6 && player.weapons.length >= kMaxWeapons) {
+      final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i)) i];
+      if (missing.isNotEmpty) {
+        swapWeapon = missing[rng.nextInt(missing.length)];
+        swapPick = k;
+        swapPrice = 0;
+        input.fire = false;
+        _sfx('pickup', gap: 0.05);
+        return false;
+      }
+    }
+    _collectInner(k);
+    return true;
+  }
+
+  void _collectInner(Pickup k) {
     final p = player;
     switch (k.kind) {
       case 0:

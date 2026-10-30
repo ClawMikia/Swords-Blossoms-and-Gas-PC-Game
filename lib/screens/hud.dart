@@ -82,6 +82,7 @@ class GameHud extends StatelessWidget {
       if (g.phase == Phase.gameOver) Positioned.fill(child: _GameOverOverlay(g: g, retry: retry, quit: g.isCampaign ? toCampaign : quit)),
       if (g.phase == Phase.stageClear) Positioned.fill(child: _StageClearOverlay(g: g, refresh: refresh)),
       if (g.phase == Phase.victory) Positioned.fill(child: _VictoryOverlay(g: g, toCampaign: toCampaign, quit: quit)),
+      if (g.swapOpen) Positioned.fill(child: _SwapOverlay(g: g, refresh: refresh)),
     ]);
   }
 }
@@ -863,7 +864,7 @@ class _StageClearOverlay extends StatelessWidget {
                     kanji: '品',
                     primary: true,
                     hint: 'Enter',
-                    width: 290,
+                    width: 258,
                     onTap: () {
                       g.openStageShop();
                       refresh();
@@ -873,7 +874,7 @@ class _StageClearOverlay extends StatelessWidget {
                     label: 'Next stage',
                     kanji: '進',
                     hint: 'N',
-                    width: 250,
+                    width: 236,
                     onTap: () {
                       g.requestNextStage();
                       refresh();
@@ -924,7 +925,7 @@ class _VictoryOverlay extends StatelessWidget {
               Row(children: [Text('Honor earned', style: jp(17, color: Pal.paper, weight: FontWeight.w500)), const Spacer(), Text('+${s?.honor ?? 0}', style: jp(20, color: Pal.gold))]),
               const SizedBox(height: 20),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                SamuraiButton(label: 'Campaigns', kanji: '戦', primary: true, hint: 'Enter', width: 290, onTap: toCampaign),
+                SamuraiButton(label: 'Campaigns', kanji: '戦', primary: true, hint: 'Enter', width: 262, onTap: toCampaign),
                 const SizedBox(width: 14),
                 SamuraiButton(label: 'Title', kanji: '戻', hint: 'T', width: 220, onTap: quit),
               ]),
@@ -976,6 +977,83 @@ class _WolfResult extends StatelessWidget {
                 const SizedBox(width: 14),
                 SamuraiButton(label: 'Title', kanji: '戻', hint: 'T', width: 220, onTap: quit),
               ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Inventory is full (9 weapons): pick an owned weapon to swap out, or leave the new one behind.
+class _SwapOverlay extends StatelessWidget {
+  final Game g;
+  final VoidCallback refresh;
+  const _SwapOverlay({required this.g, required this.refresh});
+  @override
+  Widget build(BuildContext context) {
+    final nw = kWeapons[g.swapWeapon];
+    final p = g.player;
+    return _Dim(
+      child: Appear(
+        from: const Offset(0, 0.15),
+        child: SizedBox(
+          width: 640,
+          child: SamuraiPanel(
+            padding: const EdgeInsets.all(20),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Inventory full  (${p.weapons.length} / ${Game.kMaxWeapons})', style: jp(22, color: Pal.sakura)),
+              const SizedBox(height: 8),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(nw.kanji, style: jp(34, color: Pal.gold)),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(nw.name, style: jp(18, color: Pal.sakuraPale), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(g.swapPrice > 0 ? '${nw.desc}  (${g.swapPrice} coins)' : nw.desc, style: jp(12, color: Pal.paper, weight: FontWeight.w500), maxLines: 3, overflow: TextOverflow.ellipsis),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Text('Choose a weapon to swap out  (1-9), or leave it', style: jp(14, color: Pal.goldDim, weight: FontWeight.w500)),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+                for (var i = 0; i < p.weapons.length; i++)
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () {
+                        g.resolveSwap(i);
+                        refresh();
+                      },
+                      child: Container(
+                        width: 188,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(colors: [Pal.inkLight, Pal.ink]),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: i == p.cur ? Pal.sakura : Pal.goldDim, width: i == p.cur ? 2.5 : 1.4),
+                        ),
+                        child: Row(children: [
+                          Text(kWeapons[p.weapons[i]].kanji, style: jp(18, color: Pal.gold)),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(kWeapons[p.weapons[i]].name, style: jp(12, color: Pal.sakuraPale), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          Text('${i + 1}', style: jp(12, color: Pal.goldDim)),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 14),
+              SamuraiButton(
+                  label: 'Leave it',
+                  kanji: '置',
+                  hint: 'X',
+                  width: 260,
+                  onTap: () {
+                    g.resolveSwap(-1);
+                    refresh();
+                  }),
             ]),
           ),
         ),

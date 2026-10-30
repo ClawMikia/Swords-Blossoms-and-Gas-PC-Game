@@ -341,11 +341,16 @@ class CityPainter extends CustomPainter {
   final ValueNotifier<Offset> mouse;
   CityPainter(this.g, Listenable repaint, this.mouse) : super(repaint: repaint);
 
-  static double zoomFor(Size s) => (s.height / 900).clamp(0.6, 1.4).toDouble();
+  /// Never zooms out far enough to show space beyond the map edges.
+  static double zoomFor(Size s, [double worldW = 0, double worldH = 0]) {
+    var z = (s.height / 900).clamp(0.6, 1.4).toDouble();
+    if (worldW > 0) z = math.max(z, math.max(s.width / worldW, s.height / worldH) * 1.02);
+    return z;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final zoom = zoomFor(size);
+    final zoom = zoomFor(size, g.world.w, g.world.h);
     final w = g.world;
     final def = w.def;
     final camX = g.camX + g.shakeX, camY = g.camY + g.shakeY;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -51,13 +52,20 @@ class AudioService {
   final List<int> _recent = [];
   AudioPlayer? _music;
   int _next = 0;
-  int _musicKind = -1;
+  // music is a desired state (_wantKind) that a single worker loop converges the player to, so quick start/stop/start
+  // sequences between screens can never leave the player silent while the game thinks music is playing
+  int _wantKind = -1, _playingKind = -1;
+  bool _busy = false, _initRunning = false;
+  Timer? _watchdog;
   bool ready = false;
   double sfxVol = 0.8, musicVol = 0.5;
 
   Future<void> init(double sfx, double music) async {
     sfxVol = sfx;
     musicVol = music;
+    _watchdog ??= Timer.periodic(const Duration(seconds: 2), (_) => _watch());
+    if (ready || _initRunning) return;
+    _initRunning = true;
     try {
       final data = await Isolate.run(buildAllAudio);
       final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}sbg_audio_v1');
@@ -101,9 +109,29 @@ class AudioService {
       await m.setReleaseMode(ReleaseMode.loop);
       _music = m;
       ready = true;
+      _syncMusic();
     } catch (e) {
-      debugPrint('Audio disabled: $e');
+      debugPrint('Audio init failed, will retry: $e');
       ready = false;
+      _pool.clear();
+      _rates.clear();
+    } finally {
+      _initRunning = false;
+    }
+  }
+
+  /// Retries a failed start and revives music that stopped by itself.
+  void _watch() {
+    if (!ready) {
+      if (!_initRunning) init(sfxVol, musicVol);
+      return;
+    }
+    if (_wantKind >= 0 && !_busy) {
+      final st = _music?.state;
+      if (_playingKind != _wantKind || st == PlayerState.stopped || st == PlayerState.completed || st == PlayerState.disposed) {
+        _playingKind = -1;
+        _syncMusic();
+      }
     }
   }
 
@@ -162,20 +190,43 @@ class AudioService {
   }
 
   Future<void> playMusic(int kind) async {
-    if (!ready || _musicKind == kind) return;
-    _musicKind = kind;
-    try {
-      final m = _music!;
-      await m.stop();
-      await m.play(DeviceFileSource(_paths['music:$kind']!), volume: (musicVol * 0.7).clamp(0.0, 1.0));
-    } catch (_) {}
+    _wantKind = kind;
+    if (!ready) return; // started by init() once the audio is ready
+    await _syncMusic();
   }
 
   Future<void> stopMusic() async {
-    _musicKind = -1;
+    _wantKind = -1;
+    if (!ready) return;
+    await _syncMusic();
+  }
+
+  Future<void> _syncMusic() async {
+    if (_busy) return;
+    _busy = true;
     try {
-      await _music?.stop();
-    } catch (_) {}
+      final m = _music;
+      if (m == null) return;
+      var guard = 0;
+      while (_playingKind != _wantKind && guard++ < 6) {
+        final target = _wantKind;
+        try {
+          await m.stop();
+          if (target >= 0) {
+            final path = _paths['music:$target'];
+            if (path != null && _ensureFile(path)) {
+              await m.play(DeviceFileSource(path), volume: (musicVol * 0.7).clamp(0.0, 1.0));
+            }
+          }
+          _playingKind = target;
+        } catch (_) {
+          _playingKind = -1;
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        }
+      }
+    } finally {
+      _busy = false;
+    }
   }
 
   void setVolumes({double? sfx, double? music}) {

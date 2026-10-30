@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
+import '../platform/display.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
 
@@ -34,6 +35,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     App.audio.sfx('click');
     return KeyEventResult.handled;
+  }
+
+  Widget _displayPanel() {
+    final s = App.save;
+    if (!Display.supported) {
+      return SamuraiPanel(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const SectionTitle('画', 'Display'),
+          const SizedBox(height: 8),
+          Text('Fullscreen, window size and mouse lock are available on Windows.', style: jp(13, color: Pal.paper, weight: FontWeight.w500)),
+        ]),
+      );
+    }
+    final list = Display.availableResolutions();
+    return SamuraiPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionTitle('画', 'Display'),
+        const SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          SamuraiButton(
+            label: 'Fullscreen',
+            kanji: '全',
+            width: 220,
+            height: 42,
+            fontSize: 16,
+            primary: Display.fullscreen,
+            hint: 'F11',
+            onTap: () => setState(() {
+              Display.setFullscreen(true);
+              s.fullscreen = true;
+              App.persist();
+            }),
+          ),
+          SamuraiButton(
+            label: 'Windowed',
+            kanji: '窓',
+            width: 220,
+            height: 42,
+            fontSize: 16,
+            primary: !Display.fullscreen,
+            onTap: () => setState(() {
+              Display.setFullscreen(false);
+              s.fullscreen = false;
+              if (s.resW > 0) Display.setWindowed(s.resW, s.resH);
+              App.persist();
+            }),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Text('Window resolution (client area, pixels). Fullscreen uses your desktop resolution.', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final r in list)
+            SamuraiButton(
+              label: '${r.$1} x ${r.$2}',
+              width: 170,
+              height: 38,
+              fontSize: 14,
+              primary: !Display.fullscreen && s.resW == r.$1 && s.resH == r.$2,
+              onTap: () => setState(() => Display.chooseResolution(r.$1, r.$2)),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        SamuraiButton(
+          label: s.lockCursor ? 'Keep mouse in the window: ON' : 'Keep mouse in the window: OFF',
+          kanji: '鼠',
+          width: 400,
+          height: 40,
+          fontSize: 15,
+          primary: s.lockCursor,
+          onTap: () => setState(() {
+            s.lockCursor = !s.lockCursor;
+            App.persist();
+          }),
+        ),
+        const SizedBox(height: 4),
+        Text('With two or more monitors the pointer stays inside the game while it is focused. The title bar stays reachable.', style: jp(11, color: Pal.goldDim, weight: FontWeight.w500)),
+      ]),
+    );
   }
 
   @override
@@ -81,6 +161,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             VolumeSliders(onChanged: () => setState(() {})),
                           ]),
                         ),
+                        const SizedBox(height: 16),
+                        _displayPanel(),
                         const SizedBox(height: 16),
                         SamuraiPanel(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

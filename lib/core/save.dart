@@ -18,6 +18,9 @@ class SaveData {
   int lastAvatar = 0, lastMap = 0, lastDiff = 0;
   // Lone Wolf, new blades, Zombie City retaliation
   Map<String, int> wolfBest = {}, wolfBestTime = {}, wolfWins = {};
+  // display (Windows): fullscreen flag, saved window client size (0 = default), keep the mouse inside the window
+  bool fullscreen = false, lockCursor = true;
+  int resW = 0, resH = 0;
   int wolfRuns = 0, backstabs = 0, guards = 0, enfKills = 0, lastWolf = 0;
   double sfxVol = 0.8, musicVol = 0.5;
   Map<String, int> keys = {}; // action -> LogicalKeyboardKey.keyId (filled by the UI layer)
@@ -60,6 +63,10 @@ class SaveData {
         'avatars': avatars.toList(),
         'dojo': dojo,
         'ach': ach.toList(),
+        'fullscreen': fullscreen,
+        'lockCursor': lockCursor,
+        'resW': resW,
+        'resH': resH,
         'wolfBest': wolfBest,
         'wolfBestTime': wolfBestTime,
         'wolfWins': wolfWins,
@@ -107,6 +114,10 @@ class SaveData {
       if (dj != null) s.dojo = dj.map((k, v) => MapEntry(k as String, (v as num).toInt()));
       s.ach = ((j['ach'] as List?) ?? []).map((e) => e as String).toSet();
       Map<String, int> intMap(String k) => ((j[k] as Map?) ?? {}).map((a, b) => MapEntry(a as String, (b as num).toInt()));
+      s.fullscreen = (j['fullscreen'] ?? false) as bool;
+      s.lockCursor = (j['lockCursor'] ?? true) as bool;
+      s.resW = (j['resW'] ?? 0) as int;
+      s.resH = (j['resH'] ?? 0) as int;
       s.wolfBest = intMap('wolfBest');
       s.wolfBestTime = intMap('wolfBestTime');
       s.wolfWins = intMap('wolfWins');
