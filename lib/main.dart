@@ -19,7 +19,7 @@ class SwordsBlossomsGasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Swords, Blossoms, and Gas',
+      title: 'S.A.O (鞘.桜.汚)',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,

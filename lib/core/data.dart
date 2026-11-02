@@ -38,7 +38,7 @@ const List<AvatarDef> kAvatars = [
 ];
 
 // ───────────────────────── Zombies ─────────────────────────
-enum Ability { none, spit, charge, explode, summon, ring }
+enum Ability { none, spit, charge, explode, summon, ring, bell }
 
 // acc: 0 none, 1 kabuto, 2 kasa, 3 oni mask, 4 long hair, 5 straw mino, 6 topknot ronin, 7 hachimaki,
 //      8 tengu nose, 9 monk beads, 10 kanzashi geisha, 11 plague beak, 12 crown/horns (boss), 13 skull helm
@@ -75,9 +75,12 @@ const List<ZombieDef> kZombies = [
   ZombieDef('Oni Warlord', '鬼将軍', 3400, 60, 40, 30, Ability.charge, 0xFFB04A4A, 0xFF2A1A3A, 12, 99, 99, 500, boss: true),
   ZombieDef('Nue Plague Beast', '鵺', 3000, 58, 28, 30, Ability.spit, 0xFF6A8F5A, 0xFF3A2A4A, 8, 99, 99, 450, boss: true),
   ZombieDef('Rokurokubi Matriarch', 'ろくろ首', 3800, 52, 32, 32, Ability.summon, 0xFFD8C0B0, 0xFF7A2A5A, 4, 99, 99, 550, boss: true),
+  // campaign special (index kBellDef, after the bosses so every boss index stays put): never picked by the normal spawner
+  ZombieDef('Plague Bell', '疫鐘', 300, 52, 14, 17, Ability.bell, 0xFF9AB87A, 0xFF4A3A5A, 14, 99, 99, 60),
 ];
 
 const int kFirstBoss = 16;
+const int kBellDef = 20;
 
 // ───────────────────────── Obstacles (40) ─────────────────────────
 class ObstacleDef {
@@ -175,13 +178,18 @@ class WeaponDef {
   final double reach, arc, burn, fuse, knock;
   // special: 0 none, 1 iaido (hold to charge, release to draw), 2 ninjato (backstab crits), 3 bokken (stun + guard)
   final int special;
+  // homing: missile turn rate (rad/s); limited: finite stock (mag = start amount, refills bought in the shop); playerOnly: allies never use it
+  final double homing;
+  final bool limited, playerOnly;
   const WeaponDef(this.name, this.kanji, this.desc, this.sfx, this.damage, this.rate, this.pellets, this.spread, this.speed,
       this.range, this.mag, this.reload, this.pierce, this.blast, this.cost, this.style, this.color, this.size,
-      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0, this.special = 0});
+      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0, this.special = 0, this.homing = 0, this.limited = false, this.playerOnly = false});
   bool get isMelee => kind == 1;
   bool get isLob => kind == 3;
   bool get isFlame => style == 6;
   bool get infiniteAmmo => mag <= 0;
+  int get limitedCap => mag * 2;
+  int get refillCost => (cost * 0.35).round();
 }
 
 const List<WeaponDef> kWeapons = [
@@ -214,6 +222,15 @@ const List<WeaponDef> kWeapons = [
       kind: 1, reach: 68, arc: 1.3, knock: 110, special: 2),
   WeaponDef('Aiki Bokken', '合気木刀', 'Oak training sword. Blunt hits stun and shove foes. Hold right mouse to guard and deflect bullets and bites.', 'melee', 34, 2.3, 1, 0, 0, 0, 0, 0, 99, 0, 380, 0, 0xFFE0B77A, 4,
       kind: 1, reach: 90, arc: 1.9, knock: 400, special: 3),
+  // ── round 7: machine guns, homing launchers, limited-ammo tools (22-29), all player-only ──
+  WeaponDef('Arashi Machine Gun', '嵐', 'M60 machine gun. Heavy sustained fire from a 100-round belt.', 'mg', 17, 10.5, 1, 0.07, 1150, 780, 100, 4.2, 1, 0, 1300, 0, 0xFFE8D090, 3.6, playerOnly: true),
+  WeaponDef('Raiu Gatling', '雷雨', 'Minigun. Hold to spin up, then a hail of lead. Slows you while it spins.', 'minigun', 9, 28.0, 1, 0.13, 1100, 680, 300, 5.5, 0, 0, 2200, 0, 0xFFFFE8A0, 3.2, special: 5, playerOnly: true),
+  WeaponDef('Tsubame Seeker', '燕', 'Homing missile launcher, 1 missile. Fast, sharp homing, small blast.', 'missile', 120, 0.9, 1, 0.04, 780, 1100, 4, 2.6, 0, 85, 1800, 11, 0xFF9FE8FF, 5, special: 4, homing: 6.5, playerOnly: true),
+  WeaponDef('Hotaru Seeker Rocket', '蛍', 'Homing rocket launcher, 1 rocket. Slow, big blast, gentle homing.', 'rocket', 190, 0.65, 1, 0.02, 330, 1200, 3, 3.2, 0, 150, 2000, 7, 0xFFFF8A4A, 7, special: 4, homing: 1.7, playerOnly: true),
+  WeaponDef('Tsubame-Gumo Triple Seeker', '燕群', 'Homing missile launcher, 3 missiles per salvo.', 'missile', 70, 0.6, 3, 0.3, 780, 1100, 6, 3.4, 0, 55, 2600, 11, 0xFF9FE8FF, 4.5, special: 4, homing: 6.5, playerOnly: true),
+  WeaponDef('Hotaru-Gumo Triple Rocket', '蛍群', 'Homing rocket launcher, 3 rockets per salvo.', 'rocket', 105, 0.5, 3, 0.28, 330, 1200, 6, 3.8, 0, 110, 3000, 7, 0xFFFF8A4A, 6, special: 4, homing: 1.7, playerOnly: true),
+  WeaponDef('Jirai Land Mines', '地雷', 'Limited ammo. Arms in 1 second, blasts anything that steps close. It can hurt you too. Refill in the shop.', 'mine', 260, 1.5, 1, 0, 0, 0, 4, 0, 0, 130, 450, 0, 0xFFB0B8A0, 5, special: 6, limited: true, playerOnly: true),
+  WeaponDef('Senko-Dama Flashbangs', '閃光玉', 'Limited ammo. Blinds and freezes nearby zombies for 4 seconds. Refill in the shop.', 'flash', 0, 1.3, 1, 0.02, 520, 420, 3, 0, 0, 300, 380, 12, 0xFFFFFFFF, 6, kind: 3, fuse: 0.9, special: 7, limited: true, playerOnly: true),
 ];
 
 /// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).
@@ -403,6 +420,9 @@ const List<AchDef> _wolfAchievements = [
   AchDef('wolf_stab25', 'Back-Alley Blade', '刺', 'Defeat 25 zombies with backstabs or sneak cuts'),
   AchDef('wolf_guard30', 'Unmoving Oak', '樫', 'Deflect 30 attacks with the Aiki Bokken'),
   AchDef('wolf_oil', 'Lamplighter', '灯', 'Collect 10 oil flasks in one Dawn Watch'),
+  AchDef('bell10', 'Toll the Bell', '鐘', 'Defeat 10 Plague Bells'),
+  AchDef('mine5', 'Minefield', '雷', 'Defeat 5 zombies with a single land mine'),
+  AchDef('flash20', 'Blinding Light', '光', 'Freeze 20 zombies with a single flashbang'),
   AchDef('city_fight5', 'Fight Back', '反', 'Down 5 enforcers that attacked you in Zombie City'),
   AchDef('city_fight50', 'Street Reckoning', '街', 'Down 50 enforcers in Zombie City in total'),
 ];

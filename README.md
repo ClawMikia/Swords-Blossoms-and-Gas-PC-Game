@@ -1,4 +1,4 @@
-# Swords, Blossoms, and Gas  (刀 · 花 · 毒)
+# S.A.O (鞘 · 桜 · 汚)  ·  Swords, Blossoms, and Gas
 
 Flutter **desktop** (Windows / Linux / macOS) endless-wave survivor. Samurai + sakura theme, 100% procedural art
 (Canvas) and 100% synthesised audio (koto / shamisen / taiko) — no image or audio assets.

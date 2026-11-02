@@ -372,6 +372,28 @@ Map<String, Uint8List> _buildSfx(_S s) {
     s.burst(b, 0, 0.7, 0.8, decay: 3.5, smooth: 0.85);
     s.sweep(b, 0, 0.5, 180, 70, 0.8, decay: 5);
   });
+  // round 7: machine guns, homing missiles, flashbang
+  out['shoot_mg'] = make(0.12, (b) {
+    s.burst(b, 0, 0.09, 0.9, decay: 38, smooth: 0.3);
+    s.sweep(b, 0, 0.1, 520, 150, 0.8, decay: 32);
+  });
+  out['shoot_minigun'] = make(0.07, (b) {
+    s.burst(b, 0, 0.05, 0.7, decay: 55, smooth: 0.25);
+    s.sweep(b, 0, 0.06, 640, 200, 0.5, decay: 50);
+  });
+  out['shoot_missile'] = make(0.6, (b) {
+    s.sweep(b, 0, 0.5, 1400, 260, 0.6, decay: 5, wave: 1);
+    s.burst(b, 0, 0.4, 0.55, decay: 6, smooth: 0.7);
+  });
+  out['shoot_flash'] = make(0.2, (b) {
+    s.sweep(b, 0, 0.18, 500, 1200, 0.35, decay: 12, wave: 1);
+    s.tick(b, 0.12, 0.3, freq: 1800);
+  });
+  out['flashbang'] = make(1.1, (b) {
+    s.burst(b, 0, 0.35, 1.0, decay: 9, smooth: 0.15);
+    s.bell(b, 0.02, 3200, 0.7, dur: 0.9);
+    s.sweep(b, 0.02, 0.9, 4200, 3000, 0.25, decay: 3, wave: 1);
+  });
   out['horde_siren'] = make(3.2, (b) {
     for (var i = 0; i < 3; i++) {
       s.sweep(b, i * 1.0, 0.5, 320, 760, 0.55, decay: 1.2, wave: 2);

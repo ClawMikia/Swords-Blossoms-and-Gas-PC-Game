@@ -202,6 +202,59 @@ void drawWeapon(Canvas c, int wi) {
       }
       c.drawRect(const Rect.fromLTWH(10, -8, 3, 16), fillP(0xFFFF9ACD));
       break;
+    case 22: // M60: belt-fed machine gun with a bipod
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-6, -3, 14, 6), const Radius.circular(2)), fillP(wood));
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(6, -3.6, 30, 7.2), const Radius.circular(2)), fillP(steel));
+      c.drawLine(const Offset(36, 0), const Offset(56, 0), strokeP(0xFF22262E, 3));
+      c.drawLine(const Offset(46, 0), const Offset(46, 3), strokeP(0xFF22262E, 1));
+      c.drawLine(const Offset(40, 2), const Offset(36, 9), strokeP(0xFF22262E, 1.6));
+      c.drawLine(const Offset(40, -2), const Offset(36, -9), strokeP(0xFF22262E, 1.6));
+      c.drawRect(const Rect.fromLTWH(12, 3.4, 9, 6.5), fillP(0xFF5A5F3A));
+      c.drawLine(const Offset(13, 9.5), const Offset(20, 9.5), strokeP(0xFFE8C860, 1.4));
+      break;
+    case 23: // minigun: spinning barrel cluster and an ammo drum
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(2, -6, 26, 12), const Radius.circular(4)), fillP(0xFF3A3F4A));
+      c.drawCircle(const Offset(12, 9), 7, fillP(0xFF5A5F3A));
+      c.drawCircle(const Offset(12, 9), 7, strokeP(0xFFE8C860, 1.2));
+      for (final oy in [-3.6, 0.0, 3.6]) {
+        c.drawLine(Offset(28, oy), Offset(54, oy), strokeP(0xFF8A8F9A, 2.2));
+      }
+      c.drawCircle(const Offset(52, 0), 6, strokeP(0xFF22262E, 2));
+      c.drawRect(const Rect.fromLTWH(26, -5, 3, 10), fillP(0xFF22262E));
+      break;
+    case 24: // homing missile launcher (1)
+    case 25: // homing rocket launcher (1)
+      final rk = wi == 25;
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-8, rk ? -6 : -5, 50, rk ? 12 : 10), const Radius.circular(4)), fillP(rk ? 0xFF4A3A2A : 0xFF3A4A58));
+      c.drawRect(Rect.fromLTWH(30, rk ? -6 : -5, 4, rk ? 12 : 10), fillP(0xFF22262E));
+      c.drawCircle(Offset(44, 0), rk ? 5 : 4, fillP(rk ? 0xFFFF8A4A : 0xFF9FE8FF));
+      c.drawRect(const Rect.fromLTWH(10, -8.5, 10, 3), fillP(0xFF22262E));
+      c.drawCircle(const Offset(15, -8.5), 1.6, fillP(0xFFFF4A4A));
+      break;
+    case 26: // triple missile launcher
+    case 27: // triple rocket launcher
+      final r3 = wi == 27;
+      for (final oy in [-8.0, -2.5, 3.0]) {
+        c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(-4, oy, 44, 5.2), const Radius.circular(2)), fillP(r3 ? 0xFF4A3A2A : 0xFF3A4A58));
+        c.drawCircle(Offset(41, oy + 2.6), 2.6, fillP(r3 ? 0xFFFF8A4A : 0xFF9FE8FF));
+      }
+      c.drawRect(const Rect.fromLTWH(8, -9.5, 4, 20), fillP(0xFF22262E));
+      c.drawRect(const Rect.fromLTWH(26, -9.5, 4, 20), fillP(0xFF22262E));
+      break;
+    case 28: // land mine
+      c.drawCircle(const Offset(20, 0), 9, fillP(0xFF3A3F2A));
+      c.drawCircle(const Offset(20, 0), 9, strokeP(0xFFB0B8A0, 1.4));
+      c.drawLine(const Offset(14, 0), const Offset(26, 0), strokeP(0xFF22262E, 1.4));
+      c.drawLine(const Offset(20, -6), const Offset(20, 6), strokeP(0xFF22262E, 1.4));
+      c.drawCircle(const Offset(20, 0), 2.2, fillP(0xFFFF4A4A));
+      break;
+    case 29: // flashbang canister
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(14, -5, 14, 10), const Radius.circular(3)), fillP(0xFFD8DCE4));
+      c.drawRect(const Rect.fromLTWH(18, -5, 2.4, 10), fillP(0xFF3A3F4A));
+      c.drawRect(const Rect.fromLTWH(22, -5, 2.4, 10), fillP(0xFF3A3F4A));
+      c.drawCircle(const Offset(30, 0), 2.6, strokeP(0xFFE8D4A8, 1.4));
+      glow(c, 22, 0, 12, 0xFFFFFFFF, alpha: 0.45);
+      break;
     case 19: // iaido blade: long sheathed katana with a gold guard and a cyan edge glint
       c.drawLine(const Offset(5, 0), const Offset(17, 0), strokeP(0xFF1B1B26, 4.4));
       c.drawLine(const Offset(7, 0), const Offset(16, 0), strokeP(0xFFBFE9FF, 1.1));
@@ -444,6 +497,13 @@ void drawZombie(Canvas c, ZombieDef d,
           fillP(0xFF8A8A94));
       c.drawCircle(const Offset(6, -4), 2, fillP(0xFFFFE08A));
       c.drawCircle(const Offset(6, 4), 2, fillP(0xFFFFE08A));
+      break;
+    case 14: // Plague Bell: a bronze bell seen from above
+      c.drawCircle(const Offset(0, 0), 11.5, fillP(0xFFB8863A));
+      c.drawCircle(const Offset(0, 0), 11.5, strokeP(0xFF6A4A1A, 1.6));
+      c.drawCircle(const Offset(0, 0), 7.2, strokeP(0xFFE0B860, 1.4));
+      c.drawCircle(const Offset(-3, -3), 2.2, fillP(0x66FFFFFF));
+      c.drawCircle(const Offset(0, 0), 3, fillP(0xFF4A2A10));
       break;
     case 12: // boss horns + crown
       c.drawLine(const Offset(2, -6), const Offset(14, -16), strokeP(0xFFEEE6D8, 4));
@@ -747,6 +807,14 @@ void drawPickup(Canvas c, int kind, double t) {
       c.drawLine(const Offset(4, -7), const Offset(9, -12), strokeP(0xFFB89A5A, 2));
       c.drawCircle(const Offset(9.5, -12.5), 2.2 + math.sin(t * 9).abs() * 1.5, fillP(0xFFFFC040));
       break;
+    case 8: // ammo box for mines and flashbangs
+      glow(c, 0, 0, 22, 0xFFE8D090, alpha: 0.6 + 0.2 * math.sin(t * 4));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, 2), width: 20, height: 14), const Radius.circular(2.5)), fillP(0xFF4A5A2A));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, 2), width: 20, height: 14), const Radius.circular(2.5)), strokeP(0xFFE8D090, 1.4));
+      for (final ox in [-5.0, 0.0, 5.0]) {
+        c.drawLine(Offset(ox, -2), Offset(ox, 6), strokeP(0xFFE8C860, 2));
+      }
+      break;
     case 7: // oil flask for the Dawn Watch lantern
       glow(c, 0, 0, 22, 0xFFFFB84A, alpha: 0.85 + 0.15 * math.sin(t * 4));
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, 3), width: 12, height: 14), const Radius.circular(4)), fillP(0xFF8A4A1E));
@@ -772,6 +840,43 @@ void drawBullet(Canvas c, int style, int color, double size, double vx, double v
       c.drawCircle(Offset(x, y), r * 1.5, fillP(withAlpha(col, 0.18 * (1 - t))));
       c.drawCircle(Offset(x, y), r, fillP(withAlpha(col, 0.55 * (1 - t * 0.6))));
       c.drawCircle(Offset(x, y), r * 0.45, fillP(withAlpha(0xFFFFFFFF, 0.5 * (1 - t))));
+      return;
+    case 11: // homing missile: slim, fast, cyan flame
+      c.save();
+      c.translate(x, y);
+      c.rotate(ang);
+      glow(c, -12, 0, 9, 0xFF9FE8FF, alpha: 0.85);
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-8, -2.2, 15, 4.4), const Radius.circular(2)), fillP(0xFFE8F0F8));
+      c.drawPath(
+          Path()
+            ..moveTo(7, -2.2)
+            ..lineTo(12, 0)
+            ..lineTo(7, 2.2)
+            ..close(),
+          fillP(0xFF3AA8E8));
+      c.drawPath(
+          Path()
+            ..moveTo(-8, -2.2)
+            ..lineTo(-11, -5.5)
+            ..lineTo(-4, -2.2)
+            ..close(),
+          fillP(0xFF3A5A7A));
+      c.drawPath(
+          Path()
+            ..moveTo(-8, 2.2)
+            ..lineTo(-11, 5.5)
+            ..lineTo(-4, 2.2)
+            ..close(),
+          fillP(0xFF3A5A7A));
+      c.restore();
+      return;
+    case 12: // flashbang canister
+      c.drawOval(Rect.fromCenter(center: Offset(x, y + 3), width: 10, height: 5), fillP(0x55000000));
+      final fy = y - h;
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, fy), width: 7, height: 10), const Radius.circular(2.5)), fillP(0xFFE8ECF4));
+      c.drawRect(Rect.fromCenter(center: Offset(x, fy - 1), width: 7, height: 2), fillP(0xFF3A3F4A));
+      final blink = landed && (clock * 14).floor().isEven;
+      glow(c, x, fy, blink ? 16 : 8, 0xFFFFFFFF, alpha: blink ? 0.9 : 0.4);
       return;
     case 7: // rocket
       c.save();

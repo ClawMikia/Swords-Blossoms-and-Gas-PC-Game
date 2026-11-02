@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "swords_blossoms_gas" "\0"
+            VALUE "FileDescription", "S.A.O" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "swords_blossoms_gas" "\0"
+            VALUE "InternalName", "SAO" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "swords_blossoms_gas.exe" "\0"
-            VALUE "ProductName", "swords_blossoms_gas" "\0"
+            VALUE "OriginalFilename", "SAO.exe" "\0"
+            VALUE "ProductName", "S.A.O" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

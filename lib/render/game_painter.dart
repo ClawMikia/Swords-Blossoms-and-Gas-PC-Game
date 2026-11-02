@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/data.dart';
+import '../core/entities.dart';
 import '../core/game.dart';
 import '../core/math.dart';
 import '../core/wolf_data.dart';
@@ -78,6 +79,7 @@ class GamePainter extends CustomPainter {
     }
 
     if (g.isWolf) _drawWolfLayer(canvas, view);
+    _drawArsenalLayer(canvas, view);
 
     // burning ground
     for (final f in g.fires) {
@@ -255,6 +257,7 @@ class GamePainter extends CustomPainter {
       canvas.drawRect(rect, Paint()..color = const Color(0x14FF3A1A));
     }
 
+    if (g.flashT > 0) canvas.drawRect(rect, Paint()..color = Color.fromARGB((g.flashT.clamp(0.0, 1.0) * 255).round(), 255, 255, 255));
     _drawObjectiveArrow(canvas, size, zoom, pc);
 
     // crosshair
@@ -361,6 +364,54 @@ class GamePainter extends CustomPainter {
         // doorway beacon
         glow(canvas, w.safeX0 - 40, w.safeDoorY, 70 + 12 * pulse, 0xFF9CFFB0, alpha: 0.6);
       }
+    }
+  }
+
+  // ───────── mines, Plague Bell telegraphs, marked survivors ─────────
+  void _drawArsenalLayer(Canvas canvas, Rect view) {
+    final t = g.clock;
+    for (final m in g.mines) {
+      if (!view.inflate(40).contains(Offset(m.x, m.y))) continue;
+      canvas.drawCircle(Offset(m.x, m.y + 2), 11, fillP(0x44000000));
+      canvas.drawCircle(Offset(m.x, m.y), 9, fillP(0xFF3A3F2A));
+      canvas.drawCircle(Offset(m.x, m.y), 9, strokeP(0xFFB0B8A0, 1.4));
+      canvas.drawLine(Offset(m.x - 6, m.y), Offset(m.x + 6, m.y), strokeP(0xFF22262E, 1.4));
+      canvas.drawLine(Offset(m.x, m.y - 6), Offset(m.x, m.y + 6), strokeP(0xFF22262E, 1.4));
+      if (m.armed) {
+        final on = (t * 3).floor().isEven;
+        canvas.drawCircle(Offset(m.x, m.y), 2.6, fillP(on ? 0xFFFF3A3A : 0xFF6A1A1A));
+        if (on) glow(canvas, m.x, m.y, 12, 0xFFFF3A3A, alpha: 0.5);
+      } else {
+        canvas.drawArc(Rect.fromCircle(center: Offset(m.x, m.y), radius: 13), -kPi / 2, (1 - m.armT.clamp(0.0, 1.0)) * kTau, false, strokeP(0xFFFFE08A, 2));
+      }
+    }
+    for (final z in g.zombies) {
+      if (z.dead || z.def != kBellDef) continue;
+      if (!view.inflate(kBellBlastR).contains(Offset(z.x, z.y))) continue;
+      if (z.fuse > 0) {
+        final f = (z.fuse / kBellFuse).clamp(0.0, 1.0);
+        final pulse = 0.5 + 0.5 * math.sin(t * (6 + 14 * f));
+        canvas.drawCircle(Offset(z.x, z.y), kBellBlastR, fillP(withAlpha(0xFFFF3A3A, 0.05 + 0.12 * f * pulse)));
+        canvas.drawCircle(Offset(z.x, z.y), kBellBlastR, strokeP(withAlpha(0xFFFF5A3A, 0.35 + 0.4 * f), 2.5));
+        canvas.drawArc(Rect.fromCircle(center: Offset(z.x, z.y), radius: z.r + 14), -kPi / 2, f * kTau, false, strokeP(0xFFFFE08A, 4));
+      }
+      if (z.windT > 0) {
+        final a = z.face;
+        final path = Path()
+          ..moveTo(z.x, z.y)
+          ..arcTo(Rect.fromCircle(center: Offset(z.x, z.y), radius: kBellBreathRange), a - 0.5, 1.0, false)
+          ..close();
+        canvas.drawPath(path, fillP(withAlpha(0xFF8AE04A, 0.12 + 0.12 * math.sin(t * 20))));
+      }
+    }
+    // survivors marked by a Plague Bell: a pulsing red mark until their horde is gone
+    final fighters = <Fighter>[g.player, ...g.allies];
+    for (final f in fighters) {
+      if (f.downed || !g.isMarked(f)) continue;
+      final r = f.r + 12 + 3 * math.sin(t * 8);
+      canvas.drawCircle(Offset(f.x, f.y), r, strokeP(0xCCFF3A3A, 2.5));
+      final tp = cachedText('鐘', 0xFFFF6A6A, 16);
+      tp.paint(canvas, Offset(f.x - tp.width / 2, f.y - f.r - 36));
     }
   }
 

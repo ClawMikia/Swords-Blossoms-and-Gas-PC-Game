@@ -15,7 +15,7 @@ void main() {
   test('content counts match the design brief', () {
     expect(kObstacles.length, equals(40));
     expect(kAvatars.length, equals(10));
-    expect(kZombies.length, equals(20));
+    expect(kZombies.length, equals(21)); // 16 regular + 4 bosses + the campaign-only Plague Bell
     expect(kWalls.length, equals(20));
     expect(kMaps.length, equals(25));
     expect(kDiffs.length, equals(3));
@@ -73,8 +73,8 @@ void main() {
     expect(r.ach.contains('boss'), isTrue);
   });
 
-  test('22 weapons: every weapon fires headless without errors', () {
-    expect(kWeapons.length, equals(22));
+  test('30 weapons: every weapon fires headless without errors', () {
+    expect(kWeapons.length, equals(30));
     for (var wi = 0; wi < kWeapons.length; wi++) {
       final g = Game(const GameConfig(1, 0, 0), SaveData(), seed: 40 + wi);
       g.player.weapons
@@ -230,5 +230,77 @@ void main() {
     g.resolveSwap(0);
     expect(g.ownsWeapon(buy), isTrue);
     expect(p.weapons.length, equals(9));
+  });
+  test('plague bell: scales up through the campaign, tolls a marked horde, bursts on its fuse', () {
+    var early = 0, late = 0;
+    for (var c = 0; c < kCampaigns.length; c++) {
+      for (var st = 0; st < kCampaigns[c].stageCount; st++) {
+        final g = Game(GameConfig(1, 0, 0, campaign: c, stage: st), SaveData(), seed: 7 + c * 10 + st);
+        final n = g.zombies.where((z) => z.def == kBellDef).length;
+        if (c == 0 && st < 3) early += n;
+        if (c == kCampaigns.length - 1) late += n;
+      }
+    }
+    expect(early, equals(0));
+    expect(late, greaterThan(8));
+    final g = Game(const GameConfig(1, 0, 0, campaign: 2, stage: 1), SaveData(), seed: 3);
+    g.allies.clear();
+    g.player.maxHp = g.player.hp = 1e9;
+    g.zombies.clear();
+    final p = g.player;
+    final pt = g.world.randomFreePoint(g.rng, px: p.x, py: p.y, minDist: 280, maxDist: 320, r: 20);
+    g.spawnZombieAt(kBellDef, pt.$1, pt.$2);
+    g.zombies.last
+      ..spawnT = 0
+      ..awake = true
+      ..hasLos = true;
+    var marked = 0;
+    for (var f = 0; f < 60 * 8; f++) {
+      if (g.phase == Phase.levelUp) g.chooseUpgrade(0);
+      g.update(1 / 60);
+      marked = math.max(marked, g.zombies.where((z) => z.markGroup != 0).length);
+    }
+    expect(marked, equals(kMarkedHorde));
+    expect(g.zombies.any((z) => z.def == kBellDef && !z.dead), isFalse);
+  });
+
+  test('mines, flashbangs and refills (Survival / Lone Wolf only)', () {
+    final g = Game(const GameConfig(1, 0, 0), SaveData(), seed: 5);
+    g.allies.clear();
+    final p = g.player;
+    p.hp = p.maxHp;
+    g.zombies.clear();
+    p.weapons
+      ..clear()
+      ..add(28);
+    p.cur = 0;
+    p.mag[28] = 4;
+    g.aimX = p.x + 100;
+    g.aimY = p.y;
+    g.input.fire = true;
+    g.update(1 / 60);
+    g.input.fire = false;
+    expect(g.mines.length, equals(1));
+    expect(p.mag[28], equals(3));
+    for (var i = 0; i < 80; i++) {
+      g.update(1 / 60);
+    }
+    expect(g.mines.first.armed, isTrue);
+    g.spawnZombieAt(1, g.mines.first.x + 5, g.mines.first.y);
+    for (var i = 0; i < 90; i++) {
+      g.update(1 / 60);
+    }
+    expect(g.mines, isEmpty);
+    expect(p.hp, lessThan(p.maxHp));
+    final c = Game(const GameConfig(1, 0, 0, campaign: 0, stage: 0), SaveData(), seed: 1);
+    expect(c.weaponAllowed(28), isFalse);
+    expect(c.weaponAllowed(29), isFalse);
+    expect(g.weaponAllowed(29), isTrue);
+    p.weapons.add(29);
+    p.mag[29] = 1;
+    g.phase = Phase.shop;
+    g.coins = 1000;
+    expect(g.refillWeapon(29), isTrue);
+    expect(p.mag[29], equals(4));
   });
 }

@@ -347,10 +347,10 @@ class _WeaponBar extends StatelessWidget {
                   ),
                 ]),
                 if (sel) Text(w.name, style: jp(10, color: Pal.paper, weight: FontWeight.w600), overflow: TextOverflow.ellipsis),
-                if (sel || !inf) Text(sel && p.reloadT > 0 ? 'RELOAD' : (inf ? '∞' : '$mag/${w.mag}'), style: jp(sel ? 12 : 10, color: (!inf && mag == 0) ? const Color(0xFFFF6A6A) : Pal.gold)),
+                if (sel || !inf) Text(sel && p.reloadT > 0 ? 'RELOAD' : (inf ? '∞' : (w.limited ? '×$mag' : '$mag/${w.mag}')), style: jp(sel ? 12 : 10, color: (!inf && mag == 0) ? const Color(0xFFFF6A6A) : Pal.gold)),
                 if (sel && !inf)
                   SBar(
-                      frac: p.reloadT > 0 ? 1 - p.reloadT / (w.reload * p.reloadMul) : mag / w.mag,
+                      frac: p.reloadT > 0 ? 1 - p.reloadT / (w.reload * p.reloadMul) : mag / (w.limited ? w.limitedCap : w.mag),
                       color: p.reloadT > 0 ? const Color(0xFF6AC8FF) : Pal.gold,
                       width: 100,
                       height: 5),
@@ -602,7 +602,8 @@ class _ShopOverlay extends StatelessWidget {
                   child: ListView(children: [
                     const SectionTitle('武', 'Arsenal'),
                     const SizedBox(height: 6),
-                    for (var wi = 0; wi < kWeapons.length; wi++) _weaponRow(wi, p),
+                    for (var wi = 0; wi < kWeapons.length; wi++)
+                      if (g.weaponAllowed(wi)) _weaponRow(wi, p),
                   ]),
                 ),
                 const SizedBox(width: 16),
@@ -667,9 +668,44 @@ class _ShopOverlay extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(w.name, style: jp(15, color: Pal.paper)),
               Text(w.desc, style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500)),
-              Text('DMG ${w.damage.round()}${w.pellets > 1 ? '×${w.pellets}' : ''} · ${w.rate.toStringAsFixed(1)}/s · mag ${w.mag}', style: jp(11, color: Pal.gold, weight: FontWeight.w500)),
+              Text(
+                  w.limited
+                      ? 'Limited ammo · stock ${p.mag[wi] ?? 0}/${w.limitedCap} · refill +${w.mag} for ${w.refillCost}'
+                      : 'DMG ${w.damage.round()}${w.pellets > 1 ? '×${w.pellets}' : ''} · ${w.rate.toStringAsFixed(1)}/s · mag ${w.mag}${w.homing > 0 ? ' · homing' : ''}',
+                  style: jp(11, color: Pal.gold, weight: FontWeight.w500)),
             ]),
           ),
+          if (owned && w.limited)
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              SamuraiButton(
+                label: g.canRefill(wi) ? 'Refill ${w.refillCost}' : 'Full',
+                kanji: g.canRefill(wi) ? '補' : '',
+                hint: g.shopCursor == wi ? 'B' : null,
+                width: g.shopCursor == wi ? 160 : 134,
+                height: 34,
+                fontSize: 13,
+                onTap: g.canRefill(wi) && g.coins >= w.refillCost
+                    ? () {
+                        g.refillWeapon(wi);
+                        refresh();
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 4),
+              SamuraiButton(
+                label: equipped ? 'Equipped' : 'Equip',
+                width: g.shopCursor == wi ? 160 : 134,
+                height: 34,
+                fontSize: 13,
+                onTap: equipped
+                    ? null
+                    : () {
+                        g.selectWeapon(p.weapons.indexOf(wi));
+                        refresh();
+                      },
+              ),
+            ])
+          else
           SamuraiButton(
             label: owned ? (equipped ? 'Equipped' : 'Equip') : '${w.cost}',
             kanji: owned ? '' : '両',
@@ -747,6 +783,7 @@ class _PauseOverlay extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('休', style: jp(60, color: Pal.gold)),
             Text('Paused', style: jp(28, color: Pal.sakura, spacing: 4)),
+            Text('S.A.O (鞘.桜.汚)  ·  Swords, Blossoms, and Gas', style: jp(12, color: Pal.goldDim, weight: FontWeight.w500, spacing: 1)),
             const SizedBox(height: 14),
             VolumeSliders(onChanged: refresh),
             const SizedBox(height: 14),

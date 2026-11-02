@@ -21,3 +21,7 @@ flutter:
   assets:
     - assets/app_icon.png
     - assets/sounds/
+
+inno_bundle:
+  id: 3b79e720-d52f-11f1-a611-558a74e18bff
+  publisher: chris

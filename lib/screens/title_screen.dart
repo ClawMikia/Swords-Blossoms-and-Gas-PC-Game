@@ -26,7 +26,7 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..forward();
   late final AnimationController _loop = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
 
-  static const String _title = 'Swords, Blossoms, and Gas';
+  static const String _title = 'S.A.O';
 
   @override
   void initState() {
@@ -75,7 +75,7 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                     opacity: t.clamp(0.0, 1.0),
                     child: Transform.translate(
                       offset: Offset(0, (1 - t) * -40),
-                      child: Text(chars[i] == ' ' ? '\u00A0' : chars[i], style: jp(64, color: Colors.white, weight: FontWeight.w900, spacing: 2)),
+                      child: Text(chars[i] == ' ' ? '\u00A0' : chars[i], style: jp(104, color: Colors.white, weight: FontWeight.w900, spacing: 6)),
                     ),
                   );
                 }),
@@ -103,13 +103,13 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                   from: const Offset(0, -0.3),
                   child: AnimatedBuilder(
                     animation: _loop,
-                    builder: (_, __) => Text('刀  ·  花  ·  毒', style: jp(30, color: Pal.gold, spacing: 12, shadows: [Shadow(color: Pal.sakura.withValues(alpha: 0.5 + 0.4 * math.sin(_loop.value * 6.28)), blurRadius: 18)])),
+                    builder: (_, __) => Text('鞘  ·  桜  ·  汚', style: jp(34, color: Pal.gold, spacing: 12, shadows: [Shadow(color: Pal.sakura.withValues(alpha: 0.5 + 0.4 * math.sin(_loop.value * 6.28)), blurRadius: 18)])),
                   ),
                 ),
                 const SizedBox(height: 6),
                 _titleLetters(),
                 const SizedBox(height: 4),
-                Appear(delayMs: 1500, child: Text('An endless-wave survivor of katanas, cherry blossoms and poison breath', style: jp(15, color: Pal.sakuraPale, weight: FontWeight.w500, spacing: 1))),
+                Appear(delayMs: 1500, child: Text('Swords, Blossoms, and Gas', style: jp(22, color: Pal.sakuraPale, weight: FontWeight.w500, spacing: 3))),
                 const SizedBox(height: 34),
                 Wrap(
                   alignment: WrapAlignment.center,

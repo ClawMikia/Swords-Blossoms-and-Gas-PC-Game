@@ -10,6 +10,7 @@ import 'wolf_data.dart';
 import 'world.dart';
 
 part 'wolf.dart';
+part 'arsenal.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
@@ -48,6 +49,11 @@ class Game {
   final List<Zombie> zombies = [];
   final List<Bullet> bullets = [];
   final List<Pickup> pickups = [];
+  // round 7: land mines, flashbang whiteout, Plague Bell marked-horde groups
+  final List<Mine> mines = [];
+  double flashT = 0, _markSweepT = 0, _bellT = 30;
+  final Map<int, List<Fighter>> markGroups = {};
+  int _nextMark = 1;
   final List<GasCloud> clouds = [];
   final List<FireZone> fires = [];
   final List<FloatText> floats = [];
@@ -222,7 +228,7 @@ class Game {
   void _giveAllyWeapon(Ally a, {required bool melee}) {
     final opts = [
       for (var i = 0; i < kWeapons.length; i++)
-        if (!a.weapons.contains(i) && kWeapons[i].isMelee == melee && (melee || !kWeapons[i].isFlame)) i
+        if (!a.weapons.contains(i) && !kWeapons[i].playerOnly && kWeapons[i].isMelee == melee && (melee || !kWeapons[i].isFlame)) i
     ];
     if (opts.isEmpty) return;
     a.weapons.add(opts[rng.nextInt(opts.length)]);
@@ -416,6 +422,9 @@ class Game {
     waveTotal = _queue.length;
   }
 
+  /// Public hook for tests and tools.
+  void spawnZombieAt(int def, double x, double y, {bool dormant = false}) => _spawnZombie(def, x: x, y: y, dormant: dormant);
+
   void _spawnZombie(int def, {double? x, double? y, bool dormant = false, bool massive = false}) {
     final d = kZombies[def];
     double sx, sy;
@@ -488,6 +497,7 @@ class Game {
         spawned++;
       }
     }
+    if (!small) _populateBells(g);
     // guardians near the safe room
     if (!small && world.hasSafeRoom && g >= 1) {
       final n = g >= 6 ? 2 : 1;
@@ -967,7 +977,10 @@ class Game {
   bool ownsWeapon(int wi) => player.weapons.contains(wi);
 
   void shopMove(int d) {
-    shopCursor = (shopCursor + d + kWeapons.length) % kWeapons.length;
+    for (var i = 0; i < kWeapons.length; i++) {
+      shopCursor = (shopCursor + d + kWeapons.length) % kWeapons.length;
+      if (weaponAllowed(shopCursor)) break;
+    }
     _sfx('hover', gap: 0.02, vol: 0.5);
   }
 
@@ -976,7 +989,11 @@ class Game {
     if (phase != Phase.shop) return;
     final wi = shopCursor;
     if (ownsWeapon(wi)) {
-      selectWeapon(player.weapons.indexOf(wi));
+      if (canRefill(wi)) {
+        refillWeapon(wi);
+      } else {
+        selectWeapon(player.weapons.indexOf(wi));
+      }
     } else {
       buyWeapon(wi);
     }
@@ -1028,7 +1045,7 @@ class Game {
   }
 
   bool buyWeapon(int wi) {
-    if (phase != Phase.shop || ownsWeapon(wi) || coins < kWeapons[wi].cost) return false;
+    if (phase != Phase.shop || ownsWeapon(wi) || !weaponAllowed(wi) || coins < kWeapons[wi].cost) return false;
     if (player.weapons.length >= kMaxWeapons) {
       swapWeapon = wi;
       swapPick = null;
@@ -1141,6 +1158,7 @@ class Game {
       _updateWolf(dt);
       if (phase != Phase.playing) return;
     }
+    _updateArsenal(dt);
     _updateWaveSpawns(dt);
     _updatePack();
     _updatePlayer(dt);
@@ -1306,7 +1324,7 @@ class Game {
       p.y += p.dashDy * 760 * dt;
       particles.dashTrail(p.x, p.y, avatar.accent);
     } else {
-      final sp = 190 * avatar.speed * p.speedMul * (p.hasteT > 0 ? 1.35 : 1.0) * (p.weapon.special == 2 ? 1.12 : 1.0) * (p.blocking ? 0.6 : 1.0) * (isWolf && wolf?.carried != null ? 0.9 : 1.0);
+      final sp = 190 * avatar.speed * p.speedMul * (p.hasteT > 0 ? 1.35 : 1.0) * (p.weapon.special == 2 ? 1.12 : 1.0) * (p.blocking ? 0.6 : 1.0) * (p.weapon.special == 5 && p.spin > 0.2 ? 0.75 : 1.0) * (isWolf && wolf?.carried != null ? 0.9 : 1.0);
       p.vx = mx * sp;
       p.vy = my * sp;
       p.x += p.vx * dt;
@@ -1343,16 +1361,25 @@ class Game {
     }
     // fire
     if (w.special != 1) p.iaiCharge = 0;
+    if (w.special == 5 && input.fire && !p.blocking && p.reloadT <= 0 && (p.mag[p.weaponId] ?? 0) > 0) {
+      p.spin = math.min(1, p.spin + dt / 0.9);
+    } else {
+      p.spin = math.max(0, p.spin - dt / 1.3);
+    }
     if (w.special == 1) {
       _updateIaido(dt, w, dmgScale);
-    } else if (input.fire && !p.blocking && p.fireCd <= 0 && p.reloadT <= 0) {
+    } else if (input.fire && !p.blocking && p.fireCd <= 0 && p.reloadT <= 0 && (w.special != 5 || p.spin >= 0.3)) {
       if (!w.infiniteAmmo && (p.mag[p.weaponId] ?? 0) <= 0) {
-        _startReload();
+        if (w.limited) {
+          _limitedEmpty();
+        } else {
+          _startReload();
+        }
       } else {
         if (!w.infiniteAmmo) p.mag[p.weaponId] = (p.mag[p.weaponId] ?? 0) - 1;
         _fire(p, w, p.face, player: true, dmgScale: dmgScale, pierceBonus: p.pierceBonus, crit: p.critChance, tx: aimX, ty: aimY, wid: p.weaponId);
-        p.fireCd = 1 / (w.rate * avatar.rate * p.rateMul * (p.hasteT > 0 ? 1.25 : 1.0));
-        if (!w.infiniteAmmo && (p.mag[p.weaponId] ?? 0) <= 0) _startReload();
+        p.fireCd = 1 / (w.rate * avatar.rate * p.rateMul * (p.hasteT > 0 ? 1.25 : 1.0) * (w.special == 5 ? 0.15 + 0.85 * p.spin : 1.0));
+        if (!w.infiniteAmmo && !w.limited && (p.mag[p.weaponId] ?? 0) <= 0) _startReload();
       }
     }
     // revive downed allies by holding interact nearby
@@ -1379,7 +1406,7 @@ class Game {
 
   void _startReload() {
     final p = player;
-    if (p.reloadT > 0 || p.weapon.infiniteAmmo) return;
+    if (p.reloadT > 0 || p.weapon.infiniteAmmo || p.weapon.limited) return;
     if ((p.mag[p.weaponId] ?? 0) >= p.weapon.mag) return;
     p.reloadT = p.weapon.reload * p.reloadMul;
     _sfx('reload', gap: 0.2);
@@ -1460,9 +1487,13 @@ class Game {
       _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.knock > 0 ? w.knock : (w.damage > 100 ? 330 : 170), color: w.color, special: w.special);
       return;
     }
+    if (w.special == 6) {
+      _placeMine(f, ang);
+      return;
+    }
     if (clock - _lastNoise > 0.3) {
       _lastNoise = clock;
-      _noise(f.x, f.y, w.isFlame ? 520 : 900);
+      _noise(f.x, f.y, w.isFlame ? 520 : (w.special == 7 ? 300 : 900));
     }
     final mx = f.x + math.cos(ang) * 24, my = f.y + math.sin(ang) * 24;
     final free = world.hitStatic(mx, my) == -1;
@@ -1483,6 +1514,7 @@ class Game {
       _sfx('shoot_${w.sfx}', x: f.x, y: f.y, gap: 0.08, vol: player ? 1 : 0.6);
       return;
     }
+    final taken = <Zombie>{};
     for (var i = 0; i < w.pellets; i++) {
       final a = ang + (rng.nextDouble() * 2 - 1) * w.spread;
       final isCrit = rng.nextDouble() < crit;
@@ -1491,6 +1523,10 @@ class Game {
       final b = Bullet(sx, sy, math.cos(a) * spd, math.sin(a) * spd, dmg, w.range / spd, w.pierce + pierceBonus, w.blast, false, w.style,
           w.color, w.size, isCrit, player);
       b.weaponId = wid;
+      if (w.homing > 0) {
+        b.homing = w.homing;
+        b.lock = _pickLock(f.x, f.y, a, tx, ty, taken);
+      }
       if (w.isFlame) b.burn = w.burn * dmgScale;
       if (w.style == 7) {
         b.accel = 1.8;
@@ -1636,12 +1672,12 @@ class Game {
               }
               particles.add(3, b.x, b.y, 0, 0, 0.25, 4, 22, 0xFFFFE08A, 0x00FFB050);
             } else {
-              _explode(b.x, b.y, b.blast, zDmg: b.dmg, sDmg: 0, byWeapon: true);
+              _lobDetonate(b);
               dead = true;
             }
           }
         } else if (b.life <= 0) {
-          _explode(b.x, b.y, b.blast, zDmg: b.dmg, sDmg: 0, byWeapon: true);
+          _lobDetonate(b);
           dead = true;
         } else if (rng.nextDouble() < dt * 20) {
           particles.add(2, b.x, b.y, (rng.nextDouble() - .5) * 90, (rng.nextDouble() - .5) * 90, 0.15, 8, 1, 0xFFFFE08A, 0x00FFB050, drag: 4, rot: rng.nextDouble() * kTau);
@@ -1652,6 +1688,7 @@ class Game {
         }
         continue;
       }
+      if (b.homing > 0) _steerHoming(b, dt);
       if (b.accel > 0) {
         final sp0 = math.sqrt(b.vx * b.vx + b.vy * b.vy);
         if (sp0 < b.maxSpeed) {
@@ -1757,7 +1794,7 @@ class Game {
         } else if (b.burn > 0) {
           final grow = 1 - b.life / b.maxLife;
           particles.fire(b.x, b.y, spread: 4 + 14 * grow);
-        } else if (b.style == 7) {
+        } else if (b.style == 7 || b.style == 11) {
           particles.smokeTrail(b.x, b.y);
         } else if (rng.nextDouble() < 0.7) {
           if (b.style == 3 || b.style == 9) {
@@ -1865,6 +1902,15 @@ class Game {
     if (d.ab == Ability.explode) {
       _explode(z.x, z.y, 95, zDmg: 60 + scaleWave * 6.0, sDmg: z.dmg * 1.5, byPlayer: false);
     }
+    if (d.ab == Ability.bell) {
+      if (!z.bellSpent) {
+        z.bellSpent = true;
+        _bellBlast(z); // the same burst as the fuse when it dies
+      }
+      save.bellKills++;
+      needsSave = true;
+      if (save.bellKills >= 10) _ach('bell10');
+    }
     if (d.boss) {
       save.bossKills++;
       bossKillsRun++;
@@ -1895,6 +1941,8 @@ class Game {
       pickups.add(Pickup(2 + rng.nextInt(4), z.x, z.y, 0, 20, 0));
     } else if (r < 0.625) {
       pickups.add(Pickup(6, z.x, z.y, 0, 25, 0));
+    } else if (r < 0.655 && !isCampaign && ownsLimited) {
+      pickups.add(Pickup(8, z.x, z.y, 0, 25, 0));
     }
     if (pickups.length > 260) pickups.removeRange(0, pickups.length - 260);
   }
@@ -2038,6 +2086,7 @@ class Game {
     z.abCd -= dt;
     z.swing = math.max(0, z.swing - dt * 4);
     z.slowT -= dt;
+    z.blindT -= dt;
     if (z.spawnT > 0) {
       z.spawnT -= dt;
       return;
@@ -2074,12 +2123,12 @@ class Game {
     }
     // campaign: zombies only notice survivors they can actually see. Walls block their view; after losing
     // sight they search for a few seconds and then go back to shuffling.
-    final sightRules = (isCampaign && !finalStand && !z.massive) || wolfStealth;
+    final sightRules = (isCampaign && !finalStand && !z.massive && z.markGroup == 0) || wolfStealth;
     if (sightRules) {
       z.senseT -= dt;
       if (z.senseT <= 0) {
         z.senseT = 0.25 + rng.nextDouble() * 0.15;
-        z.sees = _zombieSeesSurvivor(z);
+        z.sees = z.blindT > 0 ? false : _zombieSeesSurvivor(z);
       }
       if (z.sees) {
         z.huntT = 5;
@@ -2137,6 +2186,13 @@ class Game {
       }
     }
     if (isWolf && _wolfZombieHook(z, dt)) return;
+    if (z.markGroup != 0) {
+      final mt = _markedTarget(z);
+      if (mt != null) {
+        tgt = mt;
+        best = dist2(z.x, z.y, mt.x, mt.y);
+      }
+    }
     if (z.massive && _packN > 0) {
       // the whole pack marches on the same survivor, so it cannot split up between allies
       final shared = _packTx == player.x && _packTy == player.y ? player : allies.where((a) => !a.downed && a.x == _packTx && a.y == _packTy).firstOrNull;
@@ -2193,6 +2249,9 @@ class Game {
     }
     // abilities
     switch (d.ab) {
+      case Ability.bell:
+        if (_bellTick(z, dt, dist, dir)) return;
+        break;
       case Ability.spit:
         if (dist < 230) {
           mvAng = dir + kPi;
@@ -2484,7 +2543,7 @@ class Game {
 
   /// Allies only ever pick up weapon crates (never coins or items).
   void _allyCollectCrate(Ally a, Pickup k) {
-    final missing = [for (var i = 0; i < kWeapons.length; i++) if (!a.weapons.contains(i)) i];
+    final missing = [for (var i = 0; i < kWeapons.length; i++) if (!a.weapons.contains(i) && !kWeapons[i].playerOnly) i];
     if (missing.isEmpty) {
       a.crate = null;
       return;
@@ -2762,7 +2821,7 @@ class Game {
   /// A weapon crate with a full inventory opens the swap prompt instead of being picked up.
   bool _collect(Pickup k) {
     if (k.kind == 6 && player.weapons.length >= kMaxWeapons) {
-      final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i)) i];
+      final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i) && weaponAllowed(i)) i];
       if (missing.isNotEmpty) {
         swapWeapon = missing[rng.nextInt(missing.length)];
         swapPick = k;
@@ -2817,8 +2876,10 @@ class Game {
         _explode(p.x, p.y, 280, zDmg: 200 + scaleWave * 30.0, sDmg: 0);
         break;
       case 6:
-        final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i)) i];
-        if (missing.isEmpty) {
+        final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i) && weaponAllowed(i)) i];
+        if (ownsLimited && rng.nextDouble() < 0.3) {
+          _collectAmmoBox();
+        } else if (missing.isEmpty) {
           coins += 100;
           _text(p.x, p.y - 26, '+100 coins', 0xFFFFD35A, size: 16, life: 1.2);
         } else {
@@ -2831,6 +2892,9 @@ class Game {
         break;
       case 7:
         _wolfCollectOil();
+        break;
+      case 8:
+        _collectAmmoBox();
         break;
     }
   }

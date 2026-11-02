@@ -22,7 +22,7 @@ class Player extends Fighter {
   double regen = 0, magnet = 130, coinMul = 1, allyMul = 1, armor = 0, xpMul = 1;
   int pierceBonus = 0, charms = 0;
   double rageT = 0, hasteT = 0, shieldT = 0, iframes = 0;
-  double reviveHold = 0;
+  double reviveHold = 0, spin = 0; // spin: minigun spin-up 0..1
   // new blades: iaido charge (seconds held), bokken guard, ninjato light feet
   double iaiCharge = 0, iaiCd = 0, iaiFlash = 0;
   bool blocking = false;
@@ -71,7 +71,10 @@ class Zombie extends Body {
   double senseT = 0, huntT = 0; // campaign sight: how long ago a survivor was seen
   bool sees = false;
   bool massive = false;
-  double stunT = 0; // bokken hits freeze a zombie briefly
+  double stunT = 0; // bokken hits and flashbangs freeze a zombie briefly
+  double blindT = 0, fuse = 0, bellCd = 0, windT = 0, markUntil = 0; // flashbang blindness; Plague Bell fuse, summon cooldown, breath wind-up; marked-horde expiry
+  int markGroup = 0; // > 0: this horde chases only the survivors marked in that group
+  bool bellSpent = false;
   int wolfRole = 0; // Lone Wolf: 0 hunts the player, 1 raids the banner/gates/flags
   int lastSrc = 0; // 0 gun, 1 melee, 2 burn, 3 explosion
   Zombie(this.id, this.def, double x, double y, this.hp, this.speed, this.dmg, double r)
@@ -95,11 +98,20 @@ class Bullet {
   bool lob = false, landed = false;
   double fuse = 0, maxLife = 0, burn = 0, accel = 0, maxSpeed = 0;
   int weaponId = -1;
+  double homing = 0; // turn rate (rad/s) toward the locked zombie
+  Zombie? lock;
   Bullet(this.x, this.y, this.vx, this.vy, this.dmg, this.life, this.pierce, this.blast, this.hostile, this.style,
       this.color, this.size, this.crit, this.fromPlayer)
       : px = x,
         py = y,
         maxLife = life;
+}
+
+class Mine {
+  double x, y, armT = 1.0;
+  double ttl = 600;
+  Mine(this.x, this.y);
+  bool get armed => armT <= 0;
 }
 
 class FireZone {

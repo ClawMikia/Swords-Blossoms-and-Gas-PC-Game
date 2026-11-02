@@ -145,6 +145,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       }),
                   const SizedBox(width: 18),
                   Text('設定  Settings', style: jp(28, color: Pal.sakura, spacing: 2)),
+                  const SizedBox(width: 14),
+                  Flexible(child: Text('S.A.O (鞘.桜.汚)  ·  Swords, Blossoms, and Gas', style: jp(12, color: Pal.goldDim, weight: FontWeight.w500), overflow: TextOverflow.ellipsis)),
                 ]),
               ),
               Expanded(
