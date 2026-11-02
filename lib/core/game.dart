@@ -11,6 +11,7 @@ import 'world.dart';
 
 part 'wolf.dart';
 part 'arsenal.dart';
+part 'net_game.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
@@ -39,6 +40,8 @@ class Game {
 
   final GameConfig cfg;
   final SaveData save;
+  final bool mirror; // multiplayer guest: never simulates, only draws the host's snapshots
+  NetMirror? mirrorState;
   final math.Random rng;
   final World world;
   late final ParticleSystem particles;
@@ -120,7 +123,7 @@ class Game {
   double get allyPower => (1 + 0.07 * (scaleWave - 1)) * player.allyMul;
   int get zombiesLeft => zombies.length + _queue.length;
 
-  Game(this.cfg, this.save, {int? seed, CarryState? carry, int particleCap = ParticleSystem.defaultCap})
+  Game(this.cfg, this.save, {int? seed, CarryState? carry, int particleCap = ParticleSystem.defaultCap, this.mirror = false})
       : rng = math.Random(seed),
         world = World(cfg.wolf >= 0 ? kWolfMaps[cfg.wolf] : (cfg.campaign >= 0 ? stageMap(cfg.campaign, cfg.stage) : kMaps[cfg.map])) {
     particles = ParticleSystem(rng, cap: particleCap);
@@ -145,7 +148,7 @@ class Game {
       p.mag[w] = kWeapons[w].mag;
     }
     // four randomly selected CPU allies (distinct avatars, never the player's). Lone Wolf has none.
-    if (!isWolf) {
+    if (!isWolf && !mirror) {
       final pool = [for (var i = 0; i < kAvatars.length; i++) if (i != cfg.avatar) i]..shuffle(rng);
       final allyAv = (carry != null && carry.allyAvatars.length == 4) ? carry.allyAvatars : pool.take(4).toList();
       final allyWp = (carry != null && carry.allyWeapons.length == 4) ? carry.allyWeapons : [for (final av in allyAv) _pickAllyWeapon(av)];
@@ -160,6 +163,7 @@ class Game {
     camY = p.y;
     aimX = p.x + 100;
     aimY = p.y;
+    if (mirror) return;
     if (carry != null) {
       _applyCarry(carry);
     } else if (isCampaign) {
@@ -210,11 +214,11 @@ class Game {
       ..score = score
       ..stacks = {...stacks}
       ..bought = {...bought}
-      ..allyAvatars = [for (final a in allies) a.avatar]
-      ..allyWeapons = [for (final a in allies) a.weapon]
-      ..allyMaxHp = [for (final a in allies) a.maxHp]
-      ..allyArsenals = [for (final a in allies) [...a.weapons]]
-      ..allyCur = [for (final a in allies) a.cur];
+      ..allyAvatars = [for (final a in allies.where((a) => a.pid < 0)) a.avatar]
+      ..allyWeapons = [for (final a in allies.where((a) => a.pid < 0)) a.weapon]
+      ..allyMaxHp = [for (final a in allies.where((a) => a.pid < 0)) a.maxHp]
+      ..allyArsenals = [for (final a in allies.where((a) => a.pid < 0)) [...a.weapons]]
+      ..allyCur = [for (final a in allies.where((a) => a.pid < 0)) a.cur];
     return c;
   }
 
@@ -556,7 +560,7 @@ class Game {
     bannerT = 3.4;
     bannerBoss = true;
     bannerTitle = '屍 の 群 れ';
-    bannerSub = 'HORDE INCOMING';
+    bannerSub = 'INCOMING ATTACK';
     _toast('Horde incoming!', 'A pack of massive zombies is marching in.', '群', life: 5);
     // samurai slash alert (three quick cuts) instead of the old siren
     _slashLeft = 3;
@@ -1102,6 +1106,10 @@ class Game {
 
   // ───────────────────────── main update ─────────────────────────
   void update(double dt) {
+    if (mirror) {
+      _mirrorUpdate(dt);
+      return;
+    }
     if (phase == Phase.paused || swapOpen) return;
     dt = math.min(dt, 0.05);
     clock += dt;
@@ -1950,6 +1958,7 @@ class Game {
 
   void _hurtSurvivor(Fighter f, double dmg, {bool poison = false}) {
     if (f.downed) return;
+    if (f is Ally && f.shieldT > 0) return;
     if (f is Player) {
       if (f.shieldT > 0 || f.iframes > 0 || f.dashT > 0) return;
       dmg *= (1 - f.armor);
@@ -2607,6 +2616,10 @@ class Game {
     _assignRevivers();
     for (var i = 0; i < allies.length; i++) {
       final a = allies[i];
+      if (a.rin != null) {
+        _updateRemoteAlly(a, dt);
+        continue;
+      }
       a.hitFlash = math.max(0, a.hitFlash - dt);
       a.fireCd -= dt;
       a.swingT = math.max(0, a.swingT - dt);
@@ -2804,7 +2817,7 @@ class Game {
       }
       final d = distD(k.x, k.y, p.x, p.y);
       final mag = k.kind == 0 ? p.magnet : p.magnet * 0.5;
-      if (d < mag) {
+      if (d < mag && !_humanCloser(k, d)) {
         final s = (380 + (mag - d) * 3) * dt;
         k.x += (p.x - k.x) / math.max(d, 1) * s;
         k.y += (p.y - k.y) / math.max(d, 1) * s;

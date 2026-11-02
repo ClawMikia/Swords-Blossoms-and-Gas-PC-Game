@@ -15,8 +15,14 @@ import '../core/synth.dart';
 class _FileSfx {
   final List<String> files;
   final double vol, rate;
-  const _FileSfx(this.files, this.vol, this.rate);
+  // sustain: one long looping recording that plays for as long as the weapon keeps firing (minigun)
+  final bool sustain;
+  const _FileSfx(this.files, this.vol, this.rate, {this.sustain = false});
 }
+
+/// Uploaded recordings that are not .wav files.
+const Map<String, String> _fileExt = {'m60': 'mp3'};
+String _extOf(String f) => _fileExt[f] ?? 'wav';
 
 const List<String> _pistol = ['pistol_1', 'pistol_2', 'pistol_3'];
 const List<String> _mg = ['machine_gun_1', 'machine_gun_2', 'machine_gun_3', 'machine_gun_4'];
@@ -28,6 +34,9 @@ const Map<String, _FileSfx> _fileMap = {
   'shoot_bow': _FileSfx(['pistol_1', 'pistol_2'], 0.7, 1.4),
   'shoot_shotgun': _FileSfx(['shotgun_1', 'shotgun_2'], 1.0, 1.0),
   'shoot_smg': _FileSfx(_mg, 0.9, 1.0),
+  // Arashi Machine Gun (M60) and Raiu Gatling (minigun) use their own recordings
+  'shoot_mg': _FileSfx(['m60'], 1.0, 1.0),
+  'shoot_minigun': _FileSfx(['minigun'], 1.0, 1.0, sustain: true),
   'shoot_rail': _FileSfx(_mg, 1.0, 1.35), // no rail file: sharper machine gun
   'shoot_cannon': _FileSfx(_boom, 0.65, 1.0),
   'shoot_flame': _FileSfx(['flamethrower_1', 'flamethrower_2'], 0.9, 1.0),
@@ -85,10 +94,10 @@ class AudioService {
       final have = <String, String>{};
       final sdir = Directory('${dir.path}${Platform.pathSeparator}files');
       await sdir.create(recursive: true);
-      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4'}) {
+      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun'}) {
         try {
-          final bytes = await rootBundle.load('assets/sounds/$f.wav');
-          final file = File('${sdir.path}${Platform.pathSeparator}$f.wav');
+          final bytes = await rootBundle.load('assets/sounds/$f.${_extOf(f)}');
+          final file = File('${sdir.path}${Platform.pathSeparator}$f.${_extOf(f)}');
           final raw = Uint8List.fromList(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
           try {
             await file.writeAsBytes(raw, flush: true);
@@ -153,6 +162,10 @@ class AudioService {
     if (path == null) return;
     final vv = (vol * gain * sfxVol).clamp(0.0, 1.0);
     if (vv < 0.02) return;
+    if (v != null && _fileMap[name]!.sustain) {
+      _sustain(path, name, vv);
+      return;
+    }
     // throttle: fewer simultaneous native playbacks means fewer native->Flutter events (the plugin sends them off the platform thread)
     final now = _clock.elapsedMilliseconds;
     final last = _lastPlayMs[name] ?? -1000;
@@ -172,6 +185,45 @@ class AudioService {
       }
       p.play(DeviceFileSource(path), volume: vv).catchError((Object _) {});
     } catch (_) {}
+  }
+
+  // sustained weapon loop (minigun): starts with the first shot, restarts nothing while shots keep coming,
+  // and stops by itself shortly after the last shot
+  AudioPlayer? _loop;
+  String? _loopName;
+  Timer? _loopTimer;
+  int _loopHeardMs = 0;
+  double _loopVol = -1;
+
+  void _sustain(String path, String name, double vol) {
+    _loopHeardMs = _clock.elapsedMilliseconds;
+    if (!_ensureFile(path)) return;
+    var p = _loop;
+    if (p == null) {
+      p = AudioPlayer();
+      _loop = p;
+      p.setReleaseMode(ReleaseMode.loop).catchError((Object _) {});
+    }
+    try {
+      if (_loopName != name) {
+        _loopName = name;
+        _loopVol = vol;
+        p.play(DeviceFileSource(path), volume: vol).catchError((Object _) {});
+      } else if ((vol - _loopVol).abs() > 0.03) {
+        _loopVol = vol;
+        p.setVolume(vol).catchError((Object _) {});
+      }
+    } catch (_) {}
+    _loopTimer ??= Timer.periodic(const Duration(milliseconds: 60), (_) {
+      if (_clock.elapsedMilliseconds - _loopHeardMs > 170) {
+        _loopTimer?.cancel();
+        _loopTimer = null;
+        _loopName = null;
+        try {
+          _loop?.stop().catchError((Object _) {});
+        } catch (_) {}
+      }
+    });
   }
 
   /// Makes sure the temp sound file still exists (the OS or a cleaner may remove it) and rewrites it if not.

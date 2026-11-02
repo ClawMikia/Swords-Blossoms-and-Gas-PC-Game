@@ -12,6 +12,7 @@ import 'achievements_screen.dart';
 import 'campaign_screen.dart';
 import 'city_setup_screen.dart';
 import 'dojo_screen.dart';
+import 'multiplayer_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
 import 'wolf_setup_screen.dart';
@@ -157,6 +158,16 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                             fontSize: 19,
                             hotkey: LogicalKeyboardKey.digit4,
                             onTap: () => _go(const WolfSetupScreen()))),
+                    Appear(
+                        delayMs: 1140,
+                        child: SamuraiButton(
+                            label: 'Multiplayer  (LAN / Online)',
+                            kanji: '協',
+                            width: 300,
+                            height: 64,
+                            fontSize: 17,
+                            hotkey: LogicalKeyboardKey.keyM,
+                            onTap: () => _go(const MultiplayerScreen()))),
                     Appear(
                         delayMs: 1150,
                         child: SamuraiButton(

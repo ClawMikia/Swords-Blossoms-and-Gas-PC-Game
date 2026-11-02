@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/city_data.dart';
 import '../core/city_game.dart';
 import '../core/math.dart';
+import 'crosshair.dart';
 import 'game_painter.dart' show cachedText;
 import 'sprites.dart';
 
@@ -569,9 +570,7 @@ class CityPainter extends CustomPainter {
     }
     _drawMinimap(canvas, size);
     // crosshair
-    final m = mouse.value;
-    canvas.drawCircle(m, 11, strokeP(0xCCFFE08A, 2));
-    canvas.drawCircle(m, 2, fillP(0xFFFFE08A));
+    drawCrosshair(canvas, mouse.value, cityBrightness(g.world.def));
   }
 
   void _drawZombie(Canvas canvas, CZ z, int ring) {

@@ -7,6 +7,8 @@ import 'math.dart';
 import 'particles.dart';
 
 // ───────────────────────── World ─────────────────────────
+part 'city_net.dart';
+
 class Box {
   final double x, y, w, h;
   final int color, roof, floors;
@@ -364,6 +366,14 @@ enum CityPhase { playing, levelUp, paused, gameOver }
 // ───────────────────────── Game ─────────────────────────
 class CityGame {
   final CityConfig cfg;
+  final bool mirror; // multiplayer guest: only draws the host's snapshots
+  NetCityMirror? mirrorState;
+  final List<CPeer> peers = []; // human rivals (host side)
+  final Map<CZ, PvpStat> pvpStats = {};
+  List<PvpRow> board = const [];
+  String hostName = 'Host';
+  double matchT = 0;
+  static const double matchSeconds = 360;
   final CityWorld world;
   final math.Random rng = math.Random();
   late final ParticleSystem particles;
@@ -391,7 +401,7 @@ class CityGame {
   CityZombieDef get zdef => kCityZombies[cfg.zombie];
   int u(String id) => ups[id] ?? 0;
 
-  CityGame(this.cfg, {int particleCap = ParticleSystem.defaultCap}) : world = CityWorld(kCities[cfg.city]) {
+  CityGame(this.cfg, {int particleCap = ParticleSystem.defaultCap, this.mirror = false}) : world = CityWorld(kCities[cfg.city]) {
     particles = ParticleSystem(rng, cap: particleCap);
     final d = kCityZombies[cfg.zombie];
     final start = _findSpot(world.w / 2, world.h / 2, 0, 900) ?? (world.w / 2, world.h / 2);
@@ -399,7 +409,7 @@ class CityGame {
         r: 14 * d.style.size);
     // allies: random distinct zombie types
     final pool = [for (var i = 0; i < kCityZombies.length; i++) if (i != cfg.zombie) i]..shuffle(rng);
-    for (var i = 0; i < cfg.allies && i < pool.length; i++) {
+    for (var i = 0; i < (mirror ? 0 : cfg.allies) && i < pool.length; i++) {
       final ad = kCityZombies[pool[i]];
       final a = _findSpot(player.x, player.y, 60, 160) ?? (player.x + 40.0 * (i + 1), player.y);
       allies.add(CZ(a.$1, a.$2, pool[i], ad.style, false, ad.hp, ad.speed, ad.breath, ad.breathRange, ad.burstRadius, ad.burstDmg, ad.burstCd, ad.regen,
@@ -408,10 +418,10 @@ class CityGame {
     camX = player.x;
     camY = player.y;
     final n = (world.def.crowd * (0.85 + 0.15 * cfg.diff)).round();
-    for (var i = 0; i < n; i++) {
+    for (var i = 0; i < (mirror ? 0 : n); i++) {
       _spawnCivilian(initial: true);
     }
-    world.buildFlow(player.x, player.y, force: true);
+    if (!mirror) world.buildFlow(player.x, player.y, force: true);
   }
 
   // ───────── helpers ─────────
@@ -708,6 +718,7 @@ class CityGame {
       if (world.segmentBlocked(z.x, z.y, e.x, e.y)) continue;
       _hurtEnf(e, dps * dt, z);
     }
+    _pvpBreath(z, ang, dps, range, dt);
   }
 
   void _burst(CZ z) {
@@ -733,10 +744,15 @@ class CityGame {
       _hurtEnf(e, dmg * (1 - 0.35 * d / rad) * 0.9, z, knock: 220);
     }
     if (hit > 0) heat = math.min(700, heat + 4);
+    _pvpBurst(z, rad, dmg);
   }
 
   // ───────── update ─────────
   void update(double dt) {
+    if (mirror) {
+      _mirrorUpdate(dt);
+      return;
+    }
     if (phase == CityPhase.paused || phase == CityPhase.gameOver) return;
     clock += dt;
     particles.update(dt);
@@ -755,16 +771,18 @@ class CityGame {
     sinceAction += dt;
 
     _updatePlayer(dt);
+    _updatePeers(dt);
     // index loop: infected civilians are added to this list while it is being updated
     for (var i = 0; i < allies.length; i++) {
       final a = allies[i];
-      if (!a.dead) _updateAlly(a, dt);
+      if (!a.dead && !_isPeer(a)) _updateAlly(a, dt);
     }
     allies.removeWhere((a) => a.dead);
     _updateCivs(dt);
     _updateEnforcers(dt);
     _updateBullets(dt);
     _updateWanted(dt);
+    _updateMatch(dt);
 
     _flowT -= dt;
     if (_flowT <= 0) {
@@ -781,10 +799,15 @@ class CityGame {
 
     if (player.downed) {
       _downT += dt;
-      final healthy = allies.any((a) => !a.downed && !a.dead && !a.isConvert);
-      if (!healthy || _downT > 14) {
-        phase = CityPhase.gameOver;
-        _snd('gameover', player.x, player.y, gap: 0);
+      if (peers.isNotEmpty) {
+        // PvP match: a fallen zombie respawns after a short wait instead of ending the run
+        if (_downT > 4) _respawnZ(player);
+      } else {
+        final healthy = allies.any((a) => !a.downed && !a.dead && !a.isConvert);
+        if (!healthy || _downT > 14) {
+          phase = CityPhase.gameOver;
+          _snd('gameover', player.x, player.y, gap: 0);
+        }
       }
     }
   }

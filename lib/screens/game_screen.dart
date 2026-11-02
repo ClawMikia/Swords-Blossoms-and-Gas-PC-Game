@@ -7,6 +7,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
+import '../core/entities.dart';
+import '../net/net_launch.dart';
+import '../net/net_session.dart';
+import 'net_overlay.dart';
 import '../core/campaign.dart';
 import '../core/game.dart';
 import '../core/math.dart';
@@ -21,7 +25,8 @@ import 'title_screen.dart';
 class GameScreen extends StatefulWidget {
   final GameConfig cfg;
   final CarryState? carry; // campaign: gear carried from the previous stage
-  const GameScreen(this.cfg, {this.carry, super.key});
+  final NetSession? net; // multiplayer session (Campaign / Survival only, never Lone Wolf)
+  const GameScreen(this.cfg, {this.carry, this.net, super.key});
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
@@ -33,6 +38,7 @@ class _GameScreenState extends State<GameScreen>
     App.save,
     carry: widget.carry,
     particleCap: Platform.isAndroid ? 900 : ParticleSystem.defaultCap,
+    mirror: widget.net?.isGuest ?? false,
   );
   late final Ticker _ticker;
   final ValueNotifier<int> _frame = ValueNotifier(0);
@@ -49,6 +55,8 @@ class _GameScreenState extends State<GameScreen>
   int _counter = 0, _lastMusic = -1;
   bool _leaving = false;
   Phase _lastPhase = Phase.playing;
+  bool _guestMenu = false;
+  String? _netClosed;
 
   @override
   void initState() {
@@ -60,6 +68,7 @@ class _GameScreenState extends State<GameScreen>
     _mouse.value = Offset(_size.width / 2 + 80, _size.height / 2);
     _ticker = createTicker(_tick)..start();
     App.audio.playMusic(game.isWolf ? 4 : (game.isCampaign ? 1 : 2));
+    _netInit();
   }
 
   @override
@@ -111,6 +120,7 @@ class _GameScreenState extends State<GameScreen>
     game.aimY = game.camY + (m.dy - _size.height / 2) / z;
 
     game.update(dt);
+    _netTick(dt);
     _petals.update(dt, wind: 0.03 + 0.02 * math.sin(game.clock * 0.3));
 
     // audio events
@@ -156,6 +166,130 @@ class _GameScreenState extends State<GameScreen>
     _lastPhase = game.phase;
   }
 
+  // ───────────────────────── multiplayer ─────────────────────────
+  bool get _isGuest => widget.net?.isGuest ?? false;
+
+  void _netInit() {
+    final n = widget.net;
+    if (n == null) return;
+    n.onLobby = null;
+    n.onClosed = (why) {
+      if (mounted && !_leaving) setState(() => _netClosed = why);
+    };
+    if (n.isHost) {
+      for (final lp in n.players) {
+        if (lp.pid != 0) game.addRemotePlayer(lp.pid, lp.name, lp.pick);
+      }
+      n.onGuestLeft = (pid) => game.netRemovePeer(pid);
+    } else {
+      n.onSnap = (m) {
+        game.netApplySnapshot(m, n.myPid);
+        for (final e in n.newEvents(m)) {
+          game.sfx.add(SfxEvent(e[1] as String, (e[2] as num).toDouble(), (e[3] as num).toDouble(), (e[4] as num).toDouble() / 100));
+        }
+      };
+      n.onStart = _netRestart;
+    }
+  }
+
+  void _netTick(double dt) {
+    final n = widget.net;
+    if (n == null || n.closed) return;
+    if (n.isHost) {
+      for (final e in game.sfx) {
+        n.pushEvent(e.name, e.x, e.y, e.vol);
+      }
+      for (final lp in n.players) {
+        if (lp.pid == 0) continue;
+        final gi = n.inputs[lp.pid];
+        if (gi != null) game.netFeed(lp.pid, gi.data);
+      }
+      if (n.due(dt)) n.sendSnapshot(game.netSnapshot(n.eventsForSnapshot()));
+    } else if (n.due(dt)) {
+      n.sendInput(game.netGuestInput());
+    }
+  }
+
+  void _netRestart(Map<String, dynamic> m) {
+    final n = widget.net;
+    if (n == null || _leaving || !mounted) return;
+    _leaving = true;
+    final cfg = Map<String, dynamic>.from((m['cfg'] as Map?) ?? const {});
+    Navigator.of(context).pushReplacement(shojiRoute(buildNetScreen(n, cfg)));
+  }
+
+  Fighter? _fighterOf(NetSession n, int pid) {
+    if (pid == n.myPid) return game.player;
+    if (n.isHost) {
+      for (final a in game.allies) {
+        if (a.pid == pid) return a;
+      }
+      return null;
+    }
+    return game.mirrorState?.peerAllies[pid];
+  }
+
+  Widget _netOverlay() {
+    final n = widget.net;
+    if (n == null) return const SizedBox.shrink();
+    final entries = <RosterEntry>[];
+    for (final p in n.players) {
+      final f = _fighterOf(n, p.pid);
+      entries.add(RosterEntry(p.name, f == null || f.maxHp <= 0 ? -1 : f.hp / f.maxHp, f?.downed ?? false));
+    }
+    String? title, body;
+    final actions = <Widget>[];
+    Widget leave() => SamuraiButton(label: 'Leave game', kanji: '退', width: 210, height: 46, fontSize: 16, onTap: _quit);
+    if (_netClosed != null) {
+      title = 'Connection ended';
+      body = _netClosed;
+      actions.add(leave());
+    } else if (n.isGuest) {
+      if (_guestMenu) {
+        title = 'Menu';
+        body = 'The game keeps running for the others.';
+        actions.add(SamuraiButton(label: 'Resume', kanji: '続', width: 180, height: 46, fontSize: 16, onTap: () => setState(() => _guestMenu = false)));
+        actions.add(leave());
+      } else {
+        switch (game.phase) {
+          case Phase.paused:
+            title = 'Paused';
+            body = 'The host paused the game.';
+            break;
+          case Phase.levelUp:
+            title = 'Level up';
+            body = 'The host is choosing an upgrade.';
+            break;
+          case Phase.shop:
+            title = 'Shop';
+            body = 'The host is shopping for the team.';
+            break;
+          case Phase.stageClear:
+            title = 'Stage cleared!';
+            body = 'Waiting for the host to continue.';
+            break;
+          case Phase.gameOver:
+            title = 'Defeated';
+            body = 'Wave ${game.wave}  ·  ${game.kills} kills  ·  score ${game.score}\nThe host can start a new run.';
+            break;
+          case Phase.victory:
+            title = 'Victory!';
+            body = '${game.kills} kills  ·  score ${game.score}\nWaiting for the host.';
+            break;
+          case Phase.playing:
+            break;
+        }
+        if (title != null) actions.add(leave());
+      }
+    }
+    return Positioned.fill(
+      child: Stack(children: [
+        NetRoster(entries: entries),
+        if (title != null) NetModal(title: title, body: body ?? '', actions: actions),
+      ]),
+    );
+  }
+
   void _refresh() => _hud.value++;
 
   void _toggleMap() {
@@ -166,6 +300,7 @@ class _GameScreenState extends State<GameScreen>
 
   void _quit() {
     _leaving = true;
+    widget.net?.leave();
     App.persist();
     App.audio.playMusic(0);
     Navigator.of(context)
@@ -175,11 +310,17 @@ class _GameScreenState extends State<GameScreen>
   void _retry() {
     App.persist();
     _leaving = true;
+    final n = widget.net;
+    if (n != null && n.isHost) n.hostStart(netCfgOfGame(widget.cfg));
     Navigator.of(context).pushReplacement(
-        shojiRoute(GameScreen(widget.cfg, carry: widget.carry)));
+        shojiRoute(GameScreen(widget.cfg, carry: widget.carry, net: n)));
   }
 
   void _toCampaign() {
+    if (widget.net != null) {
+      _quit();
+      return;
+    }
     if (game.isWolf) {
       _retry();
       return;
@@ -197,10 +338,13 @@ class _GameScreenState extends State<GameScreen>
     _leaving = true;
     final carry = game.exportCarry();
     App.persist();
+    final n = widget.net;
+    if (n != null && n.isHost) n.hostStart(netCfgOfGame(widget.cfg, stage: s + 1));
     Navigator.of(context).pushReplacement(shojiRoute(GameScreen(
         GameConfig(widget.cfg.diff, widget.cfg.avatar, 0,
             campaign: c, stage: s + 1),
-        carry: carry)));
+        carry: carry,
+        net: n)));
   }
 
   static const _digits = [
@@ -234,6 +378,34 @@ class _GameScreenState extends State<GameScreen>
     if (e is! KeyDownEvent)
       return _isBound(k) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.tab) return KeyEventResult.handled;
+    if (_netClosed != null) {
+      if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace) _quit();
+      return KeyEventResult.handled;
+    }
+    if (_isGuest) {
+      final pk = k == App.key('pause');
+      if (_guestMenu) {
+        if (pk || k == LogicalKeyboardKey.enter) {
+          setState(() => _guestMenu = false);
+        } else if (k == LogicalKeyboardKey.keyT || k == LogicalKeyboardKey.backspace) {
+          _quit();
+        }
+        return KeyEventResult.handled;
+      }
+      if (game.phase != Phase.playing) {
+        if (pk || k == LogicalKeyboardKey.keyT || k == LogicalKeyboardKey.backspace) _quit();
+        return KeyEventResult.handled;
+      }
+      if (pk) {
+        if (_mapOpen) {
+          _toggleMap();
+        } else {
+          setState(() => _guestMenu = true);
+          _firing = false;
+        }
+        return KeyEventResult.handled;
+      }
+    }
     if (game.swapOpen) {
       for (var i = 0;
           i < _digits.length && i < game.player.weapons.length;
@@ -428,7 +600,8 @@ class _GameScreenState extends State<GameScreen>
                     _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
                     if ((e.buttons & kSecondaryMouseButton) != 0 &&
                         game.player.weapon.special != 3 &&
-                        !game.isWolf) {
+                        !game.isWolf &&
+                        !_isGuest) {
                       final z = _zoom;
                       game.setPing(
                           game.camX +
@@ -475,6 +648,8 @@ class _GameScreenState extends State<GameScreen>
                 toCampaign: _toCampaign,
               ),
             ),
+            if (widget.net != null)
+              AnimatedBuilder(animation: _hud, builder: (_, __) => _netOverlay()),
             if (Platform.isAndroid && game.phase == Phase.playing && !_mapOpen)
               Positioned.fill(
                 child: AndroidTouchControls(
@@ -518,6 +693,10 @@ class _GameScreenState extends State<GameScreen>
                       icon: Icons.pause,
                       onTap: () {
                         _firing = false;
+                        if (_isGuest) {
+                          setState(() => _guestMenu = true);
+                          return;
+                        }
                         game.togglePause();
                         _refresh();
                       },

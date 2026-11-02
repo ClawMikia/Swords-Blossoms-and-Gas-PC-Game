@@ -33,7 +33,20 @@ class Player extends Fighter {
   WeaponDef get weapon => kWeapons[weapons[cur]];
 }
 
+/// Latest commands of a human guest controlling an [Ally] over the network (host side).
+class RemoteIn {
+  double x = 0, y = 0, aimX = 0, aimY = 0, age = 0;
+  bool fire = false, interact = false, bash = false, hasPos = false, reload = false;
+  int cur = 0, lastBash = 0, lastReload = 0, lastCur = -1;
+}
+
 class Ally extends Fighter {
+  int pid = -1; // >= 0: a human player (co-op multiplayer)
+  String name = '';
+  RemoteIn? rin; // non-null while a guest is driving this ally
+  double rageT = 0, hasteT = 0, shieldT = 0; // power-ups picked up by human players
+  final Map<int, int> mag = {}; // human players have real magazines and must reload
+  double reloadT = 0;
   final int avatar;
   final List<int> weapons; // arsenal: allies pick up weapon crates and switch between them
   int cur = 0;

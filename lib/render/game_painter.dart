@@ -9,6 +9,7 @@ import '../core/math.dart';
 import '../core/wolf_data.dart';
 import '../core/particles.dart';
 import '../core/world.dart';
+import 'crosshair.dart';
 import 'ground.dart';
 import 'sprites.dart';
 
@@ -263,16 +264,12 @@ class GamePainter extends CustomPainter {
     // crosshair
     if (g.phase == Phase.playing) {
       final mp = mouse.value;
-      final spin = g.clock * 1.5;
-      canvas.drawCircle(mp, 11, strokeP(0xCCFFC2D1, 1.6));
-      for (var i = 0; i < 4; i++) {
-        final a = spin + i * kPi / 2;
-        canvas.drawLine(mp + Offset(math.cos(a) * 14, math.sin(a) * 14), mp + Offset(math.cos(a) * 20, math.sin(a) * 20), strokeP(0xFFFFE08A, 2));
-      }
-      canvas.drawCircle(mp, 1.8, fillP(0xFFFFFFFF));
+      // bigger reticle whose colours follow the map / level theme (dark reticle on bright maps, bright on dark maps)
+      final bright = mapBrightness(g.world.map, campaign: g.isCampaign);
+      drawCrosshair(canvas, mp, bright, spin: g.clock * 1.5);
       if (p.reloadT > 0) {
         final total = p.weapon.reload * p.reloadMul;
-        canvas.drawArc(Rect.fromCircle(center: mp, radius: 17), -kPi / 2, (1 - p.reloadT / total) * kTau, false, strokeP(0xFF9FD3FF, 3));
+        canvas.drawArc(Rect.fromCircle(center: mp, radius: 23), -kPi / 2, (1 - p.reloadT / total) * kTau, false, strokeP(bright >= 0.5 ? 0xFF0B3A8A : 0xFF9FD3FF, 3.5));
       }
     }
   }
