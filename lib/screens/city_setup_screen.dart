@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -109,68 +111,145 @@ class _CitySetupScreenState extends State<CitySetupScreen> {
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 4),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _section('Choose your zombie   (← →)'),
-                    Wrap(spacing: 10, runSpacing: 10, children: [
-                      for (var i = 0; i < kCityZombies.length; i++)
-                        _ZombieCard(
-                          def: kCityZombies[i],
-                          selected: i == zombie,
-                          onTap: () => setState(() => zombie = i),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 4),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _section(Platform.isAndroid
+                            ? 'Choose your zombie'
+                            : 'Choose your zombie   (← →)'),
+                        Wrap(spacing: 10, runSpacing: 10, children: [
+                          for (var i = 0; i < kCityZombies.length; i++)
+                            _ZombieCard(
+                              def: kCityZombies[i],
+                              selected: i == zombie,
+                              onTap: () => setState(() => zombie = i),
+                            ),
+                        ]),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                              color: const Color(0xAA120A10),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Pal.goldDim)),
+                          child: Wrap(
+                              spacing: 36,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text('${zd.kanji}  ${zd.name}',
+                                          style: jp(22, color: Pal.sakura)),
+                                      Text(zd.title,
+                                          style: jp(14,
+                                              color: Pal.gold,
+                                              weight: FontWeight.w500)),
+                                      const SizedBox(height: 4),
+                                      SizedBox(
+                                          width: 300,
+                                          child: Text(zd.desc,
+                                              style: jp(14,
+                                                  color: Pal.paper,
+                                                  weight: FontWeight.w500))),
+                                    ]),
+                                Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _stat('Health', zd.hp / 300, Pal.jade,
+                                          '${zd.hp.round()}'),
+                                      _stat('Speed', zd.speed / 220, Pal.gold,
+                                          '${zd.speed.round()}'),
+                                      _stat(
+                                          'Bad breath',
+                                          zd.breath / 60,
+                                          const Color(0xFF8AD94A),
+                                          '${zd.breath.round()}/s'),
+                                      _stat(
+                                          'Breath range',
+                                          zd.breathRange / 280,
+                                          const Color(0xFF8AD94A),
+                                          '${zd.breathRange.round()}'),
+                                    ]),
+                                Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _stat(
+                                          'Burst radius',
+                                          zd.burstRadius / 240,
+                                          Pal.sakura,
+                                          '${zd.burstRadius.round()}'),
+                                      _stat('Burst damage', zd.burstDmg / 100,
+                                          Pal.sakura, '${zd.burstDmg.round()}'),
+                                      _stat(
+                                          'Burst cooldown',
+                                          (12 - zd.burstCd) / 8,
+                                          Pal.crimsonBright,
+                                          '${zd.burstCd.toStringAsFixed(1)}s'),
+                                      _stat(
+                                          'Regeneration',
+                                          zd.regen / 4,
+                                          Pal.jade,
+                                          '${zd.regen.toStringAsFixed(1)}/s'),
+                                    ]),
+                              ]),
                         ),
-                    ]),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(color: const Color(0xAA120A10), borderRadius: BorderRadius.circular(10), border: Border.all(color: Pal.goldDim)),
-                      child: Wrap(spacing: 36, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                          Text('${zd.kanji}  ${zd.name}', style: jp(22, color: Pal.sakura)),
-                          Text(zd.title, style: jp(14, color: Pal.gold, weight: FontWeight.w500)),
-                          const SizedBox(height: 4),
-                          SizedBox(width: 300, child: Text(zd.desc, style: jp(14, color: Pal.paper, weight: FontWeight.w500))),
+                        _section(Platform.isAndroid
+                            ? 'Zombie allies'
+                            : 'Zombie allies   (Q / E)'),
+                        Row(children: [
+                          for (var i = 0; i < 4; i++) ...[
+                            _choice(
+                                i == 0
+                                    ? 'Alone'
+                                    : '$i ally${i > 1 ? 'ies' : ''}'
+                                        .replaceAll('allyies', 'allies'),
+                                allies == i,
+                                () => setState(() => allies = i),
+                                width: 110),
+                            const SizedBox(width: 10),
+                          ],
+                          Text('Allies are random zombies from the other nine.',
+                              style: jp(13,
+                                  color: Pal.sakuraPale,
+                                  weight: FontWeight.w500)),
                         ]),
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          _stat('Health', zd.hp / 300, Pal.jade, '${zd.hp.round()}'),
-                          _stat('Speed', zd.speed / 220, Pal.gold, '${zd.speed.round()}'),
-                          _stat('Bad breath', zd.breath / 60, const Color(0xFF8AD94A), '${zd.breath.round()}/s'),
-                          _stat('Breath range', zd.breathRange / 280, const Color(0xFF8AD94A), '${zd.breathRange.round()}'),
+                        _section(Platform.isAndroid ? 'City' : 'City   (↑ ↓)'),
+                        Wrap(spacing: 10, runSpacing: 10, children: [
+                          for (var i = 0; i < kCities.length; i++)
+                            _choice('${kCities[i].kanji}  ${kCities[i].name}',
+                                i == city, () => setState(() => city = i),
+                                width: 230),
                         ]),
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          _stat('Burst radius', zd.burstRadius / 240, Pal.sakura, '${zd.burstRadius.round()}'),
-                          _stat('Burst damage', zd.burstDmg / 100, Pal.sakura, '${zd.burstDmg.round()}'),
-                          _stat('Burst cooldown', (12 - zd.burstCd) / 8, Pal.crimsonBright, '${zd.burstCd.toStringAsFixed(1)}s'),
-                          _stat('Regeneration', zd.regen / 4, Pal.jade, '${zd.regen.toStringAsFixed(1)}/s'),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(cd.desc,
+                              style: jp(14,
+                                  color: Pal.paper, weight: FontWeight.w500)),
+                        ),
+                        _section(Platform.isAndroid
+                            ? 'Difficulty'
+                            : 'Difficulty   (1 / 2 / 3)'),
+                        Row(children: [
+                          for (var i = 0; i < 3; i++) ...[
+                            _choice('${kDiffs[i].kanji}  ${kDiffs[i].name}',
+                                diff == i, () => setState(() => diff = i),
+                                width: 130),
+                            const SizedBox(width: 10),
+                          ],
+                          Text(
+                              'Higher wanted levels make the law harder on every difficulty.',
+                              style: jp(13,
+                                  color: Pal.sakuraPale,
+                                  weight: FontWeight.w500)),
                         ]),
+                        const SizedBox(height: 16),
                       ]),
-                    ),
-                    _section('Zombie allies   (Q / E)'),
-                    Row(children: [
-                      for (var i = 0; i < 4; i++) ...[
-                        _choice(i == 0 ? 'Alone' : '$i ally${i > 1 ? 'ies' : ''}'.replaceAll('allyies', 'allies'), allies == i, () => setState(() => allies = i), width: 110),
-                        const SizedBox(width: 10),
-                      ],
-                      Text('Allies are random zombies from the other nine.', style: jp(13, color: Pal.sakuraPale, weight: FontWeight.w500)),
-                    ]),
-                    _section('City   (↑ ↓)'),
-                    Wrap(spacing: 10, runSpacing: 10, children: [
-                      for (var i = 0; i < kCities.length; i++) _choice('${kCities[i].kanji}  ${kCities[i].name}', i == city, () => setState(() => city = i), width: 230),
-                    ]),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(cd.desc, style: jp(14, color: Pal.paper, weight: FontWeight.w500)),
-                    ),
-                    _section('Difficulty   (1 / 2 / 3)'),
-                    Row(children: [
-                      for (var i = 0; i < 3; i++) ...[
-                        _choice('${kDiffs[i].kanji}  ${kDiffs[i].name}', diff == i, () => setState(() => diff = i), width: 130),
-                        const SizedBox(width: 10),
-                      ],
-                      Text('Higher wanted levels make the law harder on every difficulty.', style: jp(13, color: Pal.sakuraPale, weight: FontWeight.w500)),
-                    ]),
-                    const SizedBox(height: 16),
-                  ]),
                 ),
               ),
               Container(

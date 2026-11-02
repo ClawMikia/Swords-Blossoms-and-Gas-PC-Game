@@ -1,16 +1,23 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'platform/display.dart';
 import 'screens/title_screen.dart';
+import 'ui/android_responsive.dart';
 import 'ui/kit.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
   await App.init();
   runApp(const SwordsBlossomsGasApp());
-  Display.init(); // saved fullscreen / window size, F11 and the mouse lock (Windows)
+  Display
+      .init(); // saved fullscreen / window size, F11 and the mouse lock (Windows)
 }
 
 class SwordsBlossomsGasApp extends StatelessWidget {
@@ -19,14 +26,22 @@ class SwordsBlossomsGasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'S.A.O (鞘.桜.汚)',
+      title: 'S.A.O (鞘 · 桜 · 汚)',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: Pal.ink,
-        colorScheme: const ColorScheme.dark(primary: Pal.sakura, secondary: Pal.gold),
-        sliderTheme: const SliderThemeData(activeTrackColor: Pal.sakura, thumbColor: Pal.gold, inactiveTrackColor: Color(0xFF4A3A40)),
+        colorScheme:
+            const ColorScheme.dark(primary: Pal.sakura, secondary: Pal.gold),
+        sliderTheme: const SliderThemeData(
+            activeTrackColor: Pal.sakura,
+            thumbColor: Pal.gold,
+            inactiveTrackColor: Color(0xFF4A3A40)),
       ),
+      builder: (context, child) {
+        final app = child ?? const SizedBox.shrink();
+        return Platform.isAndroid ? AndroidResponsiveViewport(child: app) : app;
+      },
       home: const TitleScreen(),
     );
   }

@@ -15,10 +15,11 @@ class Particle {
 const List<int> kPetalColors = [0xFFFFC2D1, 0xFFFFB7C5, 0xFFFFA6BD, 0xFFFFD6E0, 0xFFFFFFFF, 0xFFFF9DB8];
 
 class ParticleSystem {
-  static const int cap = 2400;
+  static const int defaultCap = 2400;
+  final int cap;
   final List<Particle> items = [];
   final math.Random rng;
-  ParticleSystem(this.rng);
+  ParticleSystem(this.rng, {this.cap = defaultCap});
 
   double _r(double a, double b) => a + rng.nextDouble() * (b - a);
 

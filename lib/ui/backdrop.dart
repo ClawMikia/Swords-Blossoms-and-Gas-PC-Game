@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -19,7 +20,7 @@ class MenuBackdrop extends StatefulWidget {
 class _MenuBackdropState extends State<MenuBackdrop> with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   final ValueNotifier<double> _time = ValueNotifier(0);
-  late final PetalField _petals = PetalField(130, math.Random());
+  late final PetalField _petals = PetalField(Platform.isAndroid ? 60 : 130, math.Random());
   Duration _last = Duration.zero;
 
   @override

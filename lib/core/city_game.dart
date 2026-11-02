@@ -366,7 +366,7 @@ class CityGame {
   final CityConfig cfg;
   final CityWorld world;
   final math.Random rng = math.Random();
-  late final ParticleSystem particles = ParticleSystem(rng);
+  late final ParticleSystem particles;
   final CityInput input = CityInput();
   CityPhase phase = CityPhase.playing;
   late final CZ player;
@@ -391,7 +391,8 @@ class CityGame {
   CityZombieDef get zdef => kCityZombies[cfg.zombie];
   int u(String id) => ups[id] ?? 0;
 
-  CityGame(this.cfg) : world = CityWorld(kCities[cfg.city]) {
+  CityGame(this.cfg, {int particleCap = ParticleSystem.defaultCap}) : world = CityWorld(kCities[cfg.city]) {
+    particles = ParticleSystem(rng, cap: particleCap);
     final d = kCityZombies[cfg.zombie];
     final start = _findSpot(world.w / 2, world.h / 2, 0, 900) ?? (world.w / 2, world.h / 2);
     player = CZ(start.$1, start.$2, cfg.zombie, d.style, false, d.hp, d.speed, d.breath, d.breathRange, d.burstRadius, d.burstDmg, d.burstCd, d.regen,

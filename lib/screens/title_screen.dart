@@ -116,18 +116,104 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                      Appear(delayMs: 1000, child: SamuraiButton(label: 'Campaign', kanji: '戦役', primary: true, width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit1, onTap: () => _go(const CampaignScreen()))),
-                      Appear(delayMs: 1075, child: SamuraiButton(label: 'Survival Waves', kanji: '出陣', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit2, onTap: () => _go(const SetupScreen()))),
-                      Appear(delayMs: 1112, child: SamuraiButton(label: 'Zombie City', kanji: '屍街', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit3, onTap: () => _go(const CitySetupScreen()))),
-                      Appear(delayMs: 1131, child: SamuraiButton(label: 'Lone Wolf', kanji: '独狼', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit4, onTap: () => _go(const WolfSetupScreen()))),
-                      Appear(delayMs: 1150, child: SamuraiButton(label: 'Dojo  (Upgrades)', kanji: '道場', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit5, onTap: () => _go(const DojoScreen()))),
-                      Appear(delayMs: 1300, child: SamuraiButton(label: 'Achievements', kanji: '功績', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit6, onTap: () => _go(const AchievementsScreen()))),
-                      Appear(delayMs: 1450, child: SamuraiButton(label: 'Settings', kanji: '設定', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit7, onTap: () => _go(const SettingsScreen()))),
-                      Appear(delayMs: 1550, child: SamuraiButton(label: Display.fullscreen ? 'Windowed' : 'Fullscreen', kanji: '画面', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit8, onTap: () {
-                        Display.toggleFullscreen();
-                        setState(() {});
-                      })),
-                      Appear(delayMs: 1600, child: SamuraiButton(label: 'Leave', kanji: '退出', width: 300, height: 64, fontSize: 19, hotkey: LogicalKeyboardKey.digit9, onTap: () => exit(0))),
+                    Appear(
+                        delayMs: 1000,
+                        child: SamuraiButton(
+                            label: 'Campaign',
+                            kanji: '戦役',
+                            primary: true,
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit1,
+                            onTap: () => _go(const CampaignScreen()))),
+                    Appear(
+                        delayMs: 1075,
+                        child: SamuraiButton(
+                            label: 'Survival Waves',
+                            kanji: '出陣',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit2,
+                            onTap: () => _go(const SetupScreen()))),
+                    Appear(
+                        delayMs: 1112,
+                        child: SamuraiButton(
+                            label: 'Zombie City',
+                            kanji: '屍街',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit3,
+                            onTap: () => _go(const CitySetupScreen()))),
+                    Appear(
+                        delayMs: 1131,
+                        child: SamuraiButton(
+                            label: 'Lone Wolf',
+                            kanji: '独狼',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit4,
+                            onTap: () => _go(const WolfSetupScreen()))),
+                    Appear(
+                        delayMs: 1150,
+                        child: SamuraiButton(
+                            label: 'Dojo  (Upgrades)',
+                            kanji: '道場',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit5,
+                            onTap: () => _go(const DojoScreen()))),
+                    Appear(
+                        delayMs: 1300,
+                        child: SamuraiButton(
+                            label: 'Achievements',
+                            kanji: '功績',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit6,
+                            onTap: () => _go(const AchievementsScreen()))),
+                    Appear(
+                        delayMs: 1450,
+                        child: SamuraiButton(
+                            label: 'Settings',
+                            kanji: '設定',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.digit7,
+                            onTap: () => _go(const SettingsScreen()))),
+                    if (!Platform.isAndroid) ...[
+                      Appear(
+                          delayMs: 1550,
+                          child: SamuraiButton(
+                              label: Display.fullscreen
+                                  ? 'Windowed'
+                                  : 'Fullscreen',
+                              kanji: '画面',
+                              width: 300,
+                              height: 64,
+                              fontSize: 19,
+                              hotkey: LogicalKeyboardKey.digit8,
+                              onTap: () {
+                                Display.toggleFullscreen();
+                                setState(() {});
+                              })),
+                      Appear(
+                          delayMs: 1600,
+                          child: SamuraiButton(
+                              label: 'Leave',
+                              kanji: '退出',
+                              width: 300,
+                              height: 64,
+                              fontSize: 19,
+                              hotkey: LogicalKeyboardKey.digit9,
+                              onTap: () => exit(0))),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 26),

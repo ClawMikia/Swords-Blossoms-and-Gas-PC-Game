@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -7,12 +8,12 @@ import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/campaign.dart';
-import '../core/data.dart';
 import '../core/game.dart';
 import '../core/math.dart';
 import '../core/particles.dart';
 import '../render/game_painter.dart';
 import '../ui/kit.dart';
+import '../ui/touch_controls.dart';
 import 'campaign_screen.dart';
 import 'hud.dart';
 import 'title_screen.dart';
@@ -25,8 +26,14 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateMixin {
-  late final Game game = Game(widget.cfg, App.save, carry: widget.carry);
+class _GameScreenState extends State<GameScreen>
+    with SingleTickerProviderStateMixin {
+  late final Game game = Game(
+    widget.cfg,
+    App.save,
+    carry: widget.carry,
+    particleCap: Platform.isAndroid ? 900 : ParticleSystem.defaultCap,
+  );
   late final Ticker _ticker;
   final ValueNotifier<int> _frame = ValueNotifier(0);
   final ValueNotifier<int> _hud = ValueNotifier(0);
@@ -37,6 +44,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   Duration _last = Duration.zero;
   Size _size = const Size(1280, 720);
   bool _firing = false, _mapOpen = false, _blockHeld = false;
+  bool _interacting = false;
+  Offset _touchMove = Offset.zero;
   int _counter = 0, _lastMusic = -1;
   bool _leaving = false;
   Phase _lastPhase = Phase.playing;
@@ -44,7 +53,7 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
-    _petals = PetalField(150, math.Random());
+    _petals = PetalField(Platform.isAndroid ? 70 : 150, math.Random());
     for (final p in _petals.petals) {
       p.color = mixColor(p.color, game.world.map.petal, 0.55);
     }
@@ -67,14 +76,23 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
   double get _zoom => GamePainter.zoomFor(_size, game.world.w, game.world.h);
 
   void _readKeys() {
-    final kb = HardwareKeyboard.instance;
-    bool down(String a, LogicalKeyboardKey alt) => kb.isLogicalKeyPressed(App.key(a)) || kb.isLogicalKeyPressed(alt);
     final i = game.input;
-    i.up = down('up', LogicalKeyboardKey.arrowUp);
-    i.down = down('down', LogicalKeyboardKey.arrowDown);
-    i.left = down('left', LogicalKeyboardKey.arrowLeft);
-    i.right = down('right', LogicalKeyboardKey.arrowRight);
-    i.interact = kb.isLogicalKeyPressed(App.key('interact'));
+    if (Platform.isAndroid) {
+      i.up = _touchMove.dy < -0.15;
+      i.down = _touchMove.dy > 0.15;
+      i.left = _touchMove.dx < -0.15;
+      i.right = _touchMove.dx > 0.15;
+      i.interact = _interacting;
+    } else {
+      final kb = HardwareKeyboard.instance;
+      bool down(String a, LogicalKeyboardKey alt) =>
+          kb.isLogicalKeyPressed(App.key(a)) || kb.isLogicalKeyPressed(alt);
+      i.up = down('up', LogicalKeyboardKey.arrowUp);
+      i.down = down('down', LogicalKeyboardKey.arrowDown);
+      i.left = down('left', LogicalKeyboardKey.arrowLeft);
+      i.right = down('right', LogicalKeyboardKey.arrowRight);
+      i.interact = kb.isLogicalKeyPressed(App.key('interact'));
+    }
     i.fire = _firing && !_mapOpen && game.phase == Phase.playing;
     i.block = _blockHeld && !_mapOpen && game.phase == Phase.playing;
   }
@@ -105,7 +123,14 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     game.sfx.clear();
     if (game.phase != Phase.gameOver && game.phase != Phase.victory) {
       // survival always plays the horde music; campaign keeps the calm track until a boss / horde / final stand
-      final want = game.isWolf ? 4 : ((!game.isCampaign || game.bossWave || game.hordeActive || game.finalStand) ? 2 : 1);
+      final want = game.isWolf
+          ? 4
+          : ((!game.isCampaign ||
+                  game.bossWave ||
+                  game.hordeActive ||
+                  game.finalStand)
+              ? 2
+              : 1);
       if (want != _lastMusic) {
         _lastMusic = want;
         App.audio.playMusic(want);
@@ -120,7 +145,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       game.needsSave = false;
       App.persist();
     }
-    if ((game.phase == Phase.gameOver || game.phase == Phase.victory) && _lastPhase != game.phase) {
+    if ((game.phase == Phase.gameOver || game.phase == Phase.victory) &&
+        _lastPhase != game.phase) {
       App.audio.stopMusic();
       _firing = false;
     }
@@ -142,13 +168,15 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     _leaving = true;
     App.persist();
     App.audio.playMusic(0);
-    Navigator.of(context).pushAndRemoveUntil(shojiRoute(const TitleScreen()), (r) => false);
+    Navigator.of(context)
+        .pushAndRemoveUntil(shojiRoute(const TitleScreen()), (r) => false);
   }
 
   void _retry() {
     App.persist();
     _leaving = true;
-    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(widget.cfg, carry: widget.carry)));
+    Navigator.of(context).pushReplacement(
+        shojiRoute(GameScreen(widget.cfg, carry: widget.carry)));
   }
 
   void _toCampaign() {
@@ -159,7 +187,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     App.persist();
     _leaving = true;
     App.audio.playMusic(0);
-    Navigator.of(context).pushAndRemoveUntil(shojiRoute(const CampaignScreen()), (r) => r.isFirst);
+    Navigator.of(context).pushAndRemoveUntil(
+        shojiRoute(const CampaignScreen()), (r) => r.isFirst);
   }
 
   void _nextStage() {
@@ -168,7 +197,10 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
     _leaving = true;
     final carry = game.exportCarry();
     App.persist();
-    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(widget.cfg.diff, widget.cfg.avatar, 0, campaign: c, stage: s + 1), carry: carry)));
+    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(
+        GameConfig(widget.cfg.diff, widget.cfg.avatar, 0,
+            campaign: c, stage: s + 1),
+        carry: carry)));
   }
 
   static const _digits = [
@@ -185,8 +217,12 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   /// Keys the game uses; they are always swallowed so Flutter's focus traversal never reacts to them.
   bool _isBound(LogicalKeyboardKey k) {
-    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) return true;
-    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.tab) return true;
+    if (k == LogicalKeyboardKey.arrowUp ||
+        k == LogicalKeyboardKey.arrowDown ||
+        k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight) return true;
+    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.tab)
+      return true;
     for (final a in Keys.actions) {
       if (k == App.key(a)) return true;
     }
@@ -195,29 +231,38 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     final k = e.logicalKey;
-    if (e is! KeyDownEvent) return _isBound(k) ? KeyEventResult.handled : KeyEventResult.ignored;
+    if (e is! KeyDownEvent)
+      return _isBound(k) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.tab) return KeyEventResult.handled;
     if (game.swapOpen) {
-      for (var i = 0; i < _digits.length && i < game.player.weapons.length; i++) {
+      for (var i = 0;
+          i < _digits.length && i < game.player.weapons.length;
+          i++) {
         if (k == _digits[i]) {
           game.resolveSwap(i);
           setState(() {});
           return KeyEventResult.handled;
         }
       }
-      if (k == LogicalKeyboardKey.keyX || k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.enter) {
+      if (k == LogicalKeyboardKey.keyX ||
+          k == LogicalKeyboardKey.escape ||
+          k == LogicalKeyboardKey.backspace ||
+          k == LogicalKeyboardKey.enter) {
         game.resolveSwap(-1);
         setState(() {});
       }
       return KeyEventResult.handled;
     }
     final phase = game.phase;
-    final enter = k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
+    final enter =
+        k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter;
     // end screens: keyboard shortcuts for every button
     if (phase == Phase.gameOver) {
       if (enter || k == LogicalKeyboardKey.keyR) {
         _retry();
-      } else if (k == LogicalKeyboardKey.keyT || k == App.key('pause') || k == LogicalKeyboardKey.backspace) {
+      } else if (k == LogicalKeyboardKey.keyT ||
+          k == App.key('pause') ||
+          k == LogicalKeyboardKey.backspace) {
         _quit();
       } else {
         return KeyEventResult.ignored;
@@ -229,7 +274,9 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         _toCampaign();
       } else if (k == LogicalKeyboardKey.keyR && game.isWolf) {
         _retry();
-      } else if (k == LogicalKeyboardKey.keyT || k == App.key('pause') || k == LogicalKeyboardKey.backspace) {
+      } else if (k == LogicalKeyboardKey.keyT ||
+          k == App.key('pause') ||
+          k == LogicalKeyboardKey.backspace) {
         _quit();
       } else {
         return KeyEventResult.ignored;
@@ -273,7 +320,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
       return KeyEventResult.ignored;
     }
     if (phase == Phase.stageClear) {
-      if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      if (k == LogicalKeyboardKey.enter ||
+          k == LogicalKeyboardKey.numpadEnter) {
         game.openStageShop();
         _refresh();
         return KeyEventResult.handled;
@@ -291,7 +339,8 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         _refresh();
         return KeyEventResult.handled;
       }
-      if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
+      if (k == LogicalKeyboardKey.arrowDown ||
+          k == LogicalKeyboardKey.arrowUp) {
         game.shopMove(k == LogicalKeyboardKey.arrowDown ? 1 : -1);
         _refresh();
         return KeyEventResult.handled;
@@ -356,43 +405,61 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
         _size = Size(c.maxWidth, c.maxHeight);
         return Focus(
           focusNode: _focus,
-          autofocus: true,
-          onKeyEvent: _onKey,
+          autofocus: !Platform.isAndroid,
+          canRequestFocus: !Platform.isAndroid,
+          onKeyEvent: Platform.isAndroid ? null : _onKey,
           child: Stack(fit: StackFit.expand, children: [
-            MouseRegion(
-              cursor: SystemMouseCursors.none,
-              child: Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerHover: (e) => _mouse.value = e.localPosition,
-                onPointerMove: (e) => _mouse.value = e.localPosition,
-                onPointerDown: (e) {
-                  _focus.requestFocus();
-                  _mouse.value = e.localPosition;
-                  if (game.phase != Phase.playing) return;
-                  if ((e.buttons & kPrimaryMouseButton) != 0) _firing = true;
-                  _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
-                  if ((e.buttons & kSecondaryMouseButton) != 0 && game.player.weapon.special != 3 && !game.isWolf) {
-                    final z = _zoom;
-                    game.setPing(game.camX + (e.localPosition.dx - _size.width / 2) / z, game.camY + (e.localPosition.dy - _size.height / 2) / z);
-                  }
-                },
-                onPointerUp: (e) {
-                  _firing = (e.buttons & kPrimaryMouseButton) != 0 && _firing;
-                  _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
-                },
-                onPointerCancel: (e) {
-                  _firing = false;
-                  _blockHeld = false;
-                },
-                onPointerSignal: (s) {
-                  if (s is PointerScrollEvent && game.phase == Phase.playing) {
-                    game.cycleWeapon(s.scrollDelta.dy > 0 ? 1 : -1);
-                  }
-                },
-                child: CustomPaint(painter: GamePainter(game, _frame, _mouse), size: Size.infinite),
+            if (Platform.isAndroid)
+              CustomPaint(
+                  painter: GamePainter(game, _frame, _mouse),
+                  size: Size.infinite)
+            else
+              MouseRegion(
+                cursor: SystemMouseCursors.none,
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerHover: (e) => _mouse.value = e.localPosition,
+                  onPointerMove: (e) => _mouse.value = e.localPosition,
+                  onPointerDown: (e) {
+                    _focus.requestFocus();
+                    _mouse.value = e.localPosition;
+                    if (game.phase != Phase.playing) return;
+                    if ((e.buttons & kPrimaryMouseButton) != 0) _firing = true;
+                    _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
+                    if ((e.buttons & kSecondaryMouseButton) != 0 &&
+                        game.player.weapon.special != 3 &&
+                        !game.isWolf) {
+                      final z = _zoom;
+                      game.setPing(
+                          game.camX +
+                              (e.localPosition.dx - _size.width / 2) / z,
+                          game.camY +
+                              (e.localPosition.dy - _size.height / 2) / z);
+                    }
+                  },
+                  onPointerUp: (e) {
+                    _firing = (e.buttons & kPrimaryMouseButton) != 0 && _firing;
+                    _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
+                  },
+                  onPointerCancel: (e) {
+                    _firing = false;
+                    _blockHeld = false;
+                  },
+                  onPointerSignal: (s) {
+                    if (s is PointerScrollEvent &&
+                        game.phase == Phase.playing) {
+                      game.cycleWeapon(s.scrollDelta.dy > 0 ? 1 : -1);
+                    }
+                  },
+                  child: CustomPaint(
+                      painter: GamePainter(game, _frame, _mouse),
+                      size: Size.infinite),
+                ),
               ),
-            ),
-            IgnorePointer(child: CustomPaint(painter: PetalOverlayPainter(_petals, _frame, alpha: 0.9), size: Size.infinite)),
+            IgnorePointer(
+                child: CustomPaint(
+                    painter: PetalOverlayPainter(_petals, _frame, alpha: 0.9),
+                    size: Size.infinite)),
             AnimatedBuilder(
               animation: _hud,
               builder: (_, __) => GameHud(
@@ -408,6 +475,56 @@ class _GameScreenState extends State<GameScreen> with SingleTickerProviderStateM
                 toCampaign: _toCampaign,
               ),
             ),
+            if (Platform.isAndroid && game.phase == Phase.playing && !_mapOpen)
+              Positioned.fill(
+                child: AndroidTouchControls(
+                  onMove: (direction) => _touchMove = direction,
+                  onAim: (direction) {
+                    final reach = _size.shortestSide * 0.48;
+                    _mouse.value = Offset(
+                        _size.width / 2 + direction.dx * reach,
+                        _size.height / 2 + direction.dy * reach);
+                    _firing = direction.distance > 0.12;
+                  },
+                  onFireChanged: (active) => _firing = active,
+                  actions: [
+                    TouchAction(
+                        label: 'Dash',
+                        icon: Icons.flash_on,
+                        onTap: () => game.input.dashPressed = true),
+                    TouchAction(
+                        label: 'Strike',
+                        icon: Icons.gps_fixed,
+                        onTap: () => game.input.bashPressed = true),
+                    TouchAction(
+                        label: 'Reload',
+                        icon: Icons.refresh,
+                        onTap: () => game.input.reloadPressed = true),
+                    TouchAction(
+                        label: 'Revive',
+                        icon: Icons.healing,
+                        onHoldChanged: (held) => _interacting = held),
+                    if (game.isWolf)
+                      TouchAction(
+                          label: 'Build',
+                          icon: Icons.security,
+                          onTap: () => game.input.buildPressed = true),
+                    TouchAction(
+                        label: _mapOpen ? 'Close map' : 'Map',
+                        icon: Icons.map,
+                        onTap: _toggleMap),
+                    TouchAction(
+                      label: 'Pause',
+                      icon: Icons.pause,
+                      onTap: () {
+                        _firing = false;
+                        game.togglePause();
+                        _refresh();
+                      },
+                    ),
+                  ],
+                ),
+              ),
           ]),
         );
       }),

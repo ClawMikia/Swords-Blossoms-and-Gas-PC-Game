@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -119,12 +121,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = App.save;
-    Hotkeys.suspended = _listening != null; // no shortcuts while a key is being rebound
+    Hotkeys.suspended = !Platform.isAndroid &&
+        _listening != null; // no shortcuts while a key is being rebound
     return Scaffold(
       body: Focus(
         focusNode: _focus,
-        autofocus: true,
-        onKeyEvent: _onKey,
+        autofocus: !Platform.isAndroid,
+        canRequestFocus: !Platform.isAndroid,
+        onKeyEvent: Platform.isAndroid ? null : _onKey,
         child: MenuBackdrop(
           dim: true,
           child: SafeArea(
@@ -164,47 +168,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ]),
                         ),
                         const SizedBox(height: 16),
-                        _displayPanel(),
-                        const SizedBox(height: 16),
-                        SamuraiPanel(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            const SectionTitle('鍵', 'Key bindings'),
-                            const SizedBox(height: 6),
-                            Text('Click an action, then press the new key. Mouse: aim, left button fires, right button pings allies, wheel switches weapon.', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
-                            const SizedBox(height: 10),
-                            for (final a in Keys.actions)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 3),
-                                child: Row(children: [
-                                  Expanded(child: Text(Keys.labels[a]!, style: jp(16, color: Pal.sakuraPale))),
+                        if (!Platform.isAndroid) ...[
+                          _displayPanel(),
+                          const SizedBox(height: 16),
+                          SamuraiPanel(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SectionTitle('鍵', 'Key bindings'),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                      'Click an action, then press the new key. Mouse: aim, left button fires, right button pings allies, wheel switches weapon.',
+                                      style: jp(12,
+                                          color: Pal.paper,
+                                          weight: FontWeight.w500)),
+                                  const SizedBox(height: 10),
+                                  for (final a in Keys.actions)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 3),
+                                      child: Row(children: [
+                                        Expanded(
+                                            child: Text(Keys.labels[a]!,
+                                                style: jp(16,
+                                                    color: Pal.sakuraPale))),
+                                        SamuraiButton(
+                                          label: _listening == a
+                                              ? 'Press a key…'
+                                              : App.keyLabel(a),
+                                          width: 200,
+                                          height: 38,
+                                          fontSize: 15,
+                                          primary: _listening == a,
+                                          onTap: () => setState(() {
+                                            _listening = a;
+                                            _focus.requestFocus();
+                                          }),
+                                        ),
+                                      ]),
+                                    ),
+                                  const SizedBox(height: 10),
                                   SamuraiButton(
-                                    label: _listening == a ? 'Press a key…' : App.keyLabel(a),
-                                    width: 200,
-                                    height: 38,
-                                    fontSize: 15,
-                                    primary: _listening == a,
+                                    label: 'Reset to defaults',
+                                    kanji: '初',
+                                    width: 300,
+                                    height: 42,
+                                    fontSize: 16,
+                                    hotkey: LogicalKeyboardKey.keyR,
                                     onTap: () => setState(() {
-                                      _listening = a;
-                                      _focus.requestFocus();
+                                      s.keys = Keys.defaults();
+                                      App.persist();
                                     }),
                                   ),
                                 ]),
-                              ),
-                            const SizedBox(height: 10),
-                            SamuraiButton(
-                              label: 'Reset to defaults',
-                              kanji: '初',
-                              width: 300,
-                              height: 42,
-                              fontSize: 16,
-                              hotkey: LogicalKeyboardKey.keyR,
-                              onTap: () => setState(() {
-                                s.keys = Keys.defaults();
-                                App.persist();
-                              }),
-                            ),
-                          ]),
-                        ),
+                          ),
+                        ] else
+                          SamuraiPanel(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SectionTitle('操', 'Touch controls'),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Move with the left joystick. Aim and attack with the right joystick. Use the action buttons for dash, strike, reload, revive, map and pause.',
+                                    style: jp(14,
+                                        color: Pal.paper,
+                                        weight: FontWeight.w500),
+                                  ),
+                                ]),
+                          ),
                       ]),
                     ),
                   ),

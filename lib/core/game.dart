@@ -41,7 +41,7 @@ class Game {
   final SaveData save;
   final math.Random rng;
   final World world;
-  late final ParticleSystem particles = ParticleSystem(rng);
+  late final ParticleSystem particles;
   final InputState input = InputState();
 
   late final Player player;
@@ -120,9 +120,10 @@ class Game {
   double get allyPower => (1 + 0.07 * (scaleWave - 1)) * player.allyMul;
   int get zombiesLeft => zombies.length + _queue.length;
 
-  Game(this.cfg, this.save, {int? seed, CarryState? carry})
+  Game(this.cfg, this.save, {int? seed, CarryState? carry, int particleCap = ParticleSystem.defaultCap})
       : rng = math.Random(seed),
         world = World(cfg.wolf >= 0 ? kWolfMaps[cfg.wolf] : (cfg.campaign >= 0 ? stageMap(cfg.campaign, cfg.stage) : kMaps[cfg.map])) {
+    particles = ParticleSystem(rng, cap: particleCap);
     _zcols = (world.w / zcell).ceil() + 1;
     _zrows = (world.h / zcell).ceil() + 1;
     _zg = List.generate(_zcols * _zrows, (_) => <Zombie>[]);

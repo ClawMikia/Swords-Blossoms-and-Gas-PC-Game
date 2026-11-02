@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -228,11 +230,18 @@ class _WolfSetupScreenState extends State<WolfSetupScreen> with SingleTickerProv
                 child: LayoutBuilder(builder: (context, c) {
                   final left = SingleChildScrollView(
                     padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const SectionTitle('独', 'Alone against the dead  (1-9, 0 or ↑/↓)'),
-                      const SizedBox(height: 10),
-                      for (var i = 0; i < kWolfModes.length; i++) _modeCard(i),
-                    ]),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SectionTitle(
+                              '独',
+                              Platform.isAndroid
+                                  ? 'Alone against the dead'
+                                  : 'Alone against the dead  (1-9, 0 or ↑/↓)'),
+                          const SizedBox(height: 10),
+                          for (var i = 0; i < kWolfModes.length; i++)
+                            _modeCard(i),
+                        ]),
                   );
                   final right = SingleChildScrollView(padding: const EdgeInsets.all(14), child: _details());
                   if (c.maxWidth >= 1000) {
@@ -247,8 +256,9 @@ class _WolfSetupScreenState extends State<WolfSetupScreen> with SingleTickerProv
                 child: Row(children: [
                   Expanded(
                     child: Text(
-                      '${d.kanji} ${d.name}   ·   ${kAvatars[avatar].kanji} ${kAvatars[avatar].name}   ·   ←/→ samurai',
-                      style: jp(16, color: Pal.sakuraPale, weight: FontWeight.w500),
+                      '${d.kanji} ${d.name}   ·   ${kAvatars[avatar].kanji} ${kAvatars[avatar].name}${Platform.isAndroid ? '' : '   ·   ←/→ samurai'}',
+                      style: jp(16,
+                          color: Pal.sakuraPale, weight: FontWeight.w500),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

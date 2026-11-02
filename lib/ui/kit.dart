@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -165,6 +166,7 @@ class Hotkeys {
   static bool _installed = false;
 
   static void _register(_SamuraiButtonState s) {
+    if (Platform.isAndroid) return;
     _active.add(s);
     if (!_installed) {
       _installed = true;
@@ -208,6 +210,7 @@ class _KeyNavState extends State<KeyNav> {
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isAndroid) return widget.child;
     return Focus(
       focusNode: _node,
       autofocus: true,
@@ -249,7 +252,7 @@ class _SamuraiButtonState extends State<SamuraiButton> {
   @override
   void initState() {
     super.initState();
-    if (widget.hotkey != null) Hotkeys._register(this);
+    if (!Platform.isAndroid && widget.hotkey != null) Hotkeys._register(this);
   }
 
   @override
@@ -260,7 +263,8 @@ class _SamuraiButtonState extends State<SamuraiButton> {
 
   bool _canFire(LogicalKeyboardKey k) {
     final hk = widget.hotkey;
-    if (hk == null || !mounted || widget.onTap == null) return false;
+    if (Platform.isAndroid || hk == null || !mounted || widget.onTap == null)
+      return false;
     if (_normKey(hk) != k) return false;
     return ModalRoute.of(context)?.isCurrent ?? true;
   }
@@ -278,6 +282,8 @@ class _SamuraiButtonState extends State<SamuraiButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
     final active = enabled && _hover;
+    final showShortcut =
+        !Platform.isAndroid && (widget.hotkey != null || widget.hint != null);
     final base = widget.primary ? Pal.crimson : Pal.inkLight;
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -329,8 +335,14 @@ class _SamuraiButtonState extends State<SamuraiButton> {
                   Text(widget.kanji, style: jp(widget.fontSize + 2, color: enabled ? Pal.gold : Pal.goldDim)),
                   const SizedBox(width: 10),
                 ],
-                Flexible(child: Text(widget.label, overflow: TextOverflow.ellipsis, style: jp(widget.fontSize, color: enabled ? Pal.paper : const Color(0xFF8A8078), spacing: 1))),
-                if (widget.hotkey != null || widget.hint != null) ...[
+                Flexible(
+                    child: Text(widget.label,
+                        overflow: TextOverflow.ellipsis,
+                        style: jp(widget.fontSize,
+                            color:
+                                enabled ? Pal.paper : const Color(0xFF8A8078),
+                            spacing: 1))),
+                if (showShortcut) ...[
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),

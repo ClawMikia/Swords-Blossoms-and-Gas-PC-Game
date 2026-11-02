@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -41,14 +42,35 @@ class GameHud extends StatelessWidget {
       if (playing || g.phase == Phase.paused) ...[
         Positioned(left: 12, top: 12, child: _PlayerCard(g: g)),
         Positioned(left: 12, top: 128, child: _AllyColumn(g: g)),
-        Positioned(top: 10, left: 0, right: 0, child: Center(child: _WaveBar(g: g))),
-        Positioned(right: 12, top: 12, child: _ResourcePanel(g: g, onPause: () {
-          g.togglePause();
-          refresh();
-        })),
-        Positioned(bottom: 12, left: 0, right: 0, child: Center(child: _WeaponBar(g: g))),
-        Positioned(left: 12, bottom: 12, child: MiniMap(game: g, repaint: frame, viewWorld: viewWorld, width: mapW, height: mapH, onExpand: toggleMap)),
-        Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf)),
+        Positioned(
+            top: 10, left: 0, right: 0, child: Center(child: _WaveBar(g: g))),
+        Positioned(
+            right: 12,
+            top: 12,
+            child: _ResourcePanel(
+                g: g,
+                onPause: () {
+                  g.togglePause();
+                  refresh();
+                })),
+        Positioned(
+            bottom: 12,
+            left: 0,
+            right: 0,
+            child: Center(child: _WeaponBar(g: g))),
+        if (!Platform.isAndroid)
+          Positioned(
+              left: 12,
+              bottom: 12,
+              child: MiniMap(
+                  game: g,
+                  repaint: frame,
+                  viewWorld: viewWorld,
+                  width: mapW,
+                  height: mapH,
+                  onExpand: toggleMap)),
+        if (!Platform.isAndroid)
+          Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf)),
         Positioned(right: 12, top: 118, child: _Toasts(g: g)),
         if (g.bannerT > 0) Positioned.fill(child: IgnorePointer(child: _WaveBanner(g: g))),
         Positioned(bottom: 92, left: 0, right: 0, child: IgnorePointer(child: Center(child: _RevivePrompt(g: g)))),
@@ -65,7 +87,12 @@ class GameHud extends StatelessWidget {
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     Text('${g.world.map.kanji}  ${g.world.map.name}', style: jp(22, color: Pal.sakura)),
                     const SizedBox(width: 20),
-                    Text('Click anywhere to rally your allies  ·  wheel to zoom', style: jp(13, color: Pal.paper, weight: FontWeight.w500)),
+                    Text(
+                        Platform.isAndroid
+                            ? 'Tap the map to rally your allies'
+                            : 'Click anywhere to rally your allies  ·  wheel to zoom',
+                        style:
+                            jp(13, color: Pal.paper, weight: FontWeight.w500)),
                     const SizedBox(width: 20),
                     SamuraiButton(label: 'Close', kanji: '閉', hint: 'M', width: 160, height: 38, fontSize: 15, onTap: toggleMap),
                   ]),
@@ -404,7 +431,11 @@ class _RevivePrompt extends StatelessWidget {
       corners: false,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('Hold [${App.keyLabel('interact')}] to revive ${near.def.name}', style: jp(16, color: Pal.jade)),
+        Text(
+            Platform.isAndroid
+                ? 'Hold Revive to help ${near.def.name}'
+                : 'Hold [${App.keyLabel('interact')}] to revive ${near.def.name}',
+            style: jp(16, color: Pal.jade)),
         const SizedBox(height: 4),
         SBar(frac: near.reviveProg, color: Pal.jade, width: 200, height: 8),
       ]),
@@ -567,7 +598,9 @@ class _LevelUpOverlayState extends State<_LevelUpOverlay> with SingleTickerProvi
           ]),
         ),
         const SizedBox(height: 16),
-        Text('Press 1, 2 or 3', style: jp(14, color: Pal.paper, weight: FontWeight.w500)),
+        Text(
+            Platform.isAndroid ? 'Tap a blessing to choose' : 'Press 1, 2 or 3',
+            style: jp(14, color: Pal.paper, weight: FontWeight.w500)),
       ]),
     );
   }
@@ -630,7 +663,12 @@ class _ShopOverlay extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              Text('↑/↓ pick weapon  ·  B buy / equip  ·  1-${g.shopItems.length} supplies  ·  Enter next wave', style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+              Text(
+                Platform.isAndroid
+                    ? 'Tap weapons or supplies to buy and equip'
+                    : '↑/↓ pick weapon  ·  B buy / equip  ·  1-${g.shopItems.length} supplies  ·  Enter next wave',
+                style: jp(12, color: Pal.paper, weight: FontWeight.w500),
+              ),
               const SizedBox(width: 14),
               SamuraiButton(
                 label: g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}',
@@ -1052,35 +1090,53 @@ class _SwapOverlay extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: 10),
-              Text('Choose a weapon to swap out  (1-9), or leave it', style: jp(14, color: Pal.goldDim, weight: FontWeight.w500)),
+              Text(
+                  Platform.isAndroid
+                      ? 'Tap a weapon to swap it out, or leave it'
+                      : 'Choose a weapon to swap out  (1-9), or leave it',
+                  style: jp(14, color: Pal.goldDim, weight: FontWeight.w500)),
               const SizedBox(height: 10),
-              Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-                for (var i = 0; i < p.weapons.length; i++)
-                  MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () {
-                        g.resolveSwap(i);
-                        refresh();
-                      },
-                      child: Container(
-                        width: 188,
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(colors: [Pal.inkLight, Pal.ink]),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: i == p.cur ? Pal.sakura : Pal.goldDim, width: i == p.cur ? 2.5 : 1.4),
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (var i = 0; i < p.weapons.length; i++)
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () {
+                            g.resolveSwap(i);
+                            refresh();
+                          },
+                          child: Container(
+                            width: 188,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 8),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                  colors: [Pal.inkLight, Pal.ink]),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                  color: i == p.cur ? Pal.sakura : Pal.goldDim,
+                                  width: i == p.cur ? 2.5 : 1.4),
+                            ),
+                            child: Row(children: [
+                              Text(kWeapons[p.weapons[i]].kanji,
+                                  style: jp(18, color: Pal.gold)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                  child: Text(kWeapons[p.weapons[i]].name,
+                                      style: jp(12, color: Pal.sakuraPale),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis)),
+                              Text('${i + 1}',
+                                  style: jp(12, color: Pal.goldDim)),
+                            ]),
+                          ),
                         ),
-                        child: Row(children: [
-                          Text(kWeapons[p.weapons[i]].kanji, style: jp(18, color: Pal.gold)),
-                          const SizedBox(width: 6),
-                          Expanded(child: Text(kWeapons[p.weapons[i]].name, style: jp(12, color: Pal.sakuraPale), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                          Text('${i + 1}', style: jp(12, color: Pal.goldDim)),
-                        ]),
                       ),
-                    ),
-                  ),
-              ]),
+                  ]),
               const SizedBox(height: 14),
               SamuraiButton(
                   label: 'Leave it',
