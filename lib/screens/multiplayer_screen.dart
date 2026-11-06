@@ -6,6 +6,7 @@ import '../app.dart';
 import '../core/campaign.dart';
 import '../core/city_data.dart';
 import '../core/data.dart';
+import '../core/special_data.dart';
 import '../net/net_config.dart';
 import '../net/net_launch.dart';
 import '../net/net_link.dart';
@@ -27,7 +28,8 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
   final TextEditingController addrC = TextEditingController();
   int avatarPick = 0, zombiePick = 0;
   // host settings
-  int diff = 0, map = 0, camp = 0, stage = 0, city = 0, allies = 2;
+  int diff = 0, map = 0, camp = 0, stage = 0, city = 0, allies = 2, smap = 0;
+  bool airCpu = false;
   NetSession? s;
   bool busy = false;
   String? err;
@@ -98,7 +100,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
     return cur;
   }
 
-  Map<String, dynamic> _setup() => {'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies};
+  Map<String, dynamic> _setup() => {'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies, 'smap': smap, 'acpu': airCpu ? 1 : 0};
 
   void _pushSetup() => s?.updateSetup(_setup());
 
@@ -208,7 +210,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
   void _start() {
     final sess = s;
     if (sess == null || !sess.isHost) return;
-    final cfg = <String, dynamic>{'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies};
+    final cfg = <String, dynamic>{'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies, 'smap': smap, 'acpu': airCpu ? 1 : 0};
     App.save.lastDiff = diff;
     if (mode != NetMode.city) {
       App.save.lastAvatar = avatarPick;
@@ -315,6 +317,24 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
             stage = _step(stage, n, 1, (i) => sv.stageUnlocked(camp, i));
             _pushSetup();
           })));
+    } else if (mode >= NetMode.panel) {
+      final sm = mode - NetMode.panel;
+      w.add(_cycle('Map', specialMap(sm, smap).name, () => setState(() {
+            smap = (smap + 3) % 4;
+            _pushSetup();
+          }), () => setState(() {
+            smap = (smap + 1) % 4;
+            _pushSetup();
+          })));
+      if (mode == NetMode.air) {
+        w.add(_cycle('Air pilot', airCpu ? 'CPU pilot (you pick options)' : 'Players call strikes', () => setState(() {
+              airCpu = !airCpu;
+              _pushSetup();
+            }), () => setState(() {
+              airCpu = !airCpu;
+              _pushSetup();
+            })));
+      }
     } else {
       w.add(_cycle('District', kCities[city].name, () => setState(() {
             city = _step(city, kCities.length, -1);
@@ -338,6 +358,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
     int i(String k) => (st[k] as num?)?.toInt() ?? 0;
     final d = kDiffs[i('diff').clamp(0, kDiffs.length - 1).toInt()].name;
     final m = i('mode');
+    if (m >= NetMode.panel) return '${specialMap(m - NetMode.panel, i('smap')).name}  ·  $d${m == NetMode.air && i('acpu') == 1 ? '  ·  CPU pilot' : ''}';
     if (m == NetMode.city) return '${kCities[i('city').clamp(0, kCities.length - 1).toInt()].name}  ·  $d';
     if (m == NetMode.campaign) {
       final c = i('camp').clamp(0, kCampaigns.length - 1).toInt();
@@ -352,7 +373,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
       const SizedBox(height: 10),
       _field(nameC, 'Your name'),
       const SizedBox(height: 8),
-      _cycle('Mode', NetMode.names[mode], () => setState(() => mode = (mode + 2) % 3), () => setState(() => mode = (mode + 1) % 3)),
+      _cycle('Mode', NetMode.names[mode], () => setState(() => mode = (mode + NetMode.names.length - 1) % NetMode.names.length), () => setState(() => mode = (mode + 1) % NetMode.names.length)),
       Text(NetMode.rules[mode], textAlign: TextAlign.center, style: jp(13, color: Pal.sakuraPale, weight: FontWeight.w500)),
       const SizedBox(height: 4),
       Text('Lone Wolf stays solo.', textAlign: TextAlign.center, style: jp(12, color: Pal.goldDim, weight: FontWeight.w500)),
@@ -392,7 +413,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: SamuraiButton(
-              label: '${h.info['name'] ?? 'Host'}  ·  ${NetMode.names[((h.info['mode'] as num?)?.toInt() ?? 1).clamp(0, 2).toInt()]}  ·  ${h.info['n'] ?? 1}/${h.info['max'] ?? kMaxPlayers}',
+              label: '${h.info['name'] ?? 'Host'}  ·  ${NetMode.names[((h.info['mode'] as num?)?.toInt() ?? 1).clamp(0, NetMode.names.length - 1).toInt()]}  ·  ${h.info['n'] ?? 1}/${h.info['max'] ?? kMaxPlayers}',
               width: 380,
               height: 44,
               fontSize: 14,

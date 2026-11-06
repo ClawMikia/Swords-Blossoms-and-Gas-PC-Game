@@ -26,6 +26,18 @@ class SaveData {
   double sfxVol = 0.8, musicVol = 0.5;
   Map<String, int> keys = {}; // action -> LogicalKeyboardKey.keyId (filled by the UI layer)
 
+  // Special Ops (best wave / panels per map, wins) and quests
+  Map<String, int> spec = {};
+  Map<String, int> questProg = {}; // quest id -> progress inside its current period
+  Set<String> questClaimed = {};
+  Map<String, String> questStamp = {}; // period letter -> period id the progress belongs to
+  int specBest(int mode, int map) => spec['b$mode-$map'] ?? 0;
+  void setSpecBest(int mode, int map, int v) {
+    if (v > specBest(mode, map)) spec['b$mode-$map'] = v;
+  }
+
+  int get specialWinsTotal => spec['wins'] ?? 0;
+
   int dojoLevel(String id) => dojo[id] ?? 0;
 
   bool mapUnlocked(int i) {
@@ -83,6 +95,10 @@ class SaveData {
         'sfxVol': sfxVol,
         'musicVol': musicVol,
         'keys': keys,
+        'spec': spec,
+        'qp': questProg,
+        'qc': questClaimed.toList(),
+        'qs': questStamp,
       };
 
   String encode() => const JsonEncoder.withIndent(' ').convert(toJson());
@@ -134,6 +150,10 @@ class SaveData {
       s.lastDiff = (j['lastDiff'] ?? 0) as int;
       s.sfxVol = ((j['sfxVol'] ?? 0.8) as num).toDouble();
       s.musicVol = ((j['musicVol'] ?? 0.5) as num).toDouble();
+      s.spec = intMap('spec');
+      s.questProg = intMap('qp');
+      s.questClaimed = ((j['qc'] as List?) ?? []).map((e) => e as String).toSet();
+      s.questStamp = ((j['qs'] as Map?) ?? {}).map((a, b) => MapEntry(a as String, b as String));
       final ks = j['keys'] as Map?;
       if (ks != null) s.keys = ks.map((k, v) => MapEntry(k as String, (v as num).toInt()));
     } catch (_) {

@@ -38,6 +38,8 @@ class RemoteIn {
   double x = 0, y = 0, aimX = 0, aimY = 0, age = 0;
   bool fire = false, interact = false, bash = false, hasPos = false, reload = false;
   int cur = 0, lastBash = 0, lastReload = 0, lastCur = -1;
+  bool sCall = false, sNext = false, sDoc = false; // Air Support commands
+  int lastSCall = 0, lastSNext = 0, lastSDoc = 0;
 }
 
 class Ally extends Fighter {
@@ -174,4 +176,5 @@ class InputState {
   bool up = false, down = false, left = false, right = false, fire = false, interact = false;
   bool reloadPressed = false, dashPressed = false, bashPressed = false;
   bool block = false, buildPressed = false;
+  bool supportPressed = false, supportNext = false, supportDoc = false; // Air Support: call / next strike / CPU doctrine
 }

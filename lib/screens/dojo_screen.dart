@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/data.dart';
+import '../core/dojo_extra.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
 
@@ -14,6 +15,20 @@ class DojoScreen extends StatefulWidget {
 }
 
 class _DojoScreenState extends State<DojoScreen> {
+  String _cat = 'All';
+
+  List<DojoDef> get _visible {
+    if (_cat == 'All') return kDojoAll;
+    if (_cat == 'Core') return kDojo;
+    final out = <DojoDef>[];
+    for (var i = 0; i < kDojoExtra.length; i++) {
+      if (kDojoCategoryOf[i] == _cat) out.add(kDojoExtra[i]);
+    }
+    return out;
+  }
+
+  List<String> get _cats => ['All', 'Core', ...{...kDojoCategoryOf}];
+
   void _buy(DojoDef d) {
     final s = App.save;
     final lvl = s.dojoLevel(d.id);
@@ -53,19 +68,39 @@ class _DojoScreenState extends State<DojoScreen> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Align(alignment: Alignment.centerLeft, child: Text('Honor is earned at the end of every run. Training here is permanent.', style: jp(14, color: Pal.sakuraPale, weight: FontWeight.w500))),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Honor is earned at the end of every run. Training here is permanent.  ${kDojoAll.length} trainings in total.', style: jp(14, color: Pal.sakuraPale, weight: FontWeight.w500))),
+            ),
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                children: [
+                  for (final c in _cats)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(c, style: jp(13, color: _cat == c ? Pal.ink : Pal.paper, weight: FontWeight.w600)),
+                        selected: _cat == c,
+                        selectedColor: Pal.gold,
+                        backgroundColor: Pal.inkLight,
+                        onSelected: (_) => setState(() => _cat = c),
+                      ),
+                    ),
+                ],
+              ),
             ),
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.all(18),
-                itemCount: kDojo.length,
+                itemCount: _visible.length,
                 itemBuilder: (_, i) {
-                  final d = kDojo[i];
+                  final d = _visible[i];
                   final lvl = s.dojoLevel(d.id);
                   final maxed = lvl >= d.max;
                   final cost = d.costFor(lvl);
                   return Appear(
-                    delayMs: 80 * i,
+                    delayMs: i < 8 ? 80 * i : 0,
                     from: const Offset(0.1, 0),
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 10),

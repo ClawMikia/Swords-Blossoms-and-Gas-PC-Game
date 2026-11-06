@@ -11,6 +11,7 @@ import '../core/particles.dart';
 import '../core/world.dart';
 import 'crosshair.dart';
 import 'ground.dart';
+import 'special_painter.dart';
 import 'sprites.dart';
 
 final Map<String, TextPainter> _tpCache = {};
@@ -80,6 +81,7 @@ class GamePainter extends CustomPainter {
     }
 
     if (g.isWolf) _drawWolfLayer(canvas, view);
+    if (g.isSpecial) drawSpecialLayer(canvas, g, view);
     _drawArsenalLayer(canvas, view);
 
     // burning ground

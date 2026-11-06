@@ -972,7 +972,8 @@ extension WolfGame on Game {
       }
     }
     final total = score + bonus;
-    final honor = ((d.honorBase * 1.5 + kills * 0.3) * (win ? 1.0 : 0.3)).round();
+    final honor = (((d.honorBase * 1.5 + kills * 0.3) * (win ? 1.0 : 0.3)) * honorMul).round();
+    _recordQuests(win: win);
     w.honorGained = honor;
     final prevBest = save.wolfBest[d.id] ?? 0;
     w.newBest = total > prevBest;

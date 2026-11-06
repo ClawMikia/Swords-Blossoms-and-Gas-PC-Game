@@ -9,6 +9,9 @@ import '../platform/display.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
 import 'achievements_screen.dart';
+import 'info_screens.dart';
+import 'quests_screen.dart';
+import 'special_setup_screen.dart';
 import 'campaign_screen.dart';
 import 'city_setup_screen.dart';
 import 'dojo_screen.dart';
@@ -159,6 +162,16 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                             hotkey: LogicalKeyboardKey.digit4,
                             onTap: () => _go(const WolfSetupScreen()))),
                     Appear(
+                        delayMs: 1120,
+                        child: SamuraiButton(
+                            label: 'Special Ops',
+                            kanji: '特殊',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.keyP,
+                            onTap: () => _go(const SpecialSetupScreen()))),
+                    Appear(
                         delayMs: 1140,
                         child: SamuraiButton(
                             label: 'Multiplayer  (LAN / Online)',
@@ -178,6 +191,36 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                             fontSize: 19,
                             hotkey: LogicalKeyboardKey.digit5,
                             onTap: () => _go(const DojoScreen()))),
+                    Appear(
+                        delayMs: 1160,
+                        child: SamuraiButton(
+                            label: 'Quests',
+                            kanji: '任務',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.keyQ,
+                            onTap: () => _go(const QuestsScreen()))),
+                    Appear(
+                        delayMs: 1170,
+                        child: SamuraiButton(
+                            label: 'How to Play',
+                            kanji: '手引',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.keyH,
+                            onTap: () => _go(const HowToPlayScreen()))),
+                    Appear(
+                        delayMs: 1180,
+                        child: SamuraiButton(
+                            label: 'About the Game',
+                            kanji: '概要',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.keyI,
+                            onTap: () => _go(const AboutScreen()))),
                     Appear(
                         delayMs: 1300,
                         child: SamuraiButton(

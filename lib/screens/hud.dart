@@ -11,6 +11,7 @@ import '../render/minimap.dart';
 import '../render/sprites.dart';
 import '../ui/kit.dart';
 import 'settings_screen.dart';
+import 'special_hud.dart';
 
 class GameHud extends StatelessWidget {
   final Game g;
@@ -70,8 +71,9 @@ class GameHud extends StatelessWidget {
                   height: mapH,
                   onExpand: toggleMap)),
         if (!Platform.isAndroid)
-          Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf)),
+          Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf, special: g.isSpecial ? g.cfg.special : -1)),
         Positioned(right: 12, top: 118, child: _Toasts(g: g)),
+        if (g.isSpecial) Positioned.fill(child: SpecialHud(g: g, screen: screen, zoom: zoom)),
         if (g.bannerT > 0) Positioned.fill(child: IgnorePointer(child: _WaveBanner(g: g))),
         Positioned(bottom: 92, left: 0, right: 0, child: IgnorePointer(child: Center(child: _RevivePrompt(g: g)))),
       ],
@@ -226,6 +228,7 @@ class _WaveBar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (g.isCampaign) return _campaignBar();
     if (g.isWolf) return _wolfBar();
+    if (g.isSpecial && g.cfg.special == 0) return SiegeBar(g: g);
     final left = g.zombiesLeft;
     final frac = g.waveTotal == 0 ? 0.0 : 1 - left / g.waveTotal;
     return SamuraiPanel(
@@ -391,9 +394,24 @@ class _WeaponBar extends StatelessWidget {
 
 class _HintBox extends StatelessWidget {
   final bool wolf;
-  const _HintBox({this.wolf = false});
+  final int special;
+  const _HintBox({this.wolf = false, this.special = -1});
   @override
   Widget build(BuildContext context) {
+    if (special >= 0) {
+      final extra = special == 0
+          ? 'Hold ${App.keyLabel('interact')} at a panel to switch it on'
+          : (special == 2 ? '${App.keyLabel('support')}: call strike  ·  ${App.keyLabel('supportNext')}: next strike' : 'Stay near the turrets, they overheat');
+      return Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: const Color(0x99120A10), borderRadius: BorderRadius.circular(6)),
+        child: Text(
+          'Click: fire  ·  Right-click: rally allies\n${App.keyLabel('dash')}: dash  ·  ${App.keyLabel('melee')}: melee  ·  ${App.keyLabel('reload')}: reload  ·  ${App.keyLabel('interact')}: interact\n$extra\n${App.keyLabel('prevWeapon')}/${App.keyLabel('nextWeapon')}: weapon  ·  ${App.keyLabel('map')}: map  ·  ${App.keyLabel('pause')}: pause',
+          textAlign: TextAlign.right,
+          style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const []),
+        ),
+      );
+    }
     if (wolf) {
       return Container(
         padding: const EdgeInsets.all(8),
@@ -864,6 +882,7 @@ class _GameOverOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = g.summary;
     if (g.isWolf) return _WolfResult(g: g, retry: retry, quit: quit);
+    if (g.isSpecial) return SpecialResult(g: g, retry: retry, quit: quit);
     return _Dim(
       child: Appear(
         from: const Offset(0, 0.2),
@@ -980,6 +999,7 @@ class _VictoryOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = g.summary;
     if (g.isWolf) return _WolfResult(g: g, retry: () => toCampaign(), quit: quit, victory: true);
+    if (g.isSpecial) return SpecialResult(g: g, retry: () => toCampaign(), quit: quit);
     final cd = g.campDef!;
     return _Dim(
       child: Appear(

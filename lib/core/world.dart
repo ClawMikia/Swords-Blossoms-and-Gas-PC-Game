@@ -45,7 +45,15 @@ class World {
   double startX0 = 0, startY0 = 0, startX1 = 0, startY1 = 0;
   final List<List<double>> _reserved = []; // x0,y0,x1,y1 rectangles kept free of obstacles
   bool get isCampaign => map.layout == 8 || map.layout == 9;
-  bool get isWolf => map.layout >= 20;
+  bool get isWolf => map.layout >= 20 && map.layout < 40;
+  bool get isSpecial => map.layout >= 40;
+
+  // Special Ops extras: central roam zone + flank turret mounts (Turret Zone), reused spots = panel candidates / goal = final point
+  bool hasZone = false;
+  double zoneX0 = 0, zoneY0 = 0, zoneX1 = 0, zoneY1 = 0;
+  final List<(double, double, int)> turretSpots = []; // x, y, side (-1 west, +1 east)
+  final List<(double, double, double, double)> buildings = []; // decorative big blocks (x, y, w, h)
+  bool inZone(double x, double y) => hasZone && x > zoneX0 && x < zoneX1 && y > zoneY0 && y < zoneY1;
 
   // Lone Wolf extras: territory compound, gates, flag homes / scroll spots / checkpoints, planted-flag slots, exit torii
   bool hasTerritory = false, hasGoal = false;
@@ -79,6 +87,9 @@ class World {
       hasStartRoom = false;
       hasTerritory = false;
       hasGoal = false;
+      hasZone = false;
+      turretSpots.clear();
+      buildings.clear();
       gates.clear();
       spots.clear();
       slots.clear();
@@ -95,6 +106,8 @@ class World {
         _campaignRoute(rng, attempt >= 12);
       } else if (map.layout == 9) {
         _finalStand(rng);
+      } else if (map.layout >= 40) {
+        _specialLayout(rng, map.layout - 40);
       } else if (map.layout >= 20) {
         _wolfLayout(rng, map.layout - 20);
       } else {
@@ -488,6 +501,175 @@ class World {
         break;
       default: // 0 stand, 4 gas, 5 dawn: scattered cover
         _scatterWalls(rng, kind == 0 ? 11 : (kind == 4 ? 9 : 8));
+        break;
+    }
+  }
+
+  // ───────────── Special Ops layouts (code = mode * 4 + variant) ─────────────
+  void _block(double x, double y, double bw, double bh) {
+    walls.add(WallSeg(x, y, bw, bh));
+    buildings.add((x, y, bw, bh));
+  }
+
+  void _ring(double x0, double y0, double x1, double y1, {List<double> n = const [], List<double> s = const [], List<double> west = const [], List<double> east = const [], double half = 170}) {
+    _hWall(x0, x1, y0, [...n], half);
+    _hWall(x0, x1, y1, [...s], half);
+    _vWall(x0, y0, y1, [...west], half);
+    _vWall(x1, y0, y1, [...east], half);
+  }
+
+  void _panelSpot(double x, double y) {
+    spots.add((x, y));
+    _reserveAround(x, y, 120);
+  }
+
+  void _specialLayout(math.Random rng, int code) {
+    final mode = code ~/ 4, v = code % 4;
+    if (mode == 0) {
+      _siegeLayout(rng, v);
+    } else if (mode == 1) {
+      _turretLayout(rng, v);
+    } else {
+      _airLayout(rng, v);
+    }
+  }
+
+  void _siegeLayout(math.Random rng, int v) {
+    switch (v) {
+      case 0: // downtown: grid of city blocks and streets, a few plazas
+        spawnX = 150;
+        spawnY = h / 2;
+        goalX = w - 170;
+        goalY = h / 2;
+        hasGoal = true;
+        _reserveAround(spawnX, spawnY, 260);
+        _reserveAround(goalX, goalY, 300);
+        final omitted = <int>{3, 8, 13, 16};
+        var idx = 0;
+        for (var bx = 260.0; bx + 620 < w - 250; bx += 1000) {
+          for (var by = 260.0; by + 520 < h - 250; by += 900) {
+            idx++;
+            if (omitted.contains(idx)) {
+              _panelSpot(bx + 310, by + 260); // plaza instead of a building
+              continue;
+            }
+            _block(bx, by, 620, 520);
+          }
+        }
+        for (var ix = 1070.0; ix < w - 500; ix += 1000) {
+          for (var iy = 970.0; iy < h - 500; iy += 900) {
+            _panelSpot(ix, iy);
+          }
+        }
+        break;
+      case 1: // mall: big shell with four entrances, shop rows, central atrium kiosks
+        spawnX = 520;
+        spawnY = h / 2;
+        goalX = w - 520;
+        goalY = h / 2;
+        hasGoal = true;
+        _reserveAround(spawnX, spawnY, 240);
+        _reserveAround(goalX, goalY, 300);
+        _ring(300, 300, w - 300, h - 300, n: [w / 2, w * 0.25, w * 0.75], s: [w / 2, w * 0.3, w * 0.7], west: [h / 2], east: [h / 2], half: 190);
+        for (var x = 420.0; x + 400 < w - 400; x += 540) {
+          _block(x, 340, 400, 300);
+          _block(x, h - 640, 400, 300);
+        }
+        _block(w / 2 - 260, h / 2 - 520, 520, 200); // atrium kiosks
+        _block(w / 2 - 260, h / 2 + 320, 520, 200);
+        _block(w * 0.28, h / 2 - 120, 240, 240);
+        _block(w * 0.72 - 240, h / 2 - 120, 240, 240);
+        for (final f in [(0.2, 0.34), (0.38, 0.34), (0.5, 0.3), (0.62, 0.34), (0.8, 0.34), (0.2, 0.66), (0.38, 0.66), (0.5, 0.7), (0.62, 0.66), (0.8, 0.66), (0.5, 0.5), (0.1, 0.5)]) {
+          _panelSpot(w * f.$1, h * f.$2);
+        }
+        break;
+      case 2: // arena: two staggered rings, centre floor
+        spawnX = cx;
+        spawnY = h - 880;
+        goalX = cx;
+        goalY = 300;
+        hasGoal = true;
+        _reserveAround(spawnX, spawnY, 240);
+        _reserveAround(goalX, goalY, 300);
+        _ring(520, 520, w - 520, h - 520, n: [cx - 500], s: [cx + 500], west: [cy + 420], east: [cy - 420], half: 200);
+        _ring(1400, 1350, w - 1400, h - 1350, n: [cx + 300], s: [cx - 300], west: [cy - 260], east: [cy + 260], half: 170);
+        for (final f in [(900.0, 900.0), (w - 900, 900.0), (900.0, h - 900), (w - 900, h - 900), (cx - 300, cy - 100), (cx + 300, cy - 100), (cx - 300, cy + 220), (cx + 300, cy + 220), (260.0, cy), (w - 260, cy), (cx - 700, 260.0), (cx + 700, h - 260)]) {
+          _panelSpot(f.$1, f.$2);
+        }
+        break;
+      default: // coliseum: three staggered rings and a central pit as the goal
+        spawnX = cx;
+        spawnY = h - 760;
+        goalX = cx;
+        goalY = cy;
+        hasGoal = true;
+        _reserveAround(spawnX, spawnY, 240);
+        _reserveAround(goalX, goalY, 260);
+        _ring(480, 480, w - 480, h - 480, n: [cx], s: [cx], west: [cy], east: [cy], half: 200);
+        _ring(1020, 1000, w - 1020, h - 1000, n: [w * 0.32, w * 0.68], s: [w * 0.3, w * 0.7], west: [h * 0.36], east: [h * 0.64], half: 170);
+        _ring(1560, 1500, w - 1560, h - 1500, n: [cx], s: [cx], west: [cy], east: [cy], half: 150);
+        for (final f in [(760.0, 760.0), (w - 760, 760.0), (760.0, h - 760), (w - 760, h - 760), (cx, 760.0), (260.0, cy), (w - 260, cy), (1300.0, cy - 400), (w - 1300, cy + 400), (cx - 520, cy - 700), (cx + 520, cy + 700), (cx, h - 300)]) {
+          _panelSpot(f.$1, f.$2);
+        }
+        break;
+    }
+  }
+
+  void _turretLayout(math.Random rng, int v) {
+    spawnX = cx;
+    spawnY = cy;
+    final zw = const [1700.0, 2200.0, 1800.0, 2400.0][v], zh = const [1200.0, 1300.0, 1300.0, 1000.0][v];
+    zoneX0 = cx - zw / 2;
+    zoneX1 = cx + zw / 2;
+    zoneY0 = cy - zh / 2;
+    zoneY1 = cy + zh / 2;
+    hasZone = true;
+    _ring(zoneX0, zoneY0, zoneX1, zoneY1, n: [cx - zw * 0.28, cx + zw * 0.28], s: [cx - zw * 0.28, cx + zw * 0.28], west: [cy - zh * 0.3, cy + zh * 0.3], east: [cy - zh * 0.3, cy + zh * 0.3], half: v == 3 ? 230 : 200);
+    _reserve(zoneX0 - 60, zoneY0 - 60, zoneX1 + 60, zoneY1 + 60);
+    // three turret mounts per flank, inside the walls
+    for (final dy in [-zh * 0.3, 0.0, zh * 0.3]) {
+      turretSpots.add((zoneX0 + 120, cy + dy, -1));
+      turretSpots.add((zoneX1 - 120, cy + dy, 1));
+    }
+    // cover inside the zone
+    if (v == 0 || v == 2) {
+      for (final p in [(-0.2, -0.2), (0.2, -0.2), (-0.2, 0.2), (0.2, 0.2)]) {
+        walls.add(WallSeg(cx + p.$1 * zw - 50, cy + p.$2 * zh - wt / 2, 100, wt));
+      }
+    }
+    _scatterWalls(rng, 12, keepClear: 700, maxLen: 340);
+  }
+
+  void _airLayout(math.Random rng, int v) {
+    spawnX = cx;
+    spawnY = cy;
+    _reserveAround(cx, cy, 300);
+    switch (v) {
+      case 0: // boulevard: two building rows with cross streets
+        for (var x = 360.0; x + 520 < w - 300; x += 760) {
+          if ((x - cx).abs() < 600) continue;
+          _block(x, 330, 520, 420);
+          _block(x, h - 750, 520, 420);
+        }
+        _scatterWalls(rng, 10, keepClear: 500, maxLen: 260);
+        break;
+      case 1: // airfield: open desert with hangars
+        _block(520, 520, 620, 360);
+        _block(w - 1140, 520, 620, 360);
+        _block(520, h - 880, 620, 360);
+        _block(w - 1140, h - 880, 620, 360);
+        _scatterWalls(rng, 8, keepClear: 600, maxLen: 220);
+        break;
+      case 2: // refinery: tanks (blocks) and pipe walls
+        for (final p in [(0.18, 0.25), (0.82, 0.25), (0.18, 0.75), (0.82, 0.75), (0.5, 0.12), (0.5, 0.88)]) {
+          _block(w * p.$1 - 190, h * p.$2 - 190, 380, 380);
+        }
+        _scatterWalls(rng, 12, keepClear: 520, maxLen: 300);
+        break;
+      default: // fort perimeter: a gated fort in the middle
+        _ring(cx - 900, cy - 640, cx + 900, cy + 640, n: [cx], s: [cx], west: [cy], east: [cy], half: 200);
+        _reserve(cx - 960, cy - 700, cx + 960, cy + 700);
+        _scatterWalls(rng, 12, keepClear: 1100, maxLen: 280);
         break;
     }
   }

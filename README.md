@@ -61,3 +61,16 @@ Save file: `%APPDATA%\SwordsBlossomsGas\save.json` (Windows), `~/.local/share/Sw
 `lib/core` pure-Dart simulation (no Flutter imports — unit-testable): data tables, world/collision/nav, game loop, AI,
 particles, save, audio synthesis. `lib/render` Canvas painters. `lib/ui`, `lib/screens` menus, HUD, overlays.
 `test/core_test.dart` headless tests.
+
+## Windows build error `STL1010` / `<experimental/coroutine>`
+
+With a very new Visual Studio / MSVC, `flutter run -d windows` can fail while compiling `audioplayers_windows` 
+(`error STL1010 ... include <coroutine> instead of <experimental/coroutine>`). The freshly generated Windows project builds plugins as C++20, 
+but that plugin needs C++17. Run once after `flutter create --platforms=windows .`:
+
+```
+tools\fix_windows_build.bat
+flutter run -d windows
+```
+
+It changes `cxx_std_20` to `cxx_std_17` in `windows/CMakeLists.txt` and clears `build/windows`.

@@ -430,12 +430,97 @@ Map<String, Uint8List> _buildSfx(_S s) {
   out['charge'] = make(0.4, (b) {
     s.sweep(b, 0, 0.35, 90, 260, 0.8, decay: 5, wave: 1, vib: 0.08);
   });
+
+  // ───── Special Ops: Panel Siege ─────
+  out['panel_on'] = make(0.9, (b) {
+    s.sweep(b, 0, 0.18, 300, 900, 0.7, decay: 6, wave: 2);
+    s.tick(b, 0.2, 0.6, freq: 2400, k: 40);
+    s.sweep(b, 0.28, 0.5, 520, 1040, 0.5, decay: 4, wave: 2);
+    s.bell(b, 0.4, 880, 0.5, dur: 0.5);
+  });
+  out['panel_alarm'] = make(3.0, (b) {
+    // loud two-tone alarm klaxon with a thumping low pulse
+    for (var i = 0; i < 4; i++) {
+      s.sweep(b, i * 0.7, 0.35, 480, 840, 0.7, decay: 1.5, wave: 2);
+      s.sweep(b, i * 0.7 + 0.35, 0.35, 840, 480, 0.7, decay: 1.5, wave: 2);
+      s.taiko(b, i * 0.7, 0.9, pitch: 0.6);
+    }
+    s.gong(b, 0.1, 0.45, base: 73.4, dur: 2.6);
+    s.burst(b, 0, 0.6, 0.3, decay: 4, smooth: 0.8);
+  });
+  out['final_open'] = make(2.4, (b) {
+    for (var i = 0; i < 5; i++) {
+      s.pluck(b, i * 0.12, _yo[4 + i], 1.2, 0.8, decay: 0.997);
+    }
+    s.gong(b, 0.5, 0.6, base: 110, dur: 1.8);
+    s.sweep(b, 0.2, 1.6, 200, 620, 0.35, decay: 1.2, wave: 1, vib: 0.02);
+    s.flute(b, 0.8, 659.25, 1.4, 0.45);
+  });
+  out['mission_complete'] = make(4.4, (b) {
+    const seq = [0, 3, 5, 7, 8, 10, 11];
+    for (var i = 0; i < seq.length; i++) {
+      s.pluck(b, i * 0.17, _yo[seq[i]], 1.5, 0.8, decay: 0.998);
+    }
+    for (var i = 0; i < 3; i++) {
+      s.taiko(b, 1.4 + i * 0.22, 0.95, pitch: 0.85 + i * 0.1);
+    }
+    s.gong(b, 1.4, 0.7, base: 98, dur: 2.8);
+    s.flute(b, 1.7, 587.33, 2.2, 0.5);
+    s.bell(b, 2.6, 1318, 0.5, dur: 1.2);
+  });
+
+  // ───── Special Ops: Turret Zone (three timbres; six turrets share them) ─────
+  out['turret_heavy'] = make(0.22, (b) {
+    s.burst(b, 0, 0.16, 0.9, decay: 24, smooth: 0.35);
+    s.sweep(b, 0, 0.18, 260, 70, 1.0, decay: 16, wave: 1);
+    s.tick(b, 0.01, 0.4, freq: 900, k: 80);
+  });
+  out['turret_rapid'] = make(0.1, (b) {
+    s.burst(b, 0, 0.07, 0.85, decay: 50, smooth: 0.15);
+    s.sweep(b, 0, 0.08, 1100, 420, 0.55, decay: 40, wave: 2);
+  });
+  out['turret_light'] = make(0.09, (b) {
+    s.tick(b, 0, 0.8, freq: 2800, k: 90);
+    s.burst(b, 0, 0.05, 0.5, decay: 60, smooth: 0.1);
+  });
+  out['turret_overheat'] = make(1.4, (b) {
+    s.sweep(b, 0, 0.9, 1800, 260, 0.45, decay: 2.4, wave: 1, vib: 0.03);
+    s.burst(b, 0.05, 1.2, 0.45, decay: 2.6, smooth: 0.9);
+    s.tick(b, 0.9, 0.5, freq: 600, k: 25);
+  });
+  out['turret_cool'] = make(0.7, (b) {
+    s.bell(b, 0, 1046, 0.5, dur: 0.4);
+    s.bell(b, 0.1, 1568, 0.4, dur: 0.4);
+    s.burst(b, 0, 0.35, 0.18, decay: 6, smooth: 0.92);
+  });
+
+  // ───── Special Ops: Air Support ─────
+  out['air_call'] = make(1.6, (b) {
+    // radio squelch, then a jet passing overhead
+    s.burst(b, 0, 0.12, 0.5, decay: 20, smooth: 0.2);
+    s.tick(b, 0.14, 0.5, freq: 1900, k: 50);
+    s.burst(b, 0.3, 1.2, 0.5, decay: 2.2, smooth: 0.93);
+    s.sweep(b, 0.3, 1.2, 300, 120, 0.4, decay: 2, wave: 1, vib: 0.02);
+  });
+  out['air_whistle'] = make(2.4, (b) {
+    // falling bomb whistle
+    s.sweep(b, 0, 2.2, 2200, 380, 0.55, decay: 0.35, wave: 0, vib: 0.005);
+    s.burst(b, 0.2, 2.0, 0.12, decay: 1.0, smooth: 0.9);
+  });
+  out['air_boom'] = make(2.6, (b) {
+    // massive blast: crack, sub drop, long rumble
+    s.burst(b, 0, 0.12, 1.2, decay: 24, smooth: 0.1);
+    s.burst(b, 0, 2.4, 1.0, decay: 1.8, smooth: 0.9);
+    s.sweep(b, 0, 2.2, 90, 20, 1.6, decay: 1.4);
+    s.sweep(b, 0.05, 1.2, 240, 40, 0.9, decay: 3, wave: 1);
+    s.gong(b, 0.1, 0.5, base: 49, dur: 2.4);
+  });
   return out;
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0][kind];
-  final beats = [16, 32, 32, 32, 32][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0][kind];
+  final beats = [16, 32, 32, 32, 32, 32, 32, 32][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
@@ -468,6 +553,74 @@ Uint8List _music(_S s, int kind) {
       s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3, 760, 520, 0.07, decay: 1.2, wave: 2, vib: 0.01);
     }
     s.gong(b, 0, 0.35, base: 55.0, dur: 3.5);
+  } else if (kind == 5) {
+    // Panel Siege: urban dread. Four-on-the-floor taiko, pulsing bass, klaxon sweeps, cold bell stabs
+    const bass = [55.0, 55.0, 65.4, 55.0, 49.0, 55.0, 73.4, 61.7];
+    const stab = [440.0, 523.3, 659.3, 622.3, 392.0];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      s.taiko(b, t, 1.0, pitch: 0.65);
+      if (i % 2 == 1) s.taiko(b, t + spb * 0.5, 0.5, pitch: 1.0);
+      if (i % 4 == 2) s.burst(b, t, 0.15, 0.5, decay: 24, smooth: 0.3);
+      for (var h = 0; h < 4; h++) {
+        s.tick(b, t + h * spb / 4, h % 2 == 0 ? 0.2 : 0.12, freq: 4800, k: 150);
+      }
+      final n = bass[(i ~/ 2) % bass.length];
+      s.sweep(b, t, spb * 0.45, n * 2, n * 2.02, 0.22, decay: 5, wave: 1);
+      s.sweep(b, t + spb * 0.5, spb * 0.45, n * 2, n * 2.02, 0.16, decay: 6, wave: 1);
+      if (i % 8 == 5) s.bell(b, t, stab[rng.nextInt(stab.length)], 0.22, dur: 0.9);
+    }
+    for (var bar = 0; bar < 4; bar++) {
+      s.sweep(b, bar * 8 * spb + 4 * spb, spb * 2, 480, 840, 0.06, decay: 0.9, wave: 2);
+      s.sweep(b, bar * 8 * spb + 6 * spb, spb * 2, 840, 480, 0.06, decay: 0.9, wave: 2);
+    }
+    s.gong(b, 0, 0.4, base: 55.0, dur: 3.5);
+  } else if (kind == 6) {
+    // Turret Zone: mechanical. Machine-gun tick bursts, metallic square arpeggio, heavy bass pulse, gongs
+    final scale = _in;
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      if (i % 4 == 0) s.taiko(b, t, 1.0, pitch: 0.75);
+      if (i % 4 == 2) s.taiko(b, t, 0.7, pitch: 0.9);
+      // gun chatter: a burst of ticks on every other beat
+      if (i % 2 == 1) {
+        for (var h = 0; h < 6; h++) {
+          s.tick(b, t + h * spb / 12, 0.22 - h * 0.02, freq: 3000, k: 120);
+        }
+      }
+      for (var h = 0; h < 4; h++) {
+        final deg = [0, 2, 5, 3, 7, 5, 3, 2][(i * 4 + h) % 8];
+        final note = scale[deg.clamp(0, scale.length - 1)] * 2.0;
+        s.sweep(b, t + h * spb / 4, spb * 0.22, note, note, 0.11, decay: 14, wave: 2);
+      }
+      if (i % 4 == 0) s.pluck(b, t, scale[0], 0.8, 0.8, decay: 0.996, bright: 0.5);
+      if (i % 8 == 4) s.gong(b, t, 0.35, base: 98, dur: 2.0);
+    }
+    for (var bar = 0; bar < 2; bar++) {
+      s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3.5, 130, 240, 0.1, decay: 0.8, wave: 1, vib: 0.02);
+    }
+  } else if (kind == 7) {
+    // Air Support: rotor thump, marching taiko, brass-like saw swells, rising heroic line
+    const lead = [0, 4, 7, 4, 9, 7, 4, 2];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      // helicopter rotor: four thumps per beat
+      for (var h = 0; h < 4; h++) {
+        s.burst(b, t + h * spb / 4, 0.07, 0.35, decay: 38, smooth: 0.94);
+      }
+      s.taiko(b, t, 0.9, pitch: 0.8);
+      if (i % 2 == 1) s.taiko(b, t + spb * 0.5, 0.45, pitch: 1.15);
+      if (i % 4 == 2) s.burst(b, t, 0.14, 0.4, decay: 26, smooth: 0.3);
+      final deg = lead[i % 8] + (i % 16 >= 8 ? 2 : 0);
+      final note = _yo[deg.clamp(0, _yo.length - 1)];
+      s.sweep(b, t, spb * 0.9, note, note * 1.004, 0.16, decay: 2.2, wave: 1, vib: 0.01);
+      if (i % 4 == 0) s.pluck(b, t, _yo[0] * 0.5, 0.8, 0.8, decay: 0.996, bright: 0.5);
+      if (i % 8 == 0) s.gong(b, t, 0.3, base: 73.4, dur: 2.2);
+    }
+    for (var bar = 0; bar < 2; bar++) {
+      s.sweep(b, bar * 16 * spb + 8 * spb, spb * 4, 200, 520, 0.09, decay: 0.6, wave: 1, vib: 0.02);
+      s.flute(b, bar * 16 * spb + 12 * spb, _yo[9], 3 * spb, 0.28);
+    }
   } else if (kind == 4) {
     // lone wolf: fast war-drum battle theme. Galloping taiko, driving shamisen ostinato, war-horn swells, gong hits.
     final scale = _in;
@@ -541,7 +694,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 5; i++) {
+  for (var i = 0; i < 8; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;

@@ -128,6 +128,7 @@ class MiniMapPainter extends CustomPainter {
       if (z.d.boss) canvas.drawCircle(p, 8, strokeP(0xAAFF4A4A, 1.4));
     }
     if (g.isWolf) _drawWolfMarks(canvas, g, geo);
+    if (g.isSpecial) _drawSpecialMarks(canvas, g, geo);
     for (final a in g.allies) {
       final p = geo.toMini(a.x, a.y);
       canvas.drawCircle(p, 3.2, fillP(a.downed ? 0xFF8A8A94 : 0xFF6AC8FF));
@@ -270,5 +271,35 @@ class _MiniMapState extends State<MiniMap> {
         ),
       ),
     );
+  }
+}
+
+
+/// Special Ops markers: control panels, final point, roam zone and turrets, air strike impact areas.
+void _drawSpecialMarks(Canvas canvas, Game g, MiniGeom geo) {
+  final w = g.world, s = g.sp;
+  if (s == null) return;
+  if (w.hasZone) {
+    final a = geo.toMini(w.zoneX0, w.zoneY0), b = geo.toMini(w.zoneX1, w.zoneY1);
+    canvas.drawRect(Rect.fromPoints(a, b), fillP(0x226AC8FF));
+    canvas.drawRect(Rect.fromPoints(a, b), strokeP(0xFF6AC8FF, 1.4));
+  }
+  for (final t in s.turrets) {
+    final p = geo.toMini(t.x, t.y);
+    canvas.drawCircle(p, 3.2, fillP(t.over ? 0xFFFF3A2A : 0xFFFFE08A));
+  }
+  for (final pn in s.panels) {
+    final p = geo.toMini(pn.x, pn.y);
+    canvas.drawRect(Rect.fromCenter(center: p, width: 8, height: 8), fillP(pn.on ? 0xFF6FD08C : 0xFFFF5A5A));
+    canvas.drawRect(Rect.fromCenter(center: p, width: 10, height: 10), strokeP(0xFFFFFFFF, 1));
+  }
+  if (s.kind == 0 && w.hasGoal) {
+    final p = geo.toMini(w.goalX, w.goalY);
+    canvas.drawCircle(p, 8, fillP(s.finalOpen ? 0x996FD08C : 0x55888888));
+    canvas.drawCircle(p, 10, strokeP(s.finalOpen ? 0xFF9CFFB0 : 0xFF888888, 1.6));
+  }
+  for (final k in s.strikes) {
+    final p = geo.toMini(k.x, k.y);
+    canvas.drawCircle(p, math.max(4.0, k.def.radius * geo.scale), strokeP(0xFFFF4A4A, 1.4));
   }
 }

@@ -133,7 +133,9 @@ class _GameScreenState extends State<GameScreen>
     game.sfx.clear();
     if (game.phase != Phase.gameOver && game.phase != Phase.victory) {
       // survival always plays the horde music; campaign keeps the calm track until a boss / horde / final stand
-      final want = game.isWolf
+      final want = game.isSpecial
+          ? 5 + game.cfg.special
+          : game.isWolf
           ? 4
           : ((!game.isCampaign ||
                   game.bossWave ||
@@ -321,7 +323,7 @@ class _GameScreenState extends State<GameScreen>
       _quit();
       return;
     }
-    if (game.isWolf) {
+    if (game.isWolf || game.isSpecial) {
       _retry();
       return;
     }
@@ -444,7 +446,7 @@ class _GameScreenState extends State<GameScreen>
     if (phase == Phase.victory) {
       if (enter) {
         _toCampaign();
-      } else if (k == LogicalKeyboardKey.keyR && game.isWolf) {
+      } else if (k == LogicalKeyboardKey.keyR && (game.isWolf || game.isSpecial)) {
         _retry();
       } else if (k == LogicalKeyboardKey.keyT ||
           k == App.key('pause') ||
@@ -550,6 +552,18 @@ class _GameScreenState extends State<GameScreen>
     }
     if (k == App.key('build')) {
       game.input.buildPressed = true;
+      return KeyEventResult.handled;
+    }
+    if (k == App.key('support')) {
+      game.input.supportPressed = true;
+      return KeyEventResult.handled;
+    }
+    if (k == App.key('supportNext')) {
+      game.input.supportNext = true;
+      return KeyEventResult.handled;
+    }
+    if (k == App.key('supportDoc')) {
+      game.input.supportDoc = true;
       return KeyEventResult.handled;
     }
     if (k == App.key('prevWeapon')) {
@@ -684,6 +698,21 @@ class _GameScreenState extends State<GameScreen>
                           label: 'Build',
                           icon: Icons.security,
                           onTap: () => game.input.buildPressed = true),
+                    if (game.isSpecial && game.cfg.special == 2) ...[
+                      TouchAction(
+                          label: 'Call',
+                          icon: Icons.flight,
+                          onTap: () => game.input.supportPressed = true),
+                      TouchAction(
+                          label: 'Air type',
+                          icon: Icons.swap_horiz,
+                          onTap: () => game.input.supportNext = true),
+                      if (game.cfg.airCpu)
+                        TouchAction(
+                            label: 'Doctrine',
+                            icon: Icons.tune,
+                            onTap: () => game.input.supportDoc = true),
+                    ],
                     TouchAction(
                         label: _mapOpen ? 'Close map' : 'Map',
                         icon: Icons.map,

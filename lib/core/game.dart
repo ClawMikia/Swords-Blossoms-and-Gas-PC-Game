@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'campaign.dart';
 import 'data.dart';
+import 'dojo_extra.dart';
+import 'quests.dart';
+import 'special_data.dart';
 import 'entities.dart';
 import 'math.dart';
 import 'particles.dart';
@@ -12,6 +15,7 @@ import 'world.dart';
 part 'wolf.dart';
 part 'arsenal.dart';
 part 'net_game.dart';
+part 'special.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
@@ -19,7 +23,10 @@ class GameConfig {
   final int diff, avatar, map;
   final int campaign, stage; // campaign < 0 = survival mode
   final int wolf; // >= 0: Lone Wolf sub-mode index (map is then the matching dedicated solo map)
-  const GameConfig(this.diff, this.avatar, this.map, {this.campaign = -1, this.stage = 0, this.wolf = -1});
+  final int special; // >= 0: Special Ops mode (0 Panel Siege, 1 Turret Zone, 2 Air Support); smap picks one of its 4 maps
+  final int smap;
+  final bool airCpu; // Air Support: true = the CPU pilot flies the strikes
+  const GameConfig(this.diff, this.avatar, this.map, {this.campaign = -1, this.stage = 0, this.wolf = -1, this.special = -1, this.smap = 0, this.airCpu = false});
 }
 
 class RunSummary {
@@ -110,6 +117,13 @@ class Game {
   int _xpNeed(int lvl) => 26 + 18 * lvl + 2 * lvl * lvl;
   bool get isCampaign => cfg.campaign >= 0;
   bool get isWolf => cfg.wolf >= 0;
+  bool get isSpecial => cfg.special >= 0;
+  SpecialState? sp;
+  SpecialModeDef? get specialDef => isSpecial ? kSpecialModes[cfg.special] : null;
+  // extended dojo effects (see core/dojo_extra.dart)
+  bool _qDone = false;
+  int _qBaseRevives = 0, _qBaseHordes = 0;
+  double dashCdMul = 1, bossDmgMul = 1, honorMul = 1, shieldMul = 1, rageMul = 1, healMul = 1, panelMul = 1, turretCoolMul = 1, airCdMul = 1, airRadMul = 1, dangerMul = 1;
   WolfState? wolf;
   WolfModeDef? get wolfDef => isWolf ? kWolfModes[cfg.wolf] : null;
   List<ShopItem> get shopItems => [
@@ -119,13 +133,13 @@ class Game {
   bool get finalStand => isCampaign && isFinalStage(cfg.campaign, cfg.stage);
   CampaignDef? get campDef => isCampaign ? kCampaigns[cfg.campaign] : null;
   StageDef? get stageDef => isCampaign ? kCampaigns[cfg.campaign].stages[cfg.stage] : null;
-  double get scaleWave => isWolf ? (wolf?.scale ?? 1.0) : isCampaign ? stageScaleWave(cfg.campaign, cfg.stage) + (finalStand ? (wave - 1) * 1.5 : 0) : wave.toDouble();
+  double get scaleWave => isSpecial ? (sp?.scale ?? 1.0) : isWolf ? (wolf?.scale ?? 1.0) : isCampaign ? stageScaleWave(cfg.campaign, cfg.stage) + (finalStand ? (wave - 1) * 1.5 : 0) : wave.toDouble();
   double get allyPower => (1 + 0.07 * (scaleWave - 1)) * player.allyMul;
   int get zombiesLeft => zombies.length + _queue.length;
 
   Game(this.cfg, this.save, {int? seed, CarryState? carry, int particleCap = ParticleSystem.defaultCap, this.mirror = false})
       : rng = math.Random(seed),
-        world = World(cfg.wolf >= 0 ? kWolfMaps[cfg.wolf] : (cfg.campaign >= 0 ? stageMap(cfg.campaign, cfg.stage) : kMaps[cfg.map])) {
+        world = World(cfg.special >= 0 ? specialMap(cfg.special, cfg.smap) : (cfg.wolf >= 0 ? kWolfMaps[cfg.wolf] : (cfg.campaign >= 0 ? stageMap(cfg.campaign, cfg.stage) : kMaps[cfg.map]))) {
     particles = ParticleSystem(rng, cap: particleCap);
     _zcols = (world.w / zcell).ceil() + 1;
     _zrows = (world.h / zcell).ceil() + 1;
@@ -141,6 +155,10 @@ class Game {
     p.allyMul = 1 + save.dojoLevel('ald') * 0.08;
     p.charms = math.min(2, save.dojoLevel('chm'));
     coins = save.dojoLevel('pur') * 60;
+    _applyDojoExtra(p);
+    _qBaseRevives = save.revives;
+    _qBaseHordes = save.hordes;
+    if (isSpecial) sp = SpecialState(cfg.special, airCpu: cfg.airCpu);
     p.weapons.add(0);
     if (a.startWeapon != 0) p.weapons.add(a.startWeapon);
     p.cur = p.weapons.length - 1;
@@ -155,10 +173,10 @@ class Game {
       for (var i = 0; i < 4; i++) {
         final ang = i * kPi / 2 + 0.6;
         final av = allyAv[i];
-        allies.add(Ally(world.spawnX + math.cos(ang) * 90, world.spawnY + math.sin(ang) * 90, av, allyWp[i], ang, kAvatars[av].hp * 0.9));
+        allies.add(Ally(world.spawnX + math.cos(ang) * 90, world.spawnY + math.sin(ang) * 90, av, allyWp[i], ang, kAvatars[av].hp * 0.9 * (carry == null ? allyHpMul : 1.0)));
       }
     }
-    prevBest = isWolf ? 0 : save.bestWave[cfg.map];
+    prevBest = isWolf ? 0 : (isSpecial ? save.specBest(cfg.special, cfg.smap) : save.bestWave[cfg.map]);
     camX = p.x;
     camY = p.y;
     aimX = p.x + 100;
@@ -175,9 +193,42 @@ class Game {
       _initCampaign();
     } else if (isWolf) {
       _initWolf();
+    } else if (isSpecial) {
+      _initSpecial();
     } else {
       startWave(1);
     }
+  }
+
+  /// Applies the 100 extra dojo upgrades to a freshly created player and to the run-wide multipliers.
+  void _applyDojoExtra(Player p) {
+    final fx = DojoFx(save);
+    p.maxHp += fx.of('hp');
+    p.hp = p.maxHp;
+    p.dmgMul += fx.pct('dmg');
+    p.speedMul += fx.pct('spd');
+    p.coinMul += fx.pct('coin');
+    p.xpMul += fx.pct('xp');
+    p.allyMul += fx.pct('ally');
+    p.critChance += fx.pct('crit');
+    p.reloadMul = math.max(0.35, p.reloadMul - fx.pct('reload'));
+    p.rateMul += fx.pct('rate');
+    p.armor = math.min(0.75, p.armor + fx.pct('armor'));
+    p.regen += fx.of('regen');
+    p.magnet += fx.of('magnet');
+    coins += fx.of('startcoins').round();
+    allyHpMul += fx.pct('allyhp');
+    dashCdMul = math.max(0.3, 1 - fx.pct('dashcd'));
+    bossDmgMul = 1 + fx.pct('boss');
+    honorMul = 1 + fx.pct('honor');
+    shieldMul = 1 + fx.pct('shield');
+    rageMul = 1 + fx.pct('rage');
+    healMul = 1 + fx.pct('heal');
+    panelMul = 1 + fx.pct('panel');
+    turretCoolMul = 1 + fx.pct('turret');
+    airCdMul = math.max(0.35, 1 - fx.pct('air'));
+    airRadMul = 1 + fx.pct('airrad');
+    dangerMul = math.max(0.15, 1 - fx.pct('danger'));
   }
 
   int _pickAllyWeapon(int av) {
@@ -386,6 +437,10 @@ class Game {
     bannerSub = bossWave ? 'BOSS WAVE $n' : 'WAVE $n';
     _spawnT = 1.2;
     _sfx(bossWave ? 'boss' : 'wave_start', gap: 0.2);
+    if (isSpecial) {
+      _specialWaveStarted(n);
+      return;
+    }
     if (isWolf) return;
     if (n > save.bestWave[cfg.map]) {
       save.bestWave[cfg.map] = n;
@@ -754,7 +809,8 @@ class Game {
     fires.clear();
     final fin = finalStand;
     final g = globalStageIndex(c, s);
-    final honor = (((g + 1) * 12 + kills * 0.1) * diff.honor * (fin ? 2 : 1) * 5).round();
+    final honor = ((((g + 1) * 12 + kills * 0.1) * diff.honor * (fin ? 2 : 1) * 5) * honorMul).round();
+    _recordQuests(win: true);
     save.honor += honor;
     save.honorEarned += honor;
     save.totalKills += kills;
@@ -1041,7 +1097,20 @@ class Game {
       _toast('Swapped ${kWeapons[old].name}', 'for ${kWeapons[wi].name}', kWeapons[wi].kanji);
       _sfx(swapPrice > 0 ? 'buy' : 'pickup', gap: 0.05);
     } else {
-      swapPick?.leave = true;
+      final lp = swapPick;
+      if (lp != null) {
+        // leave the crate lying a little away from the player so it is not instantly re-offered
+        lp.leave = true;
+        lp.vx = 0;
+        lp.vy = 0;
+        final ang = math.atan2(lp.y - p.y, lp.x - p.x);
+        final nx = clampD(lp.x + math.cos(ang) * 60, 60, world.w - 60), ny = clampD(lp.y + math.sin(ang) * 60, 60, world.h - 60);
+        if (!world.circleBlocked(nx, ny, 12)) {
+          lp.x = nx;
+          lp.y = ny;
+        }
+        lp.ttl = math.max(lp.ttl, 20);
+      }
       _sfx('click', gap: 0.05);
     }
     swapWeapon = -1;
@@ -1167,6 +1236,10 @@ class Game {
       _updateWolf(dt);
       if (phase != Phase.playing) return;
     }
+    if (isSpecial) {
+      _updateSpecial(dt);
+      if (phase != Phase.playing) return;
+    }
     _updateArsenal(dt);
     _updateWaveSpawns(dt);
     _updatePack();
@@ -1183,7 +1256,7 @@ class Game {
     _updatePickups(dt);
     zombies.removeWhere((z) => z.dead);
 
-    if (phase == Phase.playing && !stageDone && _queue.isEmpty && !_hordeAlive() && (!isCampaign || finalStand) && (!isWolf || (wolf?.usesWaves ?? false))) _waveClear();
+    if (phase == Phase.playing && !stageDone && _queue.isEmpty && !_hordeAlive() && (!isCampaign || finalStand) && (!isWolf || (wolf?.usesWaves ?? false)) && (!isSpecial || (sp?.endless ?? false))) _waveClear();
   }
 
   void _buildZGrid() {
@@ -1320,7 +1393,7 @@ class Game {
       input.dashPressed = false;
       if (p.dashCd <= 0) {
         p.dashT = 0.18;
-        p.dashCd = p.weapon.special == 2 ? 0.85 : 1.3;
+        p.dashCd = (p.weapon.special == 2 ? 0.85 : 1.3) * dashCdMul;
         p.iframes = 0.25;
         p.dashDx = len > 0 ? mx : math.cos(p.face);
         p.dashDy = len > 0 ? my : math.sin(p.face);
@@ -1466,10 +1539,15 @@ class Game {
       _wolfFinish(false, 'You fell in battle.');
       return;
     }
+    if (isSpecial) {
+      _specialFinish(false);
+      return;
+    }
     phase = Phase.gameOver;
-    final honor = isCampaign
+    final honor0 = isCampaign
         ? (((globalStageIndex(cfg.campaign, cfg.stage) + 1) * 4 + kills * 0.1) * diff.honor * 5).round()
         : ((wave * 6 + kills * 0.12) * diff.honor * 5).round();
+    final honor = (honor0 * honorMul).round();
     final newBest = !isCampaign && wave > prevBest;
     summary = RunSummary(isCampaign ? cfg.stage + 1 : wave, kills, score, honor, coinsCollected, newBest);
     save.honor += honor;
@@ -1478,6 +1556,7 @@ class Game {
     save.runs++;
     if (save.runs >= 10) _ach('veteran');
     needsSave = true;
+    _recordQuests();
     _sfx('gameover', gap: 0.5);
   }
 
@@ -1865,6 +1944,7 @@ class Game {
   // ───────────────────────── damage ─────────────────────────
   bool _hurtZombie(Zombie z, double dmg, double ang, {bool crit = false, bool shownByPlayer = true, int src = 0}) {
     if (z.dead) return false;
+    if (z.d.boss && bossDmgMul != 1) dmg *= bossDmgMul;
     z.hp -= dmg;
     z.lastSrc = src;
     z.awake = true;
@@ -1895,6 +1975,7 @@ class Game {
     _sfx(d.boss ? 'boss_die' : 'zdie', x: z.x, y: z.y, gap: 0.05, vol: d.boss ? 1 : 0.7);
     _drop(z);
     if (isWolf) _wolfOnKill(z);
+    if (isSpecial) _specialOnKill(z);
     if (z.lastSrc == 1) {
       meleeKillsRun++;
       save.meleeKills++;
@@ -2817,13 +2898,15 @@ class Game {
       }
       final d = distD(k.x, k.y, p.x, p.y);
       final mag = k.kind == 0 ? p.magnet : p.magnet * 0.5;
-      if (d < mag && !_humanCloser(k, d)) {
+      // a crate the player declined (inventory full) must never be pulled back onto them
+      if (d < mag && !k.leave && !_humanCloser(k, d)) {
         final s = (380 + (mag - d) * 3) * dt;
         k.x += (p.x - k.x) / math.max(d, 1) * s;
         k.y += (p.y - k.y) / math.max(d, 1) * s;
       }
       if (k.leave) {
-        if (d > 70) k.leave = false;
+        // re-arm only once the player is clearly out of pickup and magnet range
+        if (d > math.max(110.0, mag + 50)) k.leave = false;
         continue;
       }
       if (d < 26 && swapWeapon < 0) {
@@ -2862,13 +2945,13 @@ class Game {
         if (coinsCollected >= 500) _ach('rich');
         break;
       case 1:
-        p.hp = math.min(p.maxHp, p.hp + math.max(25, p.maxHp * 0.3));
+        p.hp = math.min(p.maxHp, p.hp + math.max(25, p.maxHp * 0.3) * healMul);
         particles.heal(p.x, p.y);
         _text(p.x, p.y - 26, '+HP', 0xFF9CFFB0, size: 15, life: 1);
         _sfx('pickup', gap: 0.05);
         break;
       case 2:
-        p.rageT = 12;
+        p.rageT = 12 * rageMul;
         _text(p.x, p.y - 26, 'RAGE 怒', 0xFFFF6A4A, size: 16, life: 1.2);
         particles.pickup(p.x, p.y, 0xFFFF6A4A);
         _sfx('pickup', gap: 0.05);
@@ -2880,7 +2963,7 @@ class Game {
         _sfx('pickup', gap: 0.05);
         break;
       case 4:
-        p.shieldT = 8;
+        p.shieldT = 8 * shieldMul;
         _text(p.x, p.y - 26, 'SHIELD 盾', 0xFFFFE08A, size: 16, life: 1.2);
         particles.pickup(p.x, p.y, 0xFFFFE08A);
         _sfx('pickup', gap: 0.05);

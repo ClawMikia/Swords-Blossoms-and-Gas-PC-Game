@@ -20,6 +20,7 @@ class NetMirror {
   final Map<Ally, (double, double)> allyTarget = {};
   int myPid = 0;
   int bash = 0, reload = 0;
+  int sCall = 0, sNext = 0, sDoc = 0; // Air Support commands (counters, like bash)
   bool gotFirst = false;
   double sinceSnap = 0;
 }
@@ -85,6 +86,19 @@ extension NetGame on Game {
       if (b != r.lastBash) {
         r.lastBash = b;
         r.bash = true;
+      }
+      final sc = _ni(m['sc'], r.lastSCall), sn = _ni(m['sn'], r.lastSNext), sd = _ni(m['sd'], r.lastSDoc);
+      if (sc != r.lastSCall) {
+        r.lastSCall = sc;
+        r.sCall = true;
+      }
+      if (sn != r.lastSNext) {
+        r.lastSNext = sn;
+        r.sNext = true;
+      }
+      if (sd != r.lastSDoc) {
+        r.lastSDoc = sd;
+        r.sDoc = true;
       }
       r.hasPos = true;
     }
@@ -345,6 +359,7 @@ extension NetGame on Game {
       'mi': [for (final m in mines) [_r1(m.x), _r1(m.y), m.armed ? 1 : 0]],
       'od': dead,
       'ev': events,
+      if (sp != null) 'sp': specialSnapshot(),
     };
   }
 
@@ -362,6 +377,9 @@ extension NetGame on Game {
       'c': player.cur,
       'b': ms.bash,
       'rl': ms.reload,
+      'sc': ms.sCall,
+      'sn': ms.sNext,
+      'sd': ms.sDoc,
     };
   }
 
@@ -399,8 +417,9 @@ extension NetGame on Game {
       pingT = _nd(pg[2]);
     }
     if (phase == Phase.gameOver || phase == Phase.victory) {
-      summary = RunSummary(wave, kills, score, 0, coins, false);
+      summary = RunSummary(isSpecial && cfg.special == 0 ? (sp?.activated ?? 0) : wave, kills, score, 0, coins, false);
     }
+    if (isSpecial) specialApply(s['sp']);
 
     // ── people ──
     final seenPeers = <int>{};
@@ -603,6 +622,19 @@ extension NetGame on Game {
       ms.reload++;
     }
     input.buildPressed = false;
+    if (input.supportPressed) {
+      input.supportPressed = false;
+      ms.sCall++;
+    }
+    if (input.supportNext) {
+      input.supportNext = false;
+      ms.sNext++;
+    }
+    if (input.supportDoc) {
+      input.supportDoc = false;
+      ms.sDoc++;
+    }
+    if (isSpecial) _specialMirrorTick(dt);
     if (p.reloadT > 0) p.reloadT = math.max(0, p.reloadT - dt);
     if (phase == Phase.playing && !p.downed) {
       var mx = (input.right ? 1.0 : 0.0) - (input.left ? 1.0 : 0.0);

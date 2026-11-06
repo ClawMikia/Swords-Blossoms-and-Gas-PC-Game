@@ -16,6 +16,12 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^4.0.0
 
+# audioplayers_windows 4.4.1 compiled as C++17 (fixes error STL1010 / <experimental/coroutine> with Visual Studio 18).
+# See third_party/README.md.
+dependency_overrides:
+  audioplayers_windows:
+    path: third_party/audioplayers_windows
+
 flutter:
   uses-material-design: true
   assets:

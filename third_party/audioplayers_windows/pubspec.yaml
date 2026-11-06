@@ -1,0 +1,20 @@
+name: audioplayers_windows
+description: Windows implementation of audioplayers (v4.4.1, locally patched to build as C++17).
+version: 4.4.1
+publish_to: none
+
+flutter:
+  plugin:
+    implements: audioplayers
+    platforms:
+      windows:
+        pluginClass: AudioplayersWindowsPlugin
+
+dependencies:
+  audioplayers_platform_interface: ^7.2.0
+  flutter:
+    sdk: flutter
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.0.0"
