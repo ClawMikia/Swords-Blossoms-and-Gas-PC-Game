@@ -431,6 +431,39 @@ Map<String, Uint8List> _buildSfx(_S s) {
     s.sweep(b, 0, 0.35, 90, 260, 0.8, decay: 5, wave: 1, vib: 0.08);
   });
 
+  // ───── Round 8: shotgun aliases (the real recordings are mapped in the audio service) and loadout sounds ─────
+  out['shoot_shotgun_a'] = out['shoot_shotgun']!;
+  out['shoot_shotgun_b'] = out['shoot_shotgun']!;
+  out['shoot_shotgun_c'] = out['shoot_shotgun']!;
+  out['shield_hit'] = make(0.35, (b) {
+    s.bell(b, 0, 520, 0.7, dur: 0.3);
+    s.tick(b, 0, 0.7, freq: 1800, k: 60);
+    s.burst(b, 0, 0.05, 0.4, decay: 50, smooth: 0.3);
+  });
+  out['shield_break'] = make(0.9, (b) {
+    s.burst(b, 0, 0.3, 0.9, decay: 14, smooth: 0.2);
+    s.bell(b, 0, 330, 0.7, dur: 0.7);
+    s.bell(b, 0.05, 247, 0.6, dur: 0.8);
+    s.sweep(b, 0, 0.5, 900, 140, 0.4, decay: 4, wave: 2);
+  });
+  out['veh_hit'] = make(0.3, (b) {
+    s.burst(b, 0, 0.14, 0.9, decay: 22, smooth: 0.35);
+    s.sweep(b, 0, 0.2, 180, 60, 0.7, decay: 12, wave: 1);
+    s.tick(b, 0.02, 0.5, freq: 1100, k: 50);
+  });
+  out['veh_explode'] = make(3.0, (b) {
+    s.burst(b, 0, 0.18, 1.2, decay: 20, smooth: 0.1);
+    s.burst(b, 0, 2.8, 0.9, decay: 1.4, smooth: 0.9);
+    s.sweep(b, 0, 2.4, 80, 18, 1.6, decay: 1.2);
+    s.sweep(b, 0.1, 1.4, 320, 50, 0.9, decay: 2.6, wave: 1);
+    s.gong(b, 0.05, 0.6, base: 55, dur: 2.6);
+  });
+  out['tank_fire'] = make(0.9, (b) {
+    s.burst(b, 0, 0.2, 1.1, decay: 18, smooth: 0.2);
+    s.sweep(b, 0, 0.5, 140, 40, 1.2, decay: 5, wave: 1);
+    s.gong(b, 0.02, 0.3, base: 98, dur: 0.8);
+  });
+
   // ───── Special Ops: Panel Siege ─────
   out['panel_on'] = make(0.9, (b) {
     s.sweep(b, 0, 0.18, 300, 900, 0.7, decay: 6, wave: 2);
@@ -519,8 +552,8 @@ Map<String, Uint8List> _buildSfx(_S s) {
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0][kind];
-  final beats = [16, 32, 32, 32, 32, 32, 32, 32][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0][kind];
+  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
@@ -553,6 +586,83 @@ Uint8List _music(_S s, int kind) {
       s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3, 760, 520, 0.07, decay: 1.2, wave: 2, vib: 0.01);
     }
     s.gong(b, 0, 0.35, base: 55.0, dur: 3.5);
+  } else if (kind == 8) {
+    // Riot Wall: slow, heavy shield-wall march. Taiko on every beat, low horn drone, metallic shield clangs
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      s.taiko(b, t, 1.0, pitch: 0.62);
+      if (i % 2 == 1) s.taiko(b, t + spb * 0.5, 0.45, pitch: 0.9);
+      if (i % 4 == 2) s.bell(b, t, 196.0, 0.3, dur: 1.2);
+      if (i % 8 == 6) s.bell(b, t + spb * 0.5, 233.1, 0.22, dur: 0.9);
+      s.burst(b, t + spb * 0.5, 0.06, 0.22, decay: 40, smooth: 0.5);
+    }
+    for (var bar = 0; bar < 4; bar++) {
+      final t0 = bar * 8 * spb;
+      s.sweep(b, t0, spb * 7.5, 55.0, 55.6, 0.16, decay: 0.3, wave: 1, vib: 0.01);
+      s.sweep(b, t0, spb * 7.5, 82.4, 82.9, 0.09, decay: 0.3, wave: 1, vib: 0.012);
+      s.flute(b, t0 + 4 * spb, _yo[bar % 3], 3 * spb, 0.2);
+    }
+    s.gong(b, 0, 0.4, base: 49.0, dur: 3.8);
+  } else if (kind == 9) {
+    // Road Rage Escape: fast and driving. Four-on-the-floor kick, revving saw bass, hi-hats, riff plucks
+    const riff = [0, 3, 5, 3, 7, 5, 3, 2];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      s.taiko(b, t, 0.95, pitch: 0.7);
+      if (i % 2 == 1) s.burst(b, t, 0.1, 0.45, decay: 30, smooth: 0.25);
+      for (var h = 0; h < 4; h++) {
+        s.tick(b, t + h * spb / 4, h % 2 == 0 ? 0.22 : 0.14, freq: 5200, k: 160);
+      }
+      final n = _yo[riff[i % 8].clamp(0, _yo.length - 1)] * 0.5;
+      for (var h = 0; h < 2; h++) {
+        s.sweep(b, t + h * spb / 2, spb * 0.42, n, n * 1.01, 0.2, decay: 6, wave: 1);
+      }
+      if (i % 2 == 0) s.pluck(b, t, _yo[riff[(i + 3) % 8].clamp(0, _yo.length - 1)], 0.5, 0.7, decay: 0.994, bright: 0.7);
+    }
+    for (var bar = 0; bar < 4; bar++) {
+      s.sweep(b, bar * 8 * spb, spb * 8, 90, 220, 0.05, decay: 0.2, wave: 1, vib: 0.03); // engine rev
+    }
+    s.gong(b, 0, 0.25, base: 82.4, dur: 2.0);
+  } else if (kind == 10) {
+    // Mech Rampage: industrial. Stomping taiko, anvil hits, sweeping synth, distorted sub bass
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      if (i % 4 == 0 || i % 4 == 2) s.taiko(b, t, 1.0, pitch: 0.7);
+      if (i % 4 == 3) s.taiko(b, t + spb * 0.5, 0.7, pitch: 1.1);
+      s.bell(b, t + (i % 2) * spb * 0.5, 1046.5 * (i % 3 == 0 ? 1.0 : 0.75), 0.12, dur: 0.25); // anvil
+      s.burst(b, t, 0.07, 0.35, decay: 36, smooth: 0.4);
+      final n = [55.0, 55.0, 65.4, 49.0][(i ~/ 2) % 4];
+      s.sweep(b, t, spb * 0.9, n, n * 1.02, 0.26, decay: 3, wave: 1);
+      s.sweep(b, t, spb * 0.9, n * 2.01, n * 2.03, 0.1, decay: 3, wave: 2);
+    }
+    for (var bar = 0; bar < 4; bar++) {
+      s.sweep(b, bar * 8 * spb + 6 * spb, spb * 2, 300, 900, 0.07, decay: 0.8, wave: 2);
+    }
+    s.gong(b, 0, 0.35, base: 61.7, dur: 3.0);
+  } else if (kind == 11) {
+    // Tank Escort: epic march. Deep taiko, brass-like saw chords, snare rolls, gongs
+    const chord = [0, 2, 4];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      s.taiko(b, t, 1.0, pitch: 0.58);
+      if (i % 2 == 1) s.burst(b, t, 0.08, 0.35, decay: 34, smooth: 0.3); // snare-ish
+      if (i % 4 == 3) {
+        for (var h = 0; h < 5; h++) {
+          s.burst(b, t + h * spb / 5, 0.05, 0.22, decay: 44, smooth: 0.3);
+        }
+      }
+      if (i % 8 == 0) {
+        for (final c in chord) {
+          s.sweep(b, t, spb * 7.6, _yo[c] * 0.5, _yo[c] * 0.502, 0.07, decay: 0.25, wave: 1, vib: 0.01);
+        }
+      }
+      if (i % 4 == 0) s.pluck(b, t, _yo[[0, 4, 2, 5][(i ~/ 4) % 4]], 1.2, 0.8, decay: 0.997, bright: 0.45);
+    }
+    for (var bar = 0; bar < 2; bar++) {
+      s.sweep(b, bar * 16 * spb + 12 * spb, spb * 4, 110, 330, 0.08, decay: 0.5, wave: 1, vib: 0.02);
+      s.flute(b, bar * 16 * spb + 8 * spb, _yo[7], 4 * spb, 0.26);
+    }
+    s.gong(b, 0, 0.45, base: 73.4, dur: 3.6);
   } else if (kind == 5) {
     // Panel Siege: urban dread. Four-on-the-floor taiko, pulsing bass, klaxon sweeps, cold bell stabs
     const bass = [55.0, 55.0, 65.4, 55.0, 49.0, 55.0, 73.4, 61.7];
@@ -694,7 +804,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 8; i++) {
+  for (var i = 0; i < 12; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;

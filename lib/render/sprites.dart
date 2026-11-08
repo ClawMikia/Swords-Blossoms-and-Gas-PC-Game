@@ -62,6 +62,12 @@ void drawWeapon(Canvas c, int wi) {
   final w = kWeapons[wi];
   const steel = 0xFF3A3F4A, wood = 0xFF6B4A2B, blade = 0xFFE8EEF4;
   switch (wi) {
+    case kRiotWeapon: // riot shield held in front of the body
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(12, -15, 8, 30), const Radius.circular(4)), fillP(0xFF6A7A8A));
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(12, -15, 8, 30), const Radius.circular(4)), strokeP(0xFF1B1016, 1.6));
+      c.drawRect(const Rect.fromLTWH(14, -9, 4, 9), fillP(0xFF9FD3FF)); // visor slit
+      c.drawLine(const Offset(13, 7), const Offset(19, 7), strokeP(w.color, 2));
+      break;
     case 0: // pistol
       c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(10, -2.2, 14, 4.4), const Radius.circular(1.5)), fillP(steel));
       c.drawRect(const Rect.fromLTWH(10, -2.2, 4, 4.4), fillP(wood));
@@ -399,6 +405,10 @@ void drawAvatar(Canvas c, AvatarDef a,
 // ───────────────────────── Zombies ─────────────────────────
 void drawZombie(Canvas c, ZombieDef d,
     {double angle = 0, double walk = 0, double flash = 0, double swing = 0, double rise = 0, double charge = 0, double t = 0, bool burning = false, bool asleep = false, double size = 1}) {
+  if (d.acc >= 20) {
+    drawRaider(c, d, angle: angle, walk: walk, flash: flash, t: t, burning: burning, rise: rise);
+    return;
+  }
   c.save();
   c.rotate(angle);
   final s = d.radius * size / 13 * (1 - 0.5 * rise);
@@ -960,4 +970,103 @@ void drawBullet(Canvas c, int style, int color, double size, double vx, double v
       glow(c, x, y, size * 2.2, color);
       c.drawCircle(Offset(x, y), size * 0.5, fillP(0xFFFFFFFF));
   }
+}
+
+
+// ───────────────────────── Road Rage raiders: zombies on vehicles (acc 20-26), drawn facing +x ─────────────────────────
+void _wheel(Canvas c, double x, double y, double r, int tyre, double spin, {bool knobby = false}) {
+  c.drawCircle(Offset(x, y), r, fillP(tyre));
+  c.drawCircle(Offset(x, y), r * 0.5, fillP(0xFF8A8F98));
+  if (knobby) {
+    for (var i = 0; i < 6; i++) {
+      final a = spin + i * math.pi / 3;
+      c.drawLine(Offset(x + math.cos(a) * r * 0.8, y + math.sin(a) * r * 0.8), Offset(x + math.cos(a) * r * 1.15, y + math.sin(a) * r * 1.15), strokeP(tyre, 2));
+    }
+  } else {
+    c.drawLine(Offset(x, y), Offset(x + math.cos(spin) * r * 0.45, y + math.sin(spin) * r * 0.45), strokeP(0xFF2A2A2E, 1.5));
+  }
+}
+
+void _riderHead(Canvas c, double x, double y, double r, int body, {bool skull = false}) {
+  c.drawCircle(Offset(x, y), r, fillP(skull ? 0xFFEDE8D8 : body));
+  c.drawCircle(Offset(x + r * 0.35, y - r * 0.3), r * 0.18, fillP(0xFF2A1A1A));
+  c.drawCircle(Offset(x + r * 0.35, y + r * 0.3), r * 0.18, fillP(0xFF2A1A1A));
+}
+
+void drawRaider(Canvas c, ZombieDef d, {double angle = 0, double walk = 0, double flash = 0, double t = 0, bool burning = false, double rise = 0}) {
+  final u = d.radius * (1 - 0.4 * rise);
+  c.save();
+  c.rotate(angle);
+  c.drawOval(Rect.fromCenter(center: Offset(0, u * 0.15), width: u * 2.9, height: u * 1.9), fillP(0x44000000));
+  final spin = walk * 3;
+  final body = d.cloth;
+  switch (d.acc) {
+    case 20: // motorcycle
+    case 26: // dirty bike
+      final dirty = d.acc == 26;
+      _wheel(c, -u * 0.95, 0, u * 0.42, 0xFF1E1E22, spin, knobby: dirty);
+      _wheel(c, u * 0.95, 0, u * 0.42, 0xFF1E1E22, spin, knobby: dirty);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, 0), width: u * 1.7, height: u * 0.5), Radius.circular(u * 0.2)), fillP(body));
+      c.drawRect(Rect.fromCenter(center: Offset(u * 0.8, 0), width: u * 0.2, height: u * 0.9), fillP(0xFF8A8F98));
+      if (dirty) {
+        for (var i = 0; i < 4; i++) {
+          c.drawCircle(Offset(-u * 0.9 + i * u * 0.5, (i.isEven ? -1 : 1) * u * 0.12), u * 0.1, fillP(0xFF4A3420));
+        }
+      }
+      _riderHead(c, u * 0.1, 0, u * 0.36, d.body);
+      c.drawLine(Offset(u * 0.2, -u * 0.2), Offset(u * 0.8, -u * 0.45), strokeP(d.body, u * 0.2));
+      c.drawLine(Offset(u * 0.2, u * 0.2), Offset(u * 0.8, u * 0.45), strokeP(d.body, u * 0.2));
+      break;
+    case 25: // chopper bike: long fork, fat rear wheel, upright skull rider
+      _wheel(c, -u * 0.8, 0, u * 0.5, 0xFF1E1E22, spin);
+      _wheel(c, u * 1.2, 0, u * 0.36, 0xFF1E1E22, spin);
+      c.drawLine(Offset(u * 0.1, 0), Offset(u * 1.2, 0), strokeP(0xFFB8BEC8, u * 0.14));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.2, 0), width: u * 1.0, height: u * 0.55), Radius.circular(u * 0.25)), fillP(body));
+      c.drawLine(Offset(u * 0.6, -u * 0.5), Offset(u * 0.6, u * 0.5), strokeP(0xFFB8BEC8, u * 0.1));
+      _riderHead(c, -u * 0.25, 0, u * 0.36, d.body, skull: true);
+      break;
+    case 24: // tricycle
+      _wheel(c, -u * 0.7, -u * 0.75, u * 0.4, 0xFF1E1E22, spin);
+      _wheel(c, -u * 0.7, u * 0.75, u * 0.4, 0xFF1E1E22, spin);
+      _wheel(c, u * 0.9, 0, u * 0.4, 0xFF1E1E22, spin);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.2, 0), width: u * 1.7, height: u * 1.0), Radius.circular(u * 0.2)), fillP(body));
+      c.drawRect(Rect.fromCenter(center: Offset(-u * 0.5, 0), width: u * 0.8, height: u * 0.7), fillP(0xFF3A3020));
+      _riderHead(c, u * 0.4, 0, u * 0.34, d.body);
+      break;
+    case 23: // truck: cab and a long cargo box with zombies on top
+      _wheel(c, -u * 0.9, -u * 0.62, u * 0.36, 0xFF1E1E22, spin);
+      _wheel(c, -u * 0.9, u * 0.62, u * 0.36, 0xFF1E1E22, spin);
+      _wheel(c, u * 0.7, -u * 0.62, u * 0.36, 0xFF1E1E22, spin);
+      _wheel(c, u * 0.7, u * 0.62, u * 0.36, 0xFF1E1E22, spin);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.35, 0), width: u * 1.9, height: u * 1.4), Radius.circular(u * 0.12)), fillP(mixColor(body, 0xFF000000, 0.25)));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(u * 1.0, 0), width: u * 0.9, height: u * 1.3), Radius.circular(u * 0.2)), fillP(body));
+      c.drawRect(Rect.fromCenter(center: Offset(u * 1.22, 0), width: u * 0.22, height: u * 1.0), fillP(0xFF9FD3FF));
+      for (final p in [Offset(-u * 0.9, -u * 0.3), Offset(-u * 0.2, u * 0.3), Offset(-u * 0.6, u * 0.1)]) {
+        _riderHead(c, p.dx, p.dy, u * 0.24, d.body);
+      }
+      break;
+    default: // 21 car, 22 dirty sedan
+      final dirty = d.acc == 22;
+      _wheel(c, -u * 0.8, -u * 0.62, u * 0.34, 0xFF1E1E22, spin);
+      _wheel(c, -u * 0.8, u * 0.62, u * 0.34, 0xFF1E1E22, spin);
+      _wheel(c, u * 0.8, -u * 0.62, u * 0.34, 0xFF1E1E22, spin);
+      _wheel(c, u * 0.8, u * 0.62, u * 0.34, 0xFF1E1E22, spin);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: u * 2.3, height: u * 1.3), Radius.circular(u * 0.3)), fillP(body));
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.1, 0), width: u * 1.2, height: u * 1.0), Radius.circular(u * 0.2)), fillP(mixColor(body, 0xFF000000, 0.3)));
+      c.drawRect(Rect.fromCenter(center: Offset(u * 0.6, 0), width: u * 0.3, height: u * 0.95), fillP(dirty ? 0xFF6A7A6A : 0xFF9FD3FF));
+      if (dirty) {
+        for (var i = 0; i < 5; i++) {
+          c.drawCircle(Offset(-u * 0.9 + i * u * 0.42, (i % 3 - 1) * u * 0.35), u * 0.15, fillP(0xFF5A3A1A));
+        }
+        c.drawLine(Offset(-u * 0.4, -u * 0.55), Offset(u * 0.1, u * 0.1), strokeP(0xFF1A1A1A, 1.5));
+      }
+      _riderHead(c, -u * 0.2, -u * 0.15, u * 0.26, d.body);
+      _riderHead(c, -u * 0.2, u * 0.25, u * 0.24, d.body);
+      glow(c, u * 1.2, -u * 0.4, u * 0.5, 0xFFFFF0A0, alpha: 0.5);
+      glow(c, u * 1.2, u * 0.4, u * 0.5, 0xFFFFF0A0, alpha: 0.5);
+      break;
+  }
+  if (flash > 0) c.drawOval(Rect.fromCenter(center: Offset.zero, width: u * 2.6, height: u * 1.6), fillP(withAlpha(0xFFFFFFFF, 0.6 * flash)));
+  if (burning) glow(c, 0, 0, u * 1.2, 0xFFFF7A2A, alpha: 0.7);
+  c.restore();
 }

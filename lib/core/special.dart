@@ -40,9 +40,28 @@ class SpTracer {
   SpTracer(this.x1, this.y1, this.x2, this.y2, this.ttl, this.color);
 }
 
+/// Per-tank state (Tank Escort): auto machine guns and an auto cannon on every survivor's tank.
+class TankSt {
+  final int type; // index in kTanks
+  double mgCd = 0, cannonCd = 0, retarget = 0, flash = 0, bodyAng = 0;
+  int mgAlt = 0;
+  Zombie? target;
+  TankSt(this.type);
+}
+
 class SpecialState {
-  final int kind; // 0 siege, 1 turret, 2 air
+  final int kind; // 0 siege, 1 turret, 2 air, 3 riot, 4 road, 5 mech, 6 tank
   final bool airCpu;
+  final int loadout; // shield / vehicle / suit / tank chosen on the setup screen
+  // round 8 state
+  double shieldHp = 0, shieldMax = 0, shieldBroken = 0; // Riot Wall (the player's shield)
+  double vDist = 0, vX = 0, vY = 0, vAng = 0, vHp = 0, vMax = 0, timeLeft = 0, explodeT = -1, vHit = 0, rSpawn = 2; // Road Rage
+  double progress = 0, nextBoss = 0.45, dirX = 1, startDist = 0; // goal modes: 0..1 towards the destination
+  double regenMul = 1, arcBonus = 0; // Riot Wall blessings
+  final Map<Fighter, (double, double)> fly = {}; // thrown survivors (not synced)
+  final Map<Fighter, TankSt> tanks = {};
+  final Set<Fighter> ready = {}; // fighters whose loadout is already applied
+  final Map<Fighter, double> bodyAng = {}; // drawing helper for tanks
   final List<SpPanel> panels = [];
   final List<SpTurret> turrets = [];
   final List<SpStrike> strikes = [];
@@ -52,10 +71,10 @@ class SpecialState {
   double t = 0, spawnAcc = 0, alarmT = 0, finalHold = 0, scale = 1, cpuT = 4, gapT = 0, msgT = 0, flashT = 0;
   int crowd = 0, sel = 0, doctrine = 1, turretKills = 0, airKills = 0, strikesCalled = 0, friendly = 0, kills = 0;
   String msg = '';
-  SpecialState(this.kind, {this.airCpu = false}) {
+  SpecialState(this.kind, {this.airCpu = false, this.loadout = 0}) {
     if (kind == 2 && airCpu) doctrine = 1;
   }
-  bool get endless => kind != 0;
+  bool get endless => kind == 1 || kind == 2 || kind == 5;
   int get activated {
     var n = 0;
     for (final p in panels) {
@@ -97,6 +116,8 @@ extension SpecialGame on Game {
         _specialSpawnOne();
       }
       _sfx('wave_start', gap: 0.2);
+    } else if (s.kind >= 3) {
+      _initSpecial2();
     } else {
       if (s.kind == 1) {
         var wi = 0, ei = 0;
@@ -125,6 +146,8 @@ extension SpecialGame on Game {
       bannerSub = bossWave ? 'BOSS WAVE $n  ·  TURRET ZONE' : 'WAVE $n  ·  TURRET ZONE';
     } else if (s.kind == 2) {
       bannerSub = bossWave ? 'BOSS WAVE $n  ·  AIR SUPPORT' : 'WAVE $n  ·  AIR SUPPORT';
+    } else if (s.kind == 5) {
+      bannerSub = bossWave ? 'BOSS WAVE $n  ·  MECH RAMPAGE' : 'WAVE $n  ·  MECH RAMPAGE';
     }
   }
 
@@ -154,8 +177,11 @@ extension SpecialGame on Game {
       case 1:
         _updateTurrets(dt);
         break;
-      default:
+      case 2:
         _updateAir(dt);
+        break;
+      default:
+        _updateSpecial2(dt);
         break;
     }
   }
@@ -634,11 +660,32 @@ extension SpecialGame on Game {
     s.finished = true;
     s.won = win;
     final def = specialDef!;
-    final base = s.kind == 0 ? s.activated * 26.0 + kills * 0.14 : wave * 7.0 + kills * 0.12 + s.turretKills * 0.03 + s.airKills * 0.04;
+    final double base;
+    final int shown;
+    switch (s.kind) {
+      case 0:
+        base = s.activated * 26.0 + kills * 0.14;
+        shown = s.activated;
+        break;
+      case 3:
+      case 6:
+        base = s.progress * 140 + kills * 0.1;
+        shown = (s.progress * 100).round();
+        break;
+      case 4:
+        base = s.t / 8 + kills * 0.1;
+        shown = s.t.round();
+        break;
+      default:
+        base = wave * 7.0 + kills * 0.12 + s.turretKills * 0.03 + s.airKills * 0.04;
+        shown = wave;
+        break;
+    }
     final honor = ((base + (win ? def.honorBase * 0.35 : 0)) * diff.honor * 5 * honorMul).round();
-    final shown = s.kind == 0 ? s.activated : wave;
-    final newBest = s.kind != 0 && wave > prevBest;
-    if (s.kind == 0 && win) {
+    final newBest = (s.kind == 1 || s.kind == 2 || s.kind == 5) && wave > prevBest;
+    if (s.kind == 4) save.setSpecBest(cfg.special, cfg.smap, s.t.round());
+    if (s.kind == 6 && !win) _tankWreck();
+    if ((s.kind == 0 || s.kind == 3 || s.kind == 6) && win) {
       // fastest clear per map is kept in the same record (seconds, lower is better)
       final key = 't${cfg.special}-${cfg.smap}';
       final cur = save.spec[key] ?? 0;
@@ -686,6 +733,9 @@ extension SpecialGame on Game {
       'wn': s.won ? 1 : 0,
       'ft': _r1(s.flashT),
       'tt': _r1(s.t),
+      'sh': [_r1(s.shieldHp), _r1(s.shieldMax), _r1(s.shieldBroken)],
+      'vh': [_r1(s.vDist), _r1(s.vHp), _r1(s.vMax), _r1(s.timeLeft), _r1(s.explodeT), _r1(s.vHit)],
+      'pg': _r1(s.progress * 1000),
     };
   }
 
@@ -757,6 +807,22 @@ extension SpecialGame on Game {
     s.won = _ni(m['wn']) == 1;
     s.flashT = _nd(m['ft']);
     s.t = _nd(m['tt']);
+    final sh = _nl(m['sh']);
+    if (sh.length >= 3) {
+      s.shieldHp = _nd(sh[0]);
+      s.shieldMax = _nd(sh[1]);
+      s.shieldBroken = _nd(sh[2]);
+    }
+    final vh = _nl(m['vh']);
+    if (vh.length >= 6) {
+      s.vDist = _nd(vh[0]);
+      s.vHp = _nd(vh[1]);
+      s.vMax = _nd(vh[2]);
+      s.timeLeft = _nd(vh[3]);
+      s.explodeT = _nd(vh[4]);
+      s.vHit = _nd(vh[5]);
+    }
+    s.progress = _nd(m['pg']) / 1000;
     s.finished = phase == Phase.gameOver || phase == Phase.victory;
   }
 
@@ -775,6 +841,15 @@ extension SpecialGame on Game {
       if (s.cd[i] > 0) s.cd[i] = math.max(0, s.cd[i] - dt);
     }
     if (s.msgT > 0) s.msgT -= dt;
+    if (s.kind == 4 && s.explodeT < 0) {
+      s.vDist += kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()].speed * dt;
+      final pos = world.loopAt(s.vDist);
+      s.vX = pos.$1;
+      s.vY = pos.$2;
+      s.vAng = pos.$3;
+    }
+    if (s.vHit > 0) s.vHit -= dt;
+    if (s.shieldBroken > 0) s.shieldBroken -= dt;
   }
 
   // ───────────────────────── quests ─────────────────────────

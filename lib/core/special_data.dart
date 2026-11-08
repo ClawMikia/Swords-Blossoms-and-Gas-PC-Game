@@ -2,7 +2,7 @@
 // Pure Dart (no Flutter imports).
 import 'data.dart';
 
-enum SpecialKind { siege, turret, air }
+enum SpecialKind { siege, turret, air, riot, road, mech, tank }
 
 class SpecialModeDef {
   final SpecialKind kind;
@@ -44,6 +44,46 @@ const List<SpecialModeDef> kSpecialModes = [
           'Every strike has a cooldown, covers a huge area and also hurts survivors who stand too close. Endless waves.',
       true,
       300),
+  SpecialModeDef(
+      SpecialKind.riot,
+      'riot',
+      'Riot Wall',
+      '盾壁',
+      'No weapons. Only a riot shield. Reach the glowing destination.',
+      'Every survivor carries a riot shield and nothing else. An endless crowd of ordinary zombies spits long-range bad breath waves at you. '
+          'Hold right mouse to raise the shield (it only protects the front and can break). Your CPU allies stay with you and only shield. Push on until you stand on the destination at the very far end.',
+      false,
+      340),
+  SpecialModeDef(
+      SpecialKind.road,
+      'road',
+      'Road Rage Escape',
+      '走行防衛',
+      'Defend your running vehicle until it reaches the escape gate.',
+      'Your crew rides a vehicle that keeps looping a road, everybody armed with the one ranged weapon you pick. Zombies on motorcycles, cars, dirty sedans, trucks, tricycles, chopper bikes and dirty bikes chase it from behind, ram it and breathe bad breath on it. '
+          'Shoot them down until you pass the escape gate. If the vehicle is destroyed it explodes and you are thrown off.',
+      false,
+      360),
+  SpecialModeDef(
+      SpecialKind.mech,
+      'mech',
+      'Mech Rampage',
+      '機甲',
+      'Pilot a heavily armored combat suit with one weapon. Endless waves.',
+      'Each survivor pilots a mechanized combat suit with a single, never-empty weapon: gatling, M60, homing missiles, rockets, napalm wave or toxic breath wave. '
+          'Choose your suit and hold out through endless waves.',
+      true,
+      320),
+  SpecialModeDef(
+      SpecialKind.tank,
+      'tank',
+      'Tank Escort',
+      '戦車',
+      'Drive a big tank to the glowing destination. Do not let it be destroyed.',
+      'Every survivor commands a very big tank with a rotating cannon and machine guns that engage nearby zombies. '
+          'Defend the tank at all costs on the long road to the destination. There are no weapon crates, only the cannon and machine guns. If your tank is destroyed, the mission is lost.',
+      false,
+      360),
 ];
 
 // ───────────────────────── maps ─────────────────────────
@@ -70,6 +110,30 @@ const List<List<_SM>> _specialSeeds = [
     ('Refinery Complex', '精油所', 8, 0xFF38343C, 0xFF302C36, 0xFFFF9A2A, 0xFFFFC2D1, 0.5, 10, 5200, 3800),
     ('Fort Perimeter', '要塞外周', 7, 0xFF6A5A44, 0xFF5C4D3A, 0xFFE8D4A8, 0xFFFFC2D1, 0.25, 6, 5400, 3800),
   ],
+  [
+    ('Burning Highway', '炎上高速', 1, 0xFF5A5A62, 0xFF4E4E58, 0xFFFF7A2A, 0xFFFFC2D1, 0.35, 10, 9600, 2400),
+    ('Shuttered Arcade', '閉鎖商店街', 3, 0xFF8A7664, 0xFF7C6858, 0xFFFF6BA0, 0xFFFFC2D1, 0.1, 14, 9600, 2400),
+    ('Collapsed Metro', '崩落地下鉄', 8, 0xFF34303A, 0xFF2C2832, 0xFF6AC8FF, 0xFFFFC2D1, 0.55, 12, 9600, 2400),
+    ('Border Wall Road', '国境の道', 7, 0xFF8A6E4C, 0xFF7C6244, 0xFFE8D4A8, 0xFFFFD0DC, 0.0, 6, 9600, 2400),
+  ],
+  [
+    ('Coastal Ring Road', '海岸環状線', 1, 0xFF6C7078, 0xFF60646E, 0xFF6AC8FF, 0xFFFFC2D1, 0.05, 10, 6600, 4600),
+    ('Desert Circuit', '砂漠周回路', 6, 0xFFD6C18A, 0xFFC8B37C, 0xFFE0402A, 0xFFFFE0A0, 0.0, 17, 6600, 4600),
+    ('Night Speedway', '夜間高速環', 8, 0xFF38343C, 0xFF302C36, 0xFFFFD35A, 0xFFFFC2D1, 0.6, 10, 6600, 4600),
+    ('Mountain Loop', '山岳周回', 7, 0xFF6A5A44, 0xFF5C4D3A, 0xFF9AE04A, 0xFFFFC2D1, 0.2, 6, 6600, 4600),
+  ],
+  [
+    ('Scrapyard Pit', '廃車場', 7, 0xFF6A5C48, 0xFF5C503E, 0xFFFF9A2A, 0xFFFFC2D1, 0.15, 10, 5600, 3800),
+    ('Ruined Plaza', '廃墟広場', 1, 0xFF72757E, 0xFF666972, 0xFF9AE04A, 0xFFFFC2D1, 0.1, 12, 5600, 3800),
+    ('Toxic Flats', '毒の平原', 5, 0xFFB8C8B0, 0xFFA8BAA0, 0xFF8AE04A, 0xFFD8FFD0, 0.2, 17, 5600, 3800),
+    ('Neon Dockyard', '電脳埠頭', 8, 0xFF2E2A38, 0xFF282430, 0xFFFF4AC8, 0xFFFFC2D1, 0.6, 15, 5600, 3800),
+  ],
+  [
+    ('Eastbound Road', '東行街道', 1, 0xFF70727A, 0xFF646670, 0xFFFFC04A, 0xFFFFC2D1, 0.1, 10, 10800, 3000),
+    ('Broken Bridge', '落橋', 3, 0xFF5E7488, 0xFF52687C, 0xFF6AC8FF, 0xFFDDEEFF, 0.1, 15, 10800, 3000),
+    ('Fortress Approach', '要塞への道', 7, 0xFF6A5A44, 0xFF5C4D3A, 0xFFE8D4A8, 0xFFFFC2D1, 0.25, 6, 10800, 3000),
+    ('Wasteland March', '荒野行軍', 6, 0xFFCDB98A, 0xFFBFAB7C, 0xFFB3342E, 0xFFFFD0DC, 0.0, 17, 10800, 3000),
+  ],
 ];
 
 List<List<MapDef>> _buildSpecialMaps() {
@@ -90,7 +154,7 @@ List<List<MapDef>> _buildSpecialMaps() {
 
 final List<List<MapDef>> kSpecialMaps = _buildSpecialMaps();
 
-MapDef specialMap(int mode, int variant) => kSpecialMaps[mode.clamp(0, 2).toInt()][variant.clamp(0, 3).toInt()];
+MapDef specialMap(int mode, int variant) => kSpecialMaps[mode.clamp(0, kSpecialModes.length - 1).toInt()][variant.clamp(0, 3).toInt()];
 
 // ───────────────────────── turrets (Turret Zone) ─────────────────────────
 class TurretDef {

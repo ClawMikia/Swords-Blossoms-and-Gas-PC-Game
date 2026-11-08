@@ -35,6 +35,11 @@ const List<AvatarDef> kAvatars = [
   AvatarDef('Nobu', '信長', 'Daimyo Lord', 0xFF7A1424, 0xFF1B1010, 0xFFFFD35A, 0xFF111111, 0xFFF0C8A0, 3, 150, 0.95, 1.2, 0.95, 800, 1),
   AvatarDef('Kasumi', '霞', 'Archer of the Mist', 0xFF3F7F6E, 0xFFEDE3CF, 0xFFFFB7C5, 0xFF1E2A22, 0xFFF7D9C4, 1, 100, 1.1, 1.15, 1.0, 700, 2),
   AvatarDef('Ryu', '龍', 'Dragon Samurai', 0xFF1F4E5F, 0xFF0E2630, 0xFF4AE0C8, 0xFF0A0A0A, 0xFFF0C8A0, 2, 140, 1.0, 1.25, 1.0, 1200, 1),
+  // round 8 characters
+  AvatarDef('Tsubaki', '椿', 'Camellia Duelist', 0xFF8E1F3A, 0xFF2A1420, 0xFFFFD0DC, 0xFF1A0E14, 0xFFF7D9C4, 1, 110, 1.12, 1.05, 1.1, 900, 3),
+  AvatarDef('Raiden', '雷電', 'Thunder Wrestler', 0xFF3A4A7A, 0xFF1A1E30, 0xFFFFE860, 0xFF111111, 0xFFE2B48C, 6, 180, 0.9, 1.2, 0.9, 1000, 3),
+  AvatarDef('Mio', '澪', 'Harbor Pilot', 0xFF2A6A7A, 0xFFE8E0D0, 0xFFFFA040, 0xFF2B1B2E, 0xFFF7D9C4, 4, 105, 1.15, 1.0, 1.15, 850, 4),
+  AvatarDef('Gen', '玄', 'Mech Wright', 0xFF4A4A52, 0xFF202026, 0xFF9AE04A, 0xFF0E0E10, 0xFFF0C8A0, 3, 135, 1.0, 1.15, 1.0, 1100, 1),
 ];
 
 // ───────────────────────── Zombies ─────────────────────────
@@ -77,10 +82,19 @@ const List<ZombieDef> kZombies = [
   ZombieDef('Rokurokubi Matriarch', 'ろくろ首', 3800, 52, 32, 32, Ability.summon, 0xFFD8C0B0, 0xFF7A2A5A, 4, 99, 99, 550, boss: true),
   // campaign special (index kBellDef, after the bosses so every boss index stays put): never picked by the normal spawner
   ZombieDef('Plague Bell', '疫鐘', 300, 52, 14, 17, Ability.bell, 0xFF9AB87A, 0xFF4A3A5A, 14, 99, 99, 60),
+  // Road Rage raiders (indices kRaiderBase..): zombies riding vehicles; acc 20-26 selects the vehicle drawing. Never picked by the normal spawner.
+  ZombieDef('Motorcycle Raider', '単車', 70, 430, 10, 14, Ability.none, 0xFF8FA37A, 0xFF3A3F55, 20, 99, 99, 8),
+  ZombieDef('Raider Car', '車', 230, 370, 18, 24, Ability.none, 0xFF8FA37A, 0xFFB04A3A, 21, 99, 99, 14),
+  ZombieDef('Dirty Sedan', '汚セダン', 340, 335, 22, 26, Ability.none, 0xFF8FA37A, 0xFF6A6A4A, 22, 99, 99, 18),
+  ZombieDef('Raider Truck', 'トラック', 760, 300, 40, 34, Ability.none, 0xFF8FA37A, 0xFF4A5A6A, 23, 99, 99, 40),
+  ZombieDef('Tricycle Raider', '三輪', 120, 340, 12, 18, Ability.none, 0xFF8FA37A, 0xFFC8A040, 24, 99, 99, 9),
+  ZombieDef('Chopper Biker', 'チョッパー', 140, 410, 15, 16, Ability.none, 0xFF8FA37A, 0xFF2A2A30, 25, 99, 99, 12),
+  ZombieDef('Dirty Biker', '汚バイク', 95, 445, 11, 14, Ability.none, 0xFF8FA37A, 0xFF7A5A3A, 26, 99, 99, 8),
 ];
 
 const int kFirstBoss = 16;
 const int kBellDef = 20;
+const int kRaiderBase = 21; // 21..27
 
 // ───────────────────────── Obstacles (40) ─────────────────────────
 class ObstacleDef {
@@ -231,7 +245,18 @@ const List<WeaponDef> kWeapons = [
   WeaponDef('Hotaru-Gumo Triple Rocket', '蛍群', 'Homing rocket launcher, 3 rockets per salvo.', 'rocket', 105, 0.5, 3, 0.28, 330, 1200, 6, 3.8, 0, 110, 3000, 7, 0xFFFF8A4A, 6, special: 4, homing: 1.7, playerOnly: true),
   WeaponDef('Jirai Land Mines', '地雷', 'Limited ammo. Arms in 1 second, blasts anything that steps close. It can hurt you too. Refill in the shop.', 'mine', 260, 1.5, 1, 0, 0, 0, 4, 0, 0, 130, 450, 0, 0xFFB0B8A0, 5, special: 6, limited: true, playerOnly: true),
   WeaponDef('Senko-Dama Flashbangs', '閃光玉', 'Limited ammo. Blinds and freezes nearby zombies for 4 seconds. Refill in the shop.', 'flash', 0, 1.3, 1, 0.02, 520, 420, 3, 0, 0, 300, 380, 12, 0xFFFFFFFF, 6, kind: 3, fuse: 0.9, special: 7, limited: true, playerOnly: true),
+  // ── round 8: three shotguns, each with its own uploaded recording (30-32) ──
+  WeaponDef('Hibana Pump Gun', '火花', 'Pump-action shotgun. Wide spread, heavy thump.', 'shotgun_a', 11, 1.0, 9, 0.34, 960, 430, 8, 2.0, 0, 0, 450, 2, 0xFFFFD08A, 3),
+  WeaponDef('Arare Auto Shotgun', '霰', 'Rapid-fire hail of pellets from a drum.', 'shotgun_b', 7, 3.2, 6, 0.4, 940, 380, 12, 2.4, 0, 0, 800, 2, 0xFFB8E0FF, 3),
+  WeaponDef('Tessen Double Barrel', '鉄扇', 'Two barrels, a fan of pellets. Brutal at point blank.', 'shotgun_c', 14, 0.7, 12, 0.5, 920, 360, 2, 2.2, 0, 0, 650, 2, 0xFFFF9A9A, 3),
+  // ── Special Ops loadout weapons (33-36), assigned by the modes and never sold or dropped ──
+  WeaponDef('Riot Shield', '盾', 'Hold right mouse to raise the shield and shove foes back.', 'melee', 16, 1.7, 1, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0xFFB8D4E8, 4,
+      kind: 1, reach: 84, arc: 1.7, knock: 480, special: 3, playerOnly: true),
+  WeaponDef('Doku-Iki Toxic Breath', '毒息', 'Massive wave of toxic breath. Never runs dry.', 'gas', 8, 17.0, 6, 0.6, 560, 400, 0, 0, 3, 0, 0, 3, 0xFF8AE04A, 8, playerOnly: true),
+  WeaponDef('Gouka Napalm Wave', '業火', 'Massive napalm wave. Sets everything ablaze.', 'flame', 12, 18.0, 4, 0.5, 520, 470, 0, 0, 99, 0, 0, 6, 0xFFFF7A2A, 9, playerOnly: true),
+  WeaponDef('Tank Main Cannon', '主砲', 'Heavy shell with a big blast.', 'cannon', 140, 1.1, 1, 0.01, 820, 1000, 0, 0, 0, 130, 0, 4, 0xFFFF9A4A, 9, playerOnly: true),
 ];
+const int kShotgunA = 30, kShotgunB = 31, kShotgunC = 32, kRiotWeapon = 33, kMechToxic = 34, kMechNapalm = 35, kTankCannon = 36;
 
 /// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).
 const Map<int, List<int>> kAllyWeaponPool = {
@@ -268,6 +293,10 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('ally', 'Brothers in Arms', '絆', '+15% ally damage & health', 6),
   UpgradeDef('armor', 'Lacquer Armor', '甲', '-6% damage taken', 6),
   UpgradeDef('allyregen', 'Mending Bonds', '癒', 'Allies regenerate +1.2 HP every second', 5),
+  // Riot Wall only (rt_ ids never appear anywhere else)
+  UpgradeDef('rt_bulwark', 'Bulwark Spirit', '盾', '+20% shield durability', 5),
+  UpgradeDef('rt_mend', 'Quick Mending', '修', '+35% shield recovery speed', 5),
+  UpgradeDef('rt_wide', 'Wide Guard', '幅', 'Shield covers a wider arc', 4),
 ];
 
 // ───────────────────────── Dojo (permanent) ─────────────────────────

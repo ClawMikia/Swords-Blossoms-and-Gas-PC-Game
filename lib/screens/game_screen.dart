@@ -698,6 +698,11 @@ class _GameScreenState extends State<GameScreen>
                           label: 'Build',
                           icon: Icons.security,
                           onTap: () => game.input.buildPressed = true),
+                    if (game.isSpecial && game.cfg.special == 3)
+                      TouchAction(
+                          label: 'Shield',
+                          icon: Icons.shield,
+                          onTap: () => setState(() => _blockHeld = !_blockHeld)),
                     if (game.isSpecial && game.cfg.special == 2) ...[
                       TouchAction(
                           label: 'Call',

@@ -7,6 +7,7 @@ import '../app.dart';
 import '../core/data.dart';
 import '../core/game.dart';
 import '../core/special_data.dart';
+import '../core/special2_data.dart';
 import '../core/world.dart';
 import '../render/minimap.dart';
 import '../ui/backdrop.dart';
@@ -15,11 +16,11 @@ import 'game_screen.dart';
 import 'setup_screen.dart';
 
 class _SpecPrefs {
-  static int mode = 0, map = 0, diff = 1, avatar = -1;
+  static int mode = 0, map = 0, diff = 1, avatar = -1, loadout = 0, gun = 0;
   static bool airCpu = false;
 }
 
-/// Special Ops: Panel Siege, Turret Zone and Air Support (solo with CPU allies; also playable online / LAN from Multiplayer).
+/// Blossom Trials: the seven special missions (solo with CPU allies; also playable online / LAN from Multiplayer).
 class SpecialSetupScreen extends StatefulWidget {
   const SpecialSetupScreen({super.key});
   @override
@@ -28,7 +29,7 @@ class SpecialSetupScreen extends StatefulWidget {
 
 class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
-  int mode = _SpecPrefs.mode, map = _SpecPrefs.map, diff = _SpecPrefs.diff, avatar = 0;
+  int mode = _SpecPrefs.mode, map = _SpecPrefs.map, diff = _SpecPrefs.diff, avatar = 0, loadout = _SpecPrefs.loadout, gun = _SpecPrefs.gun;
   bool airCpu = _SpecPrefs.airCpu;
   final Map<int, World> _previews = {};
 
@@ -53,11 +54,13 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
     _SpecPrefs.diff = diff;
     _SpecPrefs.avatar = avatar;
     _SpecPrefs.airCpu = airCpu;
+    _SpecPrefs.loadout = loadout;
+    _SpecPrefs.gun = gun;
     App.save.lastDiff = diff;
     App.save.lastAvatar = avatar;
     App.persist();
     App.audio.stopMusic();
-    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(diff, avatar, 0, special: mode, smap: map, airCpu: mode == 2 && airCpu))));
+    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(diff, avatar, 0, special: mode, smap: map, loadout: loadout, gun: gun, airCpu: mode == 2 && airCpu))));
   }
 
   Widget _section(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(t, style: jp(18, color: Pal.gold, spacing: 2)));
@@ -89,11 +92,18 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
   Widget build(BuildContext context) {
     final md = kSpecialModes[mode];
     final mp = specialMap(mode, map);
-    final best = mode == 0 ? (App.save.spec['t$mode-$map'] ?? 0) : App.save.specBest(mode, map);
+    final timed = mode == 0 || mode == 3 || mode == 6; // clear-time record
+    final best = timed ? (App.save.spec['t$mode-$map'] ?? 0) : App.save.specBest(mode, map);
     return KeyNav(
       keys: {
-        LogicalKeyboardKey.arrowLeft: () => setState(() => mode = (mode + 2) % 3),
-        LogicalKeyboardKey.arrowRight: () => setState(() => mode = (mode + 1) % 3),
+        LogicalKeyboardKey.arrowLeft: () => setState(() {
+              mode = (mode + kSpecialModes.length - 1) % kSpecialModes.length;
+              loadout = 0;
+            }),
+        LogicalKeyboardKey.arrowRight: () => setState(() {
+              mode = (mode + 1) % kSpecialModes.length;
+              loadout = 0;
+            }),
         LogicalKeyboardKey.arrowUp: () => setState(() => map = (map + 3) % 4),
         LogicalKeyboardKey.arrowDown: () => setState(() => map = (map + 1) % 4),
         LogicalKeyboardKey.digit1: () => setState(() => diff = 0),
@@ -111,7 +121,7 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
                 child: Row(children: [
                   SamuraiButton(label: 'Back', kanji: '戻', width: 170, height: 44, fontSize: 17, hotkey: LogicalKeyboardKey.escape, onTap: () => Navigator.of(context).pop()),
                   const SizedBox(width: 16),
-                  Flexible(child: Text('特殊作戦  Special Ops', style: jp(28, color: Pal.sakura, spacing: 2), overflow: TextOverflow.ellipsis)),
+                  Flexible(child: Text('花の試練  Blossom Trials', style: jp(28, color: Pal.sakura, spacing: 2), overflow: TextOverflow.ellipsis)),
                 ]),
               ),
               Expanded(
@@ -120,7 +130,10 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     _section('Mission'),
                     Wrap(spacing: 10, runSpacing: 10, children: [
-                      for (var i = 0; i < kSpecialModes.length; i++) _choice('${kSpecialModes[i].kanji}\n${kSpecialModes[i].name}', mode == i, () => setState(() => mode = i), width: 190),
+                      for (var i = 0; i < kSpecialModes.length; i++) _choice('${kSpecialModes[i].kanji}\n${kSpecialModes[i].name}', mode == i, () => setState(() {
+                        mode = i;
+                        loadout = 0;
+                      }), width: 190),
                     ]),
                     const SizedBox(height: 10),
                     SamuraiPanel(
@@ -139,7 +152,7 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
                             const SizedBox(height: 6),
                             Text(md.rules, style: jp(13, color: Pal.paper, weight: FontWeight.w500, height: 1.3)),
                             const SizedBox(height: 6),
-                            Text('${mp.kanji}  ${mp.name}   ·   ${mode == 0 ? (best > 0 ? 'Best clear $best s' : 'Not cleared yet') : (best > 0 ? 'Best wave $best' : 'No record yet')}', style: jp(13, color: Pal.jade, weight: FontWeight.w600)),
+                            Text('${mp.kanji}  ${mp.name}   ·   ${timed ? (best > 0 ? 'Best clear $best s' : 'Not cleared yet') : (mode == 4 ? (best > 0 ? 'Longest run $best s' : 'No record yet') : (best > 0 ? 'Best wave $best' : 'No record yet'))}', style: jp(13, color: Pal.jade, weight: FontWeight.w600)),
                           ]),
                         ),
                       ]),
@@ -148,6 +161,22 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
                     Wrap(spacing: 10, runSpacing: 10, children: [
                       for (var i = 0; i < 4; i++) _choice(specialMap(mode, i).name, map == i, () => setState(() => map = i), width: 200),
                     ]),
+                    if (mode >= 3) ...[
+                      _section(loadoutKindName(mode)),
+                      Wrap(spacing: 10, runSpacing: 10, children: [
+                        for (var i = 0; i < loadoutCount(mode); i++) _choice('${loadoutKanji(mode, i)}\n${loadoutName(mode, i)}', loadout == i, () => setState(() => loadout = i), width: 200),
+                      ]),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(loadoutDesc(mode, loadout), style: jp(13, color: Pal.sakuraPale, weight: FontWeight.w500)),
+                      ),
+                    ],
+                    if (mode == 4) ...[
+                      _section('Your gun (everybody carries only this one ranged weapon)'),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final wi in kRoadGuns) _choice(kWeapons[wi].name, gun == wi, () => setState(() => gun = wi), width: 190),
+                      ]),
+                    ],
                     if (mode == 2) ...[
                       _section('Air pilot'),
                       Wrap(spacing: 10, runSpacing: 10, children: [

@@ -6,6 +6,7 @@ import '../core/game.dart';
 import '../core/math.dart';
 import '../core/special_data.dart';
 import 'game_painter.dart' show cachedText;
+import 'special2_painter.dart';
 import 'sprites.dart';
 
 /// World-space layer of the Special Ops modes: rooftops, panels, final point, turrets, tracers and air strikes.
@@ -15,6 +16,7 @@ void drawSpecialLayer(Canvas canvas, Game g, Rect view) {
   final t = g.clock;
   final w = g.world;
   final accent = w.map.accent;
+  if (s.kind == 4) drawRoadLayer(canvas, g, view);
 
   // rooftops of the big blocks (they are solid walls)
   for (final b in w.buildings) {
@@ -82,16 +84,26 @@ void drawSpecialLayer(Canvas canvas, Game g, Rect view) {
   }
 
   // final point
-  if (w.hasGoal && s.kind == 0) {
+  if (w.hasGoal && (s.kind == 0 || s.kind == 3 || s.kind == 6)) {
     final gx = w.goalX, gy = w.goalY;
+    final wide = s.kind != 0; // Riot Wall / Tank Escort: a big, unmissable destination
+    final gr = wide ? 260.0 : 175.0;
     if (s.finalOpen) {
       final pulse = 0.5 + 0.5 * math.sin(t * 3);
-      glow(canvas, gx, gy, 150, 0xFF6FD08C, alpha: 0.6 + 0.2 * pulse);
-      canvas.drawCircle(Offset(gx, gy), 175, strokeP(withAlpha(0xFF9CFFB0, 0.7), 5));
-      canvas.drawCircle(Offset(gx, gy), 175 * (0.6 + 0.4 * pulse), strokeP(withAlpha(0xFF9CFFB0, 0.35), 3));
-      if (s.finalHold > 0) canvas.drawArc(Rect.fromCircle(center: Offset(gx, gy), radius: 196), -kPi / 2, math.min(1.0, s.finalHold / 6) * kTau, false, strokeP(0xFFFFE08A, 7));
-      final tp = cachedText('脱出  EXTRACTION', 0xFFE8FFEA, 22);
-      tp.paint(canvas, Offset(gx - tp.width / 2, gy - 12));
+      glow(canvas, gx, gy, gr * 0.9, 0xFF6FD08C, alpha: 0.6 + 0.2 * pulse);
+      canvas.drawCircle(Offset(gx, gy), gr, fillP(withAlpha(0xFF6FD08C, 0.08 + 0.05 * pulse)));
+      canvas.drawCircle(Offset(gx, gy), gr, strokeP(withAlpha(0xFF9CFFB0, 0.8), 6));
+      canvas.drawCircle(Offset(gx, gy), gr * (0.6 + 0.4 * pulse), strokeP(withAlpha(0xFF9CFFB0, 0.35), 3));
+      if (wide) {
+        // torii-style gate marking the destination
+        canvas.drawRect(Rect.fromLTWH(gx - 120, gy - 150, 240, 16), fillP(0xFFD8483A));
+        canvas.drawRect(Rect.fromLTWH(gx - 90, gy - 118, 180, 10), fillP(0xFFD8483A));
+        canvas.drawRect(Rect.fromLTWH(gx - 96, gy - 134, 18, 150), fillP(0xFFB0362C));
+        canvas.drawRect(Rect.fromLTWH(gx + 78, gy - 134, 18, 150), fillP(0xFFB0362C));
+      }
+      if (s.finalHold > 0) canvas.drawArc(Rect.fromCircle(center: Offset(gx, gy), radius: gr + 22), -kPi / 2, math.min(1.0, s.finalHold / 1.5) * kTau, false, strokeP(0xFFFFE08A, 7));
+      final tp = cachedText(s.kind == 0 ? '脱出  EXTRACTION' : '目的地  DESTINATION', 0xFFE8FFEA, wide ? 26 : 22);
+      tp.paint(canvas, Offset(gx - tp.width / 2, gy + (wide ? 40 : -12)));
     } else {
       canvas.drawCircle(Offset(gx, gy), 175, strokeP(0x44FFFFFF, 3));
       final tp = cachedText('LOCKED  ${s.activated}/${s.panels.length}', 0x88FFFFFF, 18);

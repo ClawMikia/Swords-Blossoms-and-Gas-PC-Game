@@ -7,6 +7,7 @@ import '../core/campaign.dart';
 import '../core/city_data.dart';
 import '../core/data.dart';
 import '../core/special_data.dart';
+import '../core/special2_data.dart';
 import '../net/net_config.dart';
 import '../net/net_launch.dart';
 import '../net/net_link.dart';
@@ -28,7 +29,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
   final TextEditingController addrC = TextEditingController();
   int avatarPick = 0, zombiePick = 0;
   // host settings
-  int diff = 0, map = 0, camp = 0, stage = 0, city = 0, allies = 2, smap = 0;
+  int diff = 0, map = 0, camp = 0, stage = 0, city = 0, allies = 2, smap = 0, ld = 0, gn = 0;
   bool airCpu = false;
   NetSession? s;
   bool busy = false;
@@ -100,7 +101,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
     return cur;
   }
 
-  Map<String, dynamic> _setup() => {'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies, 'smap': smap, 'acpu': airCpu ? 1 : 0};
+  Map<String, dynamic> _setup() => {'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies, 'smap': smap, 'acpu': airCpu ? 1 : 0, 'ld': ld, 'gn': gn};
 
   void _pushSetup() => s?.updateSetup(_setup());
 
@@ -210,7 +211,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
   void _start() {
     final sess = s;
     if (sess == null || !sess.isHost) return;
-    final cfg = <String, dynamic>{'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies, 'smap': smap, 'acpu': airCpu ? 1 : 0};
+    final cfg = <String, dynamic>{'mode': mode, 'diff': diff, 'map': map, 'camp': camp, 'stage': stage, 'city': city, 'allies': allies, 'smap': smap, 'acpu': airCpu ? 1 : 0, 'ld': ld, 'gn': gn};
     App.save.lastDiff = diff;
     if (mode != NetMode.city) {
       App.save.lastAvatar = avatarPick;
@@ -326,6 +327,25 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
             smap = (smap + 1) % 4;
             _pushSetup();
           })));
+      if (mode >= NetMode.riot) {
+        final n = loadoutCount(sm);
+        w.add(_cycle(loadoutKindName(sm), loadoutName(sm, ld), () => setState(() {
+              ld = (ld + n - 1) % n;
+              _pushSetup();
+            }), () => setState(() {
+              ld = (ld + 1) % n;
+              _pushSetup();
+            })));
+      }
+      if (mode == NetMode.road) {
+        w.add(_cycle('Gun', kWeapons[gn.clamp(0, kRiotWeapon - 1).toInt()].name, () => setState(() {
+              gn = stepRoadGun(gn, -1);
+              _pushSetup();
+            }), () => setState(() {
+              gn = stepRoadGun(gn, 1);
+              _pushSetup();
+            })));
+      }
       if (mode == NetMode.air) {
         w.add(_cycle('Air pilot', airCpu ? 'CPU pilot (you pick options)' : 'Players call strikes', () => setState(() {
               airCpu = !airCpu;
@@ -358,7 +378,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
     int i(String k) => (st[k] as num?)?.toInt() ?? 0;
     final d = kDiffs[i('diff').clamp(0, kDiffs.length - 1).toInt()].name;
     final m = i('mode');
-    if (m >= NetMode.panel) return '${specialMap(m - NetMode.panel, i('smap')).name}  ·  $d${m == NetMode.air && i('acpu') == 1 ? '  ·  CPU pilot' : ''}';
+    if (m >= NetMode.panel) return '${specialMap(m - NetMode.panel, i('smap')).name}  ·  $d${m == NetMode.air && i('acpu') == 1 ? '  ·  CPU pilot' : ''}${m >= NetMode.riot ? '  ·  ${loadoutName(m - NetMode.panel, i('ld'))}' : ''}${m == NetMode.road ? '  ·  ${kWeapons[i('gn').clamp(0, kRiotWeapon - 1).toInt()].name}' : ''}';
     if (m == NetMode.city) return '${kCities[i('city').clamp(0, kCities.length - 1).toInt()].name}  ·  $d';
     if (m == NetMode.campaign) {
       final c = i('camp').clamp(0, kCampaigns.length - 1).toInt();
@@ -373,7 +393,13 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
       const SizedBox(height: 10),
       _field(nameC, 'Your name'),
       const SizedBox(height: 8),
-      _cycle('Mode', NetMode.names[mode], () => setState(() => mode = (mode + NetMode.names.length - 1) % NetMode.names.length), () => setState(() => mode = (mode + 1) % NetMode.names.length)),
+      _cycle('Mode', NetMode.names[mode], () => setState(() {
+            mode = (mode + NetMode.names.length - 1) % NetMode.names.length;
+            ld = 0;
+          }), () => setState(() {
+            mode = (mode + 1) % NetMode.names.length;
+            ld = 0;
+          })),
       Text(NetMode.rules[mode], textAlign: TextAlign.center, style: jp(13, color: Pal.sakuraPale, weight: FontWeight.w500)),
       const SizedBox(height: 4),
       Text('Lone Wolf stays solo.', textAlign: TextAlign.center, style: jp(12, color: Pal.goldDim, weight: FontWeight.w500)),

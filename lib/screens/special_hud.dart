@@ -6,6 +6,7 @@ import '../app.dart';
 import '../core/data.dart';
 import '../core/game.dart';
 import '../core/special_data.dart';
+import '../core/special2_data.dart';
 import '../ui/kit.dart';
 
 /// Overlay of the Special Ops modes (messages, alarm, flash, compass, turret heat, air strike panel).
@@ -46,7 +47,9 @@ class SpecialHud extends StatelessWidget {
               ),
             ),
           ),
-        if (s.kind == 0) _compass(s),
+        if (s.kind == 0 || s.kind == 3 || s.kind == 6) _compass(s),
+        if (s.kind == 3) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _shieldPanel(s))),
+        if (s.kind == 5 || s.kind == 6) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _machinePanel(s))),
         if (s.kind == 1) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _turretPanel(s))),
         if (s.kind == 2) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _airPanel(s))),
       ]),
@@ -91,6 +94,42 @@ class SpecialHud extends StatelessWidget {
           Text('${(dist / 10).round()} m', style: jp(12, color: col, shadows: const [Shadow(color: Colors.black, blurRadius: 4)])),
         ]),
       ),
+    );
+  }
+
+  // ───────── Riot Wall ─────────
+  Widget _shieldPanel(SpecialState s) {
+    final sd = kShields[s.loadout.clamp(0, kShields.length - 1).toInt()];
+    final broken = s.shieldBroken > 0;
+    final frac = s.shieldMax <= 0 ? 0.0 : (s.shieldHp / s.shieldMax).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: const Color(0xCC120A10), borderRadius: BorderRadius.circular(8), border: Border.all(color: broken ? const Color(0xFFFF4A4A) : Pal.goldDim)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('${sd.kanji}  ${sd.name}', style: jp(13, color: broken ? const Color(0xFFFF8A8A) : Pal.sakuraPale, shadows: const [])),
+        const SizedBox(height: 3),
+        SBar(frac: broken ? 0 : frac, color: broken ? const Color(0xFFFF2A2A) : (frac < 0.3 ? const Color(0xFFFF9A3A) : const Color(0xFF6AC8FF)), width: 220, height: 10),
+        Text(broken ? 'SHIELD BROKEN  ${s.shieldBroken.toStringAsFixed(1)} s' : 'Hold right mouse to raise  ·  it only covers the front', style: jp(10, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const [])),
+      ]),
+    );
+  }
+
+  // ───────── Mech Rampage / Tank Escort ─────────
+  Widget _machinePanel(SpecialState s) {
+    final isTank = s.kind == 6;
+    final name = isTank ? kTanks[tankIndexFor(g, g.player)].name : kSuits[suitIndexFor(g, g.player)].name;
+    final kanji = isTank ? kTanks[tankIndexFor(g, g.player)].kanji : kSuits[suitIndexFor(g, g.player)].kanji;
+    final p = g.player;
+    final frac = p.maxHp <= 0 ? 0.0 : (p.hp / p.maxHp).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: const Color(0xCC120A10), borderRadius: BorderRadius.circular(8), border: Border.all(color: Pal.goldDim)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('$kanji  $name', style: jp(13, color: Pal.sakuraPale, shadows: const [])),
+        const SizedBox(height: 3),
+        SBar(frac: frac, color: frac < 0.3 ? const Color(0xFFFF4A4A) : Pal.jade, width: 240, height: 10, label: Text('${p.hp.round()} / ${p.maxHp.round()}', style: jp(9, color: Colors.white, shadows: const []))),
+        Text(isTank ? 'Machine guns and cannon fire by themselves. Click: manual cannon.' : 'Your weapon never runs dry.', style: jp(10, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const [])),
+      ]),
     );
   }
 
@@ -233,7 +272,14 @@ class SpecialResult extends StatelessWidget {
               Text(win ? 'Mission accomplished' : 'The blossoms fall…', style: jp(22, color: Pal.sakura)),
               Text('${md.kanji}  ${md.name}  ·  ${g.world.map.name}', style: jp(14, color: Pal.goldDim, weight: FontWeight.w600)),
               const SizedBox(height: 14),
-              if (s.kind == 0) _row('Panels activated', '${s.activated} / ${s.panels.length}') else _row('Wave reached', '${sum?.wave ?? g.wave}'),
+              if (s.kind == 0)
+                _row('Panels activated', '${s.activated} / ${s.panels.length}')
+              else if (s.kind == 3 || s.kind == 6)
+                _row('Distance covered', '${sum?.wave ?? (s.progress * 100).round()} %')
+              else if (s.kind == 4)
+                _row('Vehicle', '${s.vHp.round()} / ${s.vMax.round()}')
+              else
+                _row('Wave reached', '${sum?.wave ?? g.wave}'),
               _row('Time', fmtTime(s.t)),
               _row('Zombies defeated', '${sum?.kills ?? g.kills}'),
               if (s.kind == 1) _row('Turret kills', '${s.turretKills}'),
@@ -254,6 +300,42 @@ class SpecialResult extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// Top-centre bar of Riot Wall, Road Rage Escape and Tank Escort.
+class GoalBar extends StatelessWidget {
+  final Game g;
+  const GoalBar({super.key, required this.g});
+
+  String _mmss(double t) {
+    final s = t.ceil().clamp(0, 99999).toInt();
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = g.sp!;
+    final md = kSpecialModes[g.cfg.special];
+    final isRoad = s.kind == 4;
+    final frac = isRoad ? (s.vMax <= 0 ? 0.0 : (s.vHp / s.vMax).clamp(0.0, 1.0)) : s.progress;
+    final title = isRoad ? '${md.kanji}  ESCAPE IN  ${_mmss(s.timeLeft)}' : '${md.kanji}  ${(s.progress * 100).round()} % TO THE DESTINATION';
+    return SamuraiPanel(
+      corners: false,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('${g.world.map.kanji}  ${g.world.map.name}  ·  ${kDiffs[g.cfg.diff].name}', style: jp(12, color: Pal.goldDim, weight: FontWeight.w600)),
+        Text(title, style: jp(18, color: isRoad && s.timeLeft < 30 ? const Color(0xFFFF8A8A) : Pal.sakura, spacing: 1)),
+        const SizedBox(height: 3),
+        SBar(
+            frac: frac,
+            color: isRoad ? (frac < 0.3 ? const Color(0xFFFF4A4A) : Pal.jade) : Pal.sakura,
+            width: 300,
+            height: 12,
+            label: Text(isRoad ? 'Vehicle  ${s.vHp.round()} / ${s.vMax.round()}' : 'Horde  ${g.zombies.length}', style: jp(10, color: Colors.white))),
+      ]),
     );
   }
 }

@@ -5,9 +5,9 @@ import 'net_link.dart';
 
 /// Multiplayer modes. Lone Wolf is deliberately NOT here: it stays a solo-only experience.
 class NetMode {
-  static const int campaign = 0, survival = 1, city = 2, panel = 3, turret = 4, air = 5;
-  static const List<String> names = ['Campaign', 'Survival Waves', 'Zombie City', 'Panel Siege', 'Turret Zone', 'Air Support'];
-  static const List<String> kanji = ['戦役', '出陣', '屍街', '制御盤', '銃塔地帯', '航空支援'];
+  static const int campaign = 0, survival = 1, city = 2, panel = 3, turret = 4, air = 5, riot = 6, road = 7, mech = 8, tank = 9;
+  static const List<String> names = ['Campaign', 'Survival Waves', 'Zombie City', 'Panel Siege', 'Turret Zone', 'Air Support', 'Riot Wall', 'Road Rage Escape', 'Mech Rampage', 'Tank Escort'];
+  static const List<String> kanji = ['戦役', '出陣', '屍街', '制御盤', '銃塔地帯', '航空支援', '盾壁', '走行防衛', '機甲', '戦車'];
   static const List<String> rules = [
     'Co-op: fight the campaign together',
     'Co-op: survive the waves together',
@@ -15,6 +15,10 @@ class NetMode {
     'Co-op: switch on every control panel, then reach the final point',
     'Co-op: hold the central zone with the overheating turrets',
     'Co-op: call air strikes together (watch the danger close)',
+    'Co-op: shields only, march to the far point',
+    'Co-op: defend the running vehicle until time is up',
+    'Co-op: combat suits against endless waves',
+    'Co-op: escort your tanks to the final point',
   ];
   static bool isCoop(int m) => m != city;
 }
@@ -75,7 +79,7 @@ class NetSession {
   // ───────────────────────── creating / joining ─────────────────────────
 
   static Future<NetSession> host({required bool online, required int mode, required String name, required int pick, required Msg setup}) async {
-    if (mode < 0 || mode > NetMode.air) throw ArgumentError('Lone Wolf has no multiplayer');
+    if (mode < 0 || mode > NetMode.tank) throw ArgumentError('Lone Wolf has no multiplayer');
     final link = online ? FirebaseLink() as NetLink : LanLink();
     final s = NetSession._(link, true, online, mode, name, pick);
     s.setup = setup;

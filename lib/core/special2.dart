@@ -1,0 +1,600 @@
+part of 'game.dart';
+
+// ───────────────────────── Special Ops round 8: Riot Wall (3), Road Rage Escape (4), Mech Rampage (5), Tank Escort (6) ─────────────────────────
+// Same engine as the other special modes (host simulates, guests mirror the snapshot).
+
+const List<(double, double)> _kSeatSlots = [(0.18, -0.2), (0.18, 0.2), (-0.12, -0.2), (-0.12, 0.2), (-0.38, -0.2), (-0.38, 0.2), (0.4, 0.0)];
+const List<double> _kRoadWidth = [760, 900, 640, 760];
+
+/// Suit used by a fighter in Mech Rampage (humans use the chosen suit, CPU allies cycle through the others).
+int suitIndexFor(Game g, Fighter f) {
+  final s = g.sp;
+  final base = s?.loadout ?? 0;
+  if (f is Ally && f.pid < 0) return ((base + 1 + math.max(0, g.allies.indexOf(f))) % kSuits.length).toInt();
+  return base.clamp(0, kSuits.length - 1).toInt();
+}
+
+/// Tank used by a fighter in Tank Escort.
+int tankIndexFor(Game g, Fighter f) {
+  final s = g.sp;
+  final base = s?.loadout ?? 0;
+  if (f is Ally && f.pid < 0) return ((base + 1 + math.max(0, g.allies.indexOf(f))) % kTanks.length).toInt();
+  return base.clamp(0, kTanks.length - 1).toInt();
+}
+
+extension SpecialGame2 on Game {
+  // ───────────────────────── shared helpers ─────────────────────────
+  Ability _zAbility(Zombie z) {
+    final s = sp;
+    if (s != null && s.kind == 3 && !z.d.boss && z.d.ab == Ability.none) return Ability.spit;
+    // Road Rage: the bikes and the tricycle breathe bad breath on the vehicle, cars and trucks ram it
+    if (s != null && s.kind == 4 && z.d.ab == Ability.none && (z.def == kRaiderBase || z.def >= kRaiderBase + 4)) return Ability.spit;
+    return z.d.ab;
+  }
+
+  bool _isShieldBroken() => isSpecial && sp!.kind == 3 && sp!.shieldBroken > 0;
+
+  double _shieldArcNow() => (isSpecial && sp!.kind == 3) ? kShields[sp!.loadout.clamp(0, kShields.length - 1).toInt()].arc + sp!.arcBonus : 1.35;
+
+  /// A parried hit wears the riot shield down; at zero it breaks for a few seconds.
+  void _riotDrain(double dmg) {
+    final s = sp!;
+    s.shieldHp -= 6 + dmg * 1.3;
+    _sfx('shield_hit', x: player.x, y: player.y, gap: 0.07, vol: 0.8);
+    if (s.shieldHp <= 0) {
+      s.shieldHp = 0;
+      s.shieldBroken = 3.5;
+      player.blocking = false;
+      _sfx('shield_break', gap: 0.3);
+      s.say('SHIELD BROKEN!  Lower it and wait', 2);
+    }
+  }
+
+  List<Fighter> _crewList() => <Fighter>[player, ...allies];
+
+  /// Blessings offered on level-up. Riot Wall has no ranged weapons and no coins, so those blessings never show there.
+  bool _upgradeAllowed(String id) {
+    if (isWolf && (id == 'ally' || id == 'allyregen')) return false;
+    final k = isSpecial ? this.sp!.kind : -1;
+    if (id.startsWith('rt_')) return k == 3;
+    if (k == 3 && const {'dmg', 'rate', 'reload', 'pierce', 'crit', 'coin', 'magnet'}.contains(id)) return false;
+    return true;
+  }
+
+  void _riotUpgrade(String id) {
+    final s = sp!;
+    switch (id) {
+      case 'rt_bulwark':
+        s.shieldMax *= 1.2;
+        s.shieldHp = math.min(s.shieldMax, s.shieldHp + s.shieldMax * 0.2);
+        break;
+      case 'rt_mend':
+        s.regenMul += 0.35;
+        break;
+      case 'rt_wide':
+        s.arcBonus += 0.12;
+        break;
+    }
+  }
+
+  /// Tanks, suits, shields and the road-rage gun are fixed loadouts: no weapon crates, no ammo crates.
+  bool _noWeaponLoot() {
+    if (!isSpecial) return false;
+    final k = this.sp!.kind;
+    return k == 3 || k == 4 || k == 5 || k == 6;
+  }
+
+  /// Riot Wall: CPU allies never attack. They stay close to the player and keep their shields facing the nearest zombie.
+  void _riotAllyMove(Ally a, int i, double dt) {
+    final ang = a.slot + time * 0.15;
+    final gx = player.x + math.cos(ang) * (95 + i * 14), gy = player.y + math.sin(ang) * (95 + i * 14);
+    final dg = distD(a.x, a.y, gx, gy);
+    var mx = 0.0, my = 0.0;
+    if (dg > 24) {
+      var mv = angleTo(a.x, a.y, gx, gy);
+      if (world.segmentBlocked(a.x, a.y, gx, gy)) {
+        final n = world.navPlayer.dirAt(a.x, a.y);
+        if (n != null) mv = n;
+      }
+      final boost = dg > 220 ? 1.3 : 1.0;
+      mx = math.cos(mv) * boost;
+      my = math.sin(mv) * boost;
+    }
+    final spd = 175 * a.def.speed;
+    a.x += mx * spd * dt;
+    a.y += my * spd * dt;
+    world.resolveCircle(a);
+    if (mx != 0 || my != 0) a.walkT += dt * 8;
+    Zombie? nz;
+    var nd = 900.0 * 900.0;
+    for (final z in zombies) {
+      if (z.dead || !z.active) continue;
+      final d2 = dist2(a.x, a.y, z.x, z.y);
+      if (d2 < nd) {
+        nd = d2;
+        nz = z;
+      }
+    }
+    a.face = nz != null ? angleTo(a.x, a.y, nz.x, nz.y) : (world.goalX >= a.x ? 0.0 : kPi);
+    a.target = null;
+    a.fireCd = 1;
+  }
+
+  List<int> _wlist(Fighter f) => f is Player ? f.weapons : (f as Ally).weapons;
+
+  void _setCur0(Fighter f) {
+    if (f is Player) {
+      f.cur = 0;
+    } else if (f is Ally) {
+      f.cur = 0;
+    }
+  }
+
+  /// Applies the loadout to every fighter that does not have it yet (also covers guests who join after the start).
+  void _ensureCrew() {
+    final s = sp!;
+    final crew = _crewList();
+    for (var i = 0; i < crew.length; i++) {
+      final f = crew[i];
+      if (s.ready.contains(f)) continue;
+      s.ready.add(f);
+      if (s.kind == 3) {
+        _wlist(f)
+          ..clear()
+          ..add(kRiotWeapon);
+        _setCur0(f);
+      } else if (s.kind == 4) {
+        final human = f is Player || (f is Ally && f.pid >= 0);
+        final gun = cfg.gun.clamp(0, kRiotWeapon - 1).toInt();
+        final w = (human || !kWeapons[gun].playerOnly) ? gun : 4;
+        _wlist(f)
+          ..clear()
+          ..add(w);
+        _setCur0(f);
+        if (f is Player) {
+          f.mag[w] = kWeapons[w].mag;
+        } else if (f is Ally) {
+          f.mag[w] = kWeapons[w].mag;
+        }
+      } else if (s.kind == 5) {
+        final sd = kSuits[suitIndexFor(this, f)];
+        final human = f is Player || (f is Ally && f.pid >= 0);
+        final w = human ? sd.weapon : sd.allyWeapon;
+        _wlist(f)
+          ..clear()
+          ..add(w);
+        _setCur0(f);
+        if (f is Player) {
+          f.maxHp = f.maxHp - kAvatars[f.avatar].hp + sd.hp;
+          f.hp = f.maxHp;
+          f.r = 11 * sd.scale;
+          f.speedMul *= sd.speed;
+          f.armor = math.min(0.7, f.armor + 0.15);
+          f.mag[w] = kWeapons[w].mag;
+        } else if (f is Ally) {
+          f.maxHp = sd.hp * 0.8;
+          f.hp = f.maxHp;
+          f.r = 11 * sd.scale;
+          f.mag[w] = kWeapons[w].mag;
+        }
+      } else if (s.kind == 6) {
+        final ti = tankIndexFor(this, f);
+        final td = kTanks[ti];
+        s.tanks[f] = TankSt(ti);
+        final human = f is Player || (f is Ally && f.pid >= 0);
+        final w = human ? kTankCannon : 16;
+        _wlist(f)
+          ..clear()
+          ..add(w);
+        _setCur0(f);
+        if (f is Player) {
+          f.maxHp = f.maxHp - kAvatars[f.avatar].hp + td.hp;
+          f.hp = f.maxHp;
+          f.r = td.radius;
+          f.speedMul *= td.speed / (190 * kAvatars[f.avatar].speed);
+          f.armor = math.max(f.armor, td.armor);
+          f.mag[w] = kWeapons[w].mag;
+        } else if (f is Ally) {
+          f.maxHp = td.hp * 0.85;
+          f.hp = f.maxHp;
+          f.r = td.radius * 0.9;
+          f.mag[w] = kWeapons[w].mag;
+        }
+      }
+    }
+  }
+
+  // ───────────────────────── setup ─────────────────────────
+  void _initSpecial2() {
+    final s = sp!;
+    final md = specialDef!;
+    bannerBoss = false;
+    bannerT = 3.6;
+    bannerTitle = md.kanji;
+    switch (s.kind) {
+      case 3:
+        final sd = kShields[s.loadout.clamp(0, kShields.length - 1).toInt()];
+        s.shieldMax = sd.hp;
+        s.shieldHp = sd.hp;
+        s.finalOpen = true;
+        bannerSub = 'REACH THE FAR POINT';
+        s.say('Hold right mouse to raise your shield. Keep it facing the breath!', 6);
+        _ensureCrew();
+        for (var i = 0; i < 14; i++) {
+          _spawnAhead(const [0, 1, 3, 4][rng.nextInt(4)]);
+        }
+        break;
+      case 4:
+        final vd = kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()];
+        s.vMax = vd.hp;
+        s.vHp = vd.hp;
+        s.timeLeft = vd.time;
+        s.vDist = 0;
+        final pos = world.loopAt(0);
+        s.vX = pos.$1;
+        s.vY = pos.$2;
+        s.vAng = pos.$3;
+        bannerSub = 'DEFEND THE ${vd.name.toUpperCase()}';
+        s.say('Shoot the raiders before they wreck your ride. Survive until time runs out!', 6);
+        coins += 120;
+        _ensureCrew();
+        _pinCrew();
+        break;
+      case 5:
+        bannerSub = 'MECH RAMPAGE';
+        _ensureCrew();
+        startWave(1);
+        break;
+      default:
+        final td = kTanks[s.loadout.clamp(0, kTanks.length - 1).toInt()];
+        s.finalOpen = true;
+        bannerSub = 'ESCORT THE ${td.name.toUpperCase()}';
+        s.say('Your tank fires on its own. Drive to the final point and do not let it be destroyed!', 6);
+        _ensureCrew();
+        for (var i = 0; i < 10; i++) {
+          _spawnAhead(_pickZombie(1.0));
+        }
+        break;
+    }
+    _sfx('wave_start', gap: 0.2);
+  }
+
+  void _updateSpecial2(double dt) {
+    final s = sp!;
+    switch (s.kind) {
+      case 3:
+        _updateRiot(dt);
+        break;
+      case 4:
+        _updateRoad(dt);
+        break;
+      case 5:
+        _updateMech(dt);
+        break;
+      default:
+        _updateTank(dt);
+        break;
+    }
+  }
+
+  // ───────────────────────── goal modes (Riot Wall, Tank Escort) ─────────────────────────
+  void _spawnAhead(int def) {
+    final base = world.goalX - player.x >= 0 ? 0.0 : kPi;
+    for (var i = 0; i < 14; i++) {
+      final back = rng.nextDouble() < 0.18;
+      final a = base + (back ? kPi : 0.0) + (rng.nextDouble() - 0.5) * 1.8;
+      final d = 650 + rng.nextDouble() * 650;
+      final x = player.x + math.cos(a) * d, y = player.y + math.sin(a) * d;
+      if (x < 80 || y < 80 || x > world.w - 80 || y > world.h - 80) continue;
+      if (world.circleBlocked(x, y, 26) || !world.reachableFromCenter(x, y)) continue;
+      _spawnZombie(def, x: x, y: y);
+      return;
+    }
+  }
+
+  void _goalDirector(double dt, bool riot) {
+    final s = sp!;
+    waveTime = 0;
+    final gx = world.goalX, gy = world.goalY;
+    if (s.startDist <= 0) s.startDist = math.max(1.0, distD(world.spawnX, world.spawnY, gx, gy));
+    s.progress = clampD(1 - distD(player.x, player.y, gx, gy) / s.startDist, 0, 1); // 100 % only when you stand on the destination
+    s.scale = (riot ? 1 + s.progress * 5 : 1 + s.progress * 8) + s.t / 220;
+    s.crowd = ((riot ? 45 : 36) + s.progress * (riot ? 130 : 110)).round().clamp(20, 190).toInt();
+    s.spawnAcc -= dt;
+    if (s.spawnAcc <= 0) {
+      s.spawnAcc = math.max(0.12, (riot ? 0.5 : 0.65) - s.progress * 0.3);
+      var n = 0;
+      while (n < 2 && zombies.length < s.crowd && zombies.length < Game.maxZombies - 6) {
+        _spawnAhead(riot ? const [0, 1, 3, 4][rng.nextInt(4)] : _pickZombie(scaleWave));
+        n++;
+        if (rng.nextDouble() < 0.5) break;
+      }
+    }
+    if (!riot && s.progress >= s.nextBoss && s.nextBoss <= 0.9 && zombies.length < Game.maxZombies - 6) {
+      s.nextBoss += 0.35;
+      _spawnAhead(kFirstBoss + rng.nextInt(4));
+      _toast('A boss blocks the road', 'Blast it!', '鬼', life: 3);
+    }
+    _goalCheck(dt);
+  }
+
+  void _goalCheck(double dt) {
+    final s = sp!;
+    final gx = world.goalX, gy = world.goalY;
+    final playerIn = !player.downed && distD(gx, gy, player.x, player.y) < 260;
+    var humansIn = true, cpuIn = true;
+    for (final a in allies) {
+      if (a.downed) continue;
+      final d = distD(gx, gy, a.x, a.y);
+      if (a.rin != null) {
+        if (d > 360) humansIn = false;
+      } else if (d > 560) {
+        cpuIn = false;
+      }
+    }
+    if (playerIn) {
+      s.finalHold += dt;
+    } else {
+      s.finalHold = math.max(0, s.finalHold - dt * 2);
+    }
+    if (playerIn && humansIn && (cpuIn || s.finalHold >= 5) && s.finalHold >= 1.5) {
+      _specialFinish(true);
+    }
+  }
+
+  // ───────────────────────── Riot Wall ─────────────────────────
+  void _updateRiot(double dt) {
+    final s = sp!;
+    _ensureCrew();
+    final sd = kShields[s.loadout.clamp(0, kShields.length - 1).toInt()];
+    if (s.shieldBroken > 0) {
+      s.shieldBroken -= dt;
+      if (s.shieldBroken <= 0) s.shieldHp = s.shieldMax * 0.5;
+    } else if (!player.blocking && s.shieldHp < s.shieldMax) {
+      s.shieldHp = math.min(s.shieldMax, s.shieldHp + sd.regen * s.regenMul * dt);
+    }
+    _goalDirector(dt, true);
+  }
+
+  // ───────────────────────── Road Rage Escape ─────────────────────────
+  void _pinCrew() {
+    final s = sp!;
+    final vd = kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()];
+    final ca = math.cos(s.vAng), sa = math.sin(s.vAng);
+    final crew = _crewList();
+    for (var i = 0; i < crew.length; i++) {
+      final slot = _kSeatSlots[i % _kSeatSlots.length];
+      final lx = slot.$1 * vd.len, ly = slot.$2 * vd.wid;
+      final f = crew[i];
+      f.x = s.vX + ca * lx - sa * ly;
+      f.y = s.vY + sa * lx + ca * ly;
+      f.vx = 0;
+      f.vy = 0;
+    }
+  }
+
+  int _pickRaider(double t) {
+    final r = rng.nextDouble();
+    if (t < 50) return kRaiderBase + const [0, 6, 4][rng.nextInt(3)];
+    if (t < 110) return kRaiderBase + const [0, 6, 4, 5, 1, 2][rng.nextInt(6)];
+    if (r < 0.14) return kRaiderBase + 3; // truck
+    return kRaiderBase + const [0, 1, 2, 4, 5, 6][rng.nextInt(6)];
+  }
+
+  void _updateRoad(double dt) {
+    final s = sp!;
+    waveTime = 0;
+    if (s.vHit > 0) s.vHit -= dt;
+    final vd = kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()];
+    if (s.explodeT >= 0) {
+      _roadExplode(dt);
+      return;
+    }
+    s.vDist += vd.speed * dt;
+    final finish = vd.speed * vd.time; // the escape gate is this far along the looping road
+    s.timeLeft = math.max(0, (finish - s.vDist) / vd.speed);
+    if (s.vDist >= finish) {
+      _specialFinish(true);
+      return;
+    }
+    final pos = world.loopAt(s.vDist);
+    s.vX = pos.$1;
+    s.vY = pos.$2;
+    s.vAng = pos.$3;
+    _pinCrew();
+    player.iframes = math.max(player.iframes, 0); // crew cannot be hurt directly, the vehicle takes the hits
+    // raiders arrive from behind (mostly) and ahead
+    s.rSpawn -= dt;
+    if (s.rSpawn <= 0) {
+      s.rSpawn = math.max(0.3, 2.3 - s.t / 110 - cfg.diff * 0.15);
+      final cap = (10 + s.t / 18 + cfg.diff * 3).round().clamp(10, 60).toInt();
+      if (zombies.length < cap && zombies.length < Game.maxZombies - 4) {
+        final off = -(800 + rng.nextDouble() * 700); // raiders only ever come from behind the vehicle
+        final lane = world.loopAt(s.vDist + off);
+        final rw = _kRoadWidth[cfg.smap.clamp(0, 3).toInt()];
+        final lat = (rng.nextDouble() - 0.5) * rw * 0.6;
+        final x = lane.$1 - math.sin(lane.$3) * lat, y = lane.$2 + math.cos(lane.$3) * lat;
+        _spawnZombie(_pickRaider(s.t), x: x, y: y);
+      }
+    }
+  }
+
+  void _vehicleHit(double dmg) {
+    final s = sp!;
+    if (s.explodeT >= 0) return;
+    final vd = kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()];
+    final d = dmg * (1 - vd.armor) * 1.1;
+    s.vHp -= d;
+    s.vHit = 0.2;
+    shake = math.max(shake, 0.35);
+    _sfx('veh_hit', x: s.vX, y: s.vY, gap: 0.1, vol: 0.8);
+    _text(s.vX + (rng.nextDouble() - .5) * 60, s.vY - 30, d.round().toString(), 0xFFFF6A6A, size: 14, life: 0.6);
+    if (s.vHp <= 0) {
+      s.vHp = 0;
+      _roadBlow();
+    }
+  }
+
+  void _vehicleRepair(double frac) {
+    final s = sp!;
+    s.vHp = math.min(s.vMax, s.vHp + s.vMax * frac);
+    _text(s.vX, s.vY - 40, 'REPAIR', 0xFF9CFFB0, size: 16, life: 1.0);
+  }
+
+  void _roadBlow() {
+    final s = sp!;
+    s.explodeT = 0;
+    shake = 1;
+    s.flashT = 0.5;
+    _sfx('veh_explode', x: s.vX, y: s.vY, gap: 0);
+    _sfx('air_boom', x: s.vX, y: s.vY, gap: 0);
+    for (var i = 0; i < 6; i++) {
+      final a = rng.nextDouble() * kTau, d = rng.nextDouble() * 90;
+      particles.explosion(s.vX + math.cos(a) * d, s.vY + math.sin(a) * d, 120 + rng.nextDouble() * 80);
+    }
+    _explode(s.vX, s.vY, 300, zDmg: 700, sDmg: 0);
+    for (final f in _crewList()) {
+      final a = rng.nextDouble() * kTau;
+      s.fly[f] = (math.cos(a) * (500 + rng.nextDouble() * 300), math.sin(a) * (500 + rng.nextDouble() * 300));
+      f.hitFlash = 0.5;
+    }
+    s.say('THE VEHICLE EXPLODED!', 3);
+  }
+
+  void _roadExplode(double dt) {
+    final s = sp!;
+    s.explodeT += dt;
+    for (final f in _crewList()) {
+      final v = s.fly[f];
+      if (v == null) continue;
+      f.x += v.$1 * dt;
+      f.y += v.$2 * dt;
+      f.face += dt * 14;
+      s.fly[f] = (v.$1 * 0.97, v.$2 * 0.97);
+    }
+    if (s.explodeT > 2.4) _specialFinish(false);
+  }
+
+  // ───────────────────────── Mech Rampage ─────────────────────────
+  void _updateMech(double dt) {
+    _ensureCrew();
+    for (final f in _crewList()) {
+      if (f.downed) continue;
+      if (f is Player) {
+        final wi = f.weapons[0];
+        f.mag[wi] = kWeapons[wi].mag;
+        f.reloadT = 0;
+      } else if (f is Ally && f.pid >= 0) {
+        final wi = f.weapons[0];
+        f.mag[wi] = kWeapons[wi].mag;
+        f.reloadT = 0;
+      }
+      _crush(f, 90, dt);
+    }
+  }
+
+  /// Heavy machines trample zombies they walk over.
+  void _crush(Fighter f, double dps, double dt) {
+    if (f.vx * f.vx + f.vy * f.vy < 300) return;
+    for (final z in zombies) {
+      if (z.dead || z.spawnT > 0) continue;
+      final rr = f.r + z.r;
+      if (dist2(f.x, f.y, z.x, z.y) < rr * rr) {
+        _hurtZombie(z, dps * dt * (1 + 0.04 * (scaleWave - 1)), math.atan2(z.y - f.y, z.x - f.x), shownByPlayer: f is Player, src: 1);
+      }
+    }
+  }
+
+  // ───────────────────────── Tank Escort ─────────────────────────
+  void _updateTank(double dt) {
+    final s = sp!;
+    _ensureCrew();
+    _goalDirector(dt, false);
+    for (final f in _crewList()) {
+      if (f.downed) continue;
+      final st = s.tanks[f];
+      if (st == null) continue;
+      final td = kTanks[st.type];
+      final moving = f.vx * f.vx + f.vy * f.vy > 100;
+      if (moving) {
+        var da = math.atan2(f.vy, f.vx) - st.bodyAng;
+        while (da > kPi) {
+          da -= kTau;
+        }
+        while (da < -kPi) {
+          da += kTau;
+        }
+        st.bodyAng += da * math.min(1.0, dt * 6);
+      }
+      s.bodyAng[f] = st.bodyAng;
+      st.mgCd -= dt;
+      st.cannonCd -= dt;
+      st.retarget -= dt;
+      st.flash = math.max(0, st.flash - dt * 5);
+      if (f is Player) {
+        f.mag[f.weapons[0]] = kWeapons[f.weapons[0]].mag;
+        f.reloadT = 0;
+      }
+      var tz = st.target;
+      if (tz != null && (tz.dead || distD(f.x, f.y, tz.x, tz.y) > td.mgRange + 40)) tz = null;
+      if (tz == null && st.retarget <= 0) {
+        st.retarget = 0.2;
+        Zombie? best;
+        var bd = td.mgRange * td.mgRange;
+        for (final z in zombies) {
+          if (z.dead || z.spawnT > 0) continue;
+          final d2 = dist2(f.x, f.y, z.x, z.y);
+          if (d2 < bd && !world.segmentBlocked(f.x, f.y, z.x, z.y)) {
+            bd = d2;
+            best = z;
+          }
+        }
+        tz = best;
+      }
+      st.target = tz;
+      if (tz != null) {
+        var shots = 0;
+        while (st.mgCd <= 0 && shots < 3 && !tz.dead) {
+          shots++;
+          st.mgCd += 1 / td.mgRate;
+          _tankMg(f, st, td, tz);
+        }
+        if (st.cannonCd <= 0 && (f is! Player || !input.fire) && distD(f.x, f.y, tz.x, tz.y) < 720) {
+          st.cannonCd = 1 / td.cannonRate;
+          _tankShell(f, st, td, tz);
+        }
+      }
+      _crush(f, 160, dt);
+    }
+  }
+
+  void _tankMg(Fighter f, TankSt st, TankDef td, Zombie z) {
+    final s = sp!;
+    final ang = math.atan2(z.y - f.y, z.x - f.x) + (rng.nextDouble() - .5) * 0.1;
+    final side = (st.mgAlt++ % 2 == 0) ? 1.0 : -1.0;
+    final mx = f.x + math.cos(ang) * f.r * 0.9 + math.cos(ang + kPi / 2) * side * 10;
+    final my = f.y + math.sin(ang) * f.r * 0.9 + math.sin(ang + kPi / 2) * side * 10;
+    final ex = z.x, ey = z.y;
+    _hurtZombie(z, td.mgDmg * (1 + 0.07 * (scaleWave - 1)), ang, shownByPlayer: f is Player, src: 0);
+    if (s.tracers.length < 36) s.tracers.add(SpTracer(mx, my, ex, ey, 0.06, 0xFFFFE08A));
+    _sfx('shoot_mg', x: f.x, y: f.y, gap: 0.07, vol: f is Player ? 0.45 : 0.22);
+  }
+
+  void _tankShell(Fighter f, TankSt st, TankDef td, Zombie z) {
+    final s = sp!;
+    final ang = math.atan2(z.y - f.y, z.x - f.x);
+    st.flash = 1;
+    if (s.tracers.length < 36) s.tracers.add(SpTracer(f.x + math.cos(ang) * f.r, f.y + math.sin(ang) * f.r, z.x, z.y, 0.1, 0xFFFFA040));
+    _explode(z.x, z.y, 105 + td.cannonDmg * 0.12, zDmg: td.cannonDmg * (1 + 0.07 * (scaleWave - 1)), sDmg: 0, byPlayer: f is Player, byWeapon: true);
+    _sfx('tank_fire', x: f.x, y: f.y, gap: 0.1, vol: 0.8);
+    shake = math.max(shake, 0.2);
+  }
+
+  void _tankWreck() {
+    for (final f in _crewList()) {
+      particles.explosion(f.x, f.y, 150);
+    }
+    shake = 1;
+    _sfx('veh_explode', gap: 0);
+  }
+}

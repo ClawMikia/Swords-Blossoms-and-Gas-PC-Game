@@ -12,6 +12,7 @@ import '../core/world.dart';
 import 'crosshair.dart';
 import 'ground.dart';
 import 'special_painter.dart';
+import 'special2_painter.dart';
 import 'sprites.dart';
 
 final Map<String, TextPainter> _tpCache = {};
@@ -142,9 +143,12 @@ class GamePainter extends CustomPainter {
       }
     }
 
+    if (g.isSpecial) drawSpecialUnits(canvas, g, view);
+    final hideBodies = g.isSpecial && g.sp != null && g.sp!.kind == 6;
+
     // allies
     for (final a in g.allies) {
-      if (!view.contains(Offset(a.x, a.y))) continue;
+      if (hideBodies || !view.contains(Offset(a.x, a.y))) continue;
       canvas.save();
       canvas.translate(a.x, a.y);
       drawAvatar(canvas, a.def,
@@ -166,13 +170,15 @@ class GamePainter extends CustomPainter {
     // laser sight
     final sx = p.x + math.cos(p.face) * 30, sy = p.y + math.sin(p.face) * 30;
     canvas.drawLine(Offset(sx, sy), Offset(sx + math.cos(p.face) * 90, sy + math.sin(p.face) * 90), strokeP(0x22FFE08A, 1.5));
-    canvas.save();
-    canvas.translate(p.x, p.y);
-    drawAvatar(canvas, p.def,
-        angle: p.face, walk: p.walkT, weapon: p.weaponId, flash: p.hitFlash, shield: p.shieldT > 0, swing: p.swingT / 0.22, swingDir: p.swingDir);
-    canvas.restore();
+    if (!hideBodies) {
+      canvas.save();
+      canvas.translate(p.x, p.y);
+      drawAvatar(canvas, p.def,
+          angle: p.face, walk: p.walkT, weapon: p.weaponId, flash: p.hitFlash, shield: p.shieldT > 0, swing: p.swingT / 0.22, swingDir: p.swingDir);
+      canvas.restore();
+    }
     glow(canvas, p.x, p.y - 22, 6, 0xFFFFE08A, alpha: 0.6);
-    if (p.blocking) {
+    if (p.blocking && !(g.isSpecial && g.sp != null && g.sp!.kind == 3)) {
       canvas.drawArc(Rect.fromCircle(center: Offset(p.x, p.y), radius: 34), p.face - 1.35, 2.7, false, strokeP(withAlpha(0xFFFFE08A, 0.55 + 0.25 * math.sin(g.clock * 12)), 5));
       canvas.drawArc(Rect.fromCircle(center: Offset(p.x, p.y), radius: 40), p.face - 1.1, 2.2, false, strokeP(0x44FFFFFF, 2));
     }

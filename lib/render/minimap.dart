@@ -8,6 +8,7 @@ import '../core/campaign.dart';
 import '../core/data.dart';
 import '../core/entities.dart';
 import '../core/game.dart';
+import '../core/special2_data.dart';
 import '../core/math.dart';
 import '../core/wolf_data.dart';
 import '../core/world.dart';
@@ -293,10 +294,22 @@ void _drawSpecialMarks(Canvas canvas, Game g, MiniGeom geo) {
     canvas.drawRect(Rect.fromCenter(center: p, width: 8, height: 8), fillP(pn.on ? 0xFF6FD08C : 0xFFFF5A5A));
     canvas.drawRect(Rect.fromCenter(center: p, width: 10, height: 10), strokeP(0xFFFFFFFF, 1));
   }
-  if (s.kind == 0 && w.hasGoal) {
+  if ((s.kind == 0 || s.kind == 3 || s.kind == 6) && w.hasGoal) {
     final p = geo.toMini(w.goalX, w.goalY);
     canvas.drawCircle(p, 8, fillP(s.finalOpen ? 0x996FD08C : 0x55888888));
     canvas.drawCircle(p, 10, strokeP(s.finalOpen ? 0xFF9CFFB0 : 0xFF888888, 1.6));
+  }
+  if (s.kind == 4 && w.loop.isNotEmpty) {
+    final vd = kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()];
+    final finish = vd.speed * vd.time;
+    if (finish - s.vDist < 4200) {
+      final gp = w.loopAt(finish);
+      final p = geo.toMini(gp.$1, gp.$2);
+      canvas.drawCircle(p, 8, fillP(0x99FFFFFF));
+      canvas.drawCircle(p, 10, strokeP(0xFF9CFFB0, 1.6));
+    }
+    final vp = geo.toMini(s.vX, s.vY);
+    canvas.drawRect(Rect.fromCenter(center: vp, width: 7, height: 4), fillP(0xFFFFE08A));
   }
   for (final k in s.strikes) {
     final p = geo.toMini(k.x, k.y);

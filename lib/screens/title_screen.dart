@@ -164,8 +164,8 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                     Appear(
                         delayMs: 1120,
                         child: SamuraiButton(
-                            label: 'Special Ops',
-                            kanji: '特殊',
+                            label: 'Blossom Trials',
+                            kanji: '試',
                             width: 300,
                             height: 64,
                             fontSize: 19,

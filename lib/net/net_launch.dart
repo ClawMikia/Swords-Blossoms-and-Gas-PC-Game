@@ -16,6 +16,8 @@ Msg netCfgOfGame(GameConfig c, {int? stage}) {
     'mode': c.special >= 0 ? NetMode.panel + c.special : (c.campaign >= 0 ? NetMode.campaign : NetMode.survival),
     'smap': c.smap,
     'acpu': c.airCpu ? 1 : 0,
+    'ld': c.loadout,
+    'gn': c.gun,
     'diff': c.diff,
     'map': c.map,
     'camp': c.campaign,
@@ -33,7 +35,7 @@ Widget buildNetScreen(NetSession s, Map<String, dynamic> cfg) {
     return CityScreen(CityConfig(s.myPick, _i(cfg['allies'], 2), _i(cfg['city']), diff), net: s);
   }
   if (mode >= NetMode.panel) {
-    return GameScreen(GameConfig(diff, s.myPick, 0, special: mode - NetMode.panel, smap: _i(cfg['smap']), airCpu: _i(cfg['acpu']) == 1), net: s);
+    return GameScreen(GameConfig(diff, s.myPick, 0, special: mode - NetMode.panel, smap: _i(cfg['smap']), loadout: _i(cfg['ld']), gun: _i(cfg['gn']), airCpu: _i(cfg['acpu']) == 1), net: s);
   }
   final camp = mode == NetMode.campaign ? _i(cfg['camp']) : -1;
   return GameScreen(GameConfig(diff, s.myPick, _i(cfg['map']), campaign: camp, stage: _i(cfg['stage'])), net: s);

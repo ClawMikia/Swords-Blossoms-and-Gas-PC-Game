@@ -33,6 +33,10 @@ const Map<String, _FileSfx> _fileMap = {
   'shoot_rifle': _FileSfx(_pistol, 1.0, 0.82), // no rifle file: deeper pistol
   'shoot_bow': _FileSfx(['pistol_1', 'pistol_2'], 0.7, 1.4),
   'shoot_shotgun': _FileSfx(['shotgun_1', 'shotgun_2'], 1.0, 1.0),
+  // the three new shotguns, one uploaded recording each
+  'shoot_shotgun_a': _FileSfx(['shotgun_new_1'], 1.0, 1.0),
+  'shoot_shotgun_b': _FileSfx(['shotgun_new_2'], 1.0, 1.0),
+  'shoot_shotgun_c': _FileSfx(['shotgun_new_3'], 1.0, 1.0),
   'shoot_smg': _FileSfx(_mg, 0.9, 1.0),
   // Arashi Machine Gun (M60) and Raiu Gatling (minigun) use their own recordings
   'shoot_mg': _FileSfx(['m60'], 1.0, 1.0),
@@ -94,7 +98,7 @@ class AudioService {
       final have = <String, String>{};
       final sdir = Directory('${dir.path}${Platform.pathSeparator}files');
       await sdir.create(recursive: true);
-      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun'}) {
+      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'shotgun_new_1', 'shotgun_new_2', 'shotgun_new_3', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun'}) {
         try {
           final bytes = await rootBundle.load('assets/sounds/$f.${_extOf(f)}');
           final file = File('${sdir.path}${Platform.pathSeparator}$f.${_extOf(f)}');

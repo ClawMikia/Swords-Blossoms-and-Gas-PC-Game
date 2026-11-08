@@ -772,11 +772,12 @@ extension WolfGame on Game {
   bool _blockCheck(double sx, double sy) {
     final p = player;
     if (!p.blocking) return false;
-    return angleDiff(p.face, angleTo(p.x, p.y, sx, sy)).abs() < 1.35;
+    return angleDiff(p.face, angleTo(p.x, p.y, sx, sy)).abs() < _shieldArcNow();
   }
 
-  void _guardParry(double sx, double sy, {Zombie? z}) {
+  void _guardParry(double sx, double sy, {Zombie? z, double dmg = 10}) {
     final p = player;
+    if (isSpecial && this.sp!.kind == 3) _riotDrain(dmg);
     final a = angleTo(p.x, p.y, sx, sy);
     particles.impact(p.x + math.cos(a) * 22, p.y + math.sin(a) * 22, a, 0xFFFFE08A);
     _sfx('impact', x: p.x, y: p.y, gap: 0.08, vol: 0.8);

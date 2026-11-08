@@ -55,6 +55,45 @@ class World {
   final List<(double, double, double, double)> buildings = []; // decorative big blocks (x, y, w, h)
   bool inZone(double x, double y) => hasZone && x > zoneX0 && x < zoneX1 && y > zoneY0 && y < zoneY1;
 
+  // Road Rage: closed loop road (clockwise polyline) that the vehicle follows
+  final List<(double, double)> loop = [];
+  final List<double> loopCum = [];
+  double loopLen = 0;
+
+  void _setLoop(List<(double, double)> pts) {
+    loop
+      ..clear()
+      ..addAll(pts);
+    loopCum.clear();
+    var c = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      loopCum.add(c);
+      final a = pts[i], b = pts[(i + 1) % pts.length];
+      c += distD(a.$1, a.$2, b.$1, b.$2);
+    }
+    loopLen = c;
+  }
+
+  /// Position and heading at [d] pixels along the loop (wraps around forever).
+  (double, double, double) loopAt(double d) {
+    if (loop.isEmpty) return (spawnX, spawnY, 0);
+    var m = d % loopLen;
+    if (m < 0) m += loopLen;
+    var i = loop.length - 1;
+    for (var k = 0; k < loop.length; k++) {
+      final end = k + 1 < loop.length ? loopCum[k + 1] : loopLen;
+      if (m < end) {
+        i = k;
+        break;
+      }
+    }
+    final a = loop[i], b = loop[(i + 1) % loop.length];
+    final segEnd = i + 1 < loop.length ? loopCum[i + 1] : loopLen;
+    final segLen = segEnd - loopCum[i];
+    final t = segLen > 0 ? (m - loopCum[i]) / segLen : 0.0;
+    return (a.$1 + (b.$1 - a.$1) * t, a.$2 + (b.$2 - a.$2) * t, math.atan2(b.$2 - a.$2, b.$1 - a.$1));
+  }
+
   // Lone Wolf extras: territory compound, gates, flag homes / scroll spots / checkpoints, planted-flag slots, exit torii
   bool hasTerritory = false, hasGoal = false;
   double terrX0 = 0, terrY0 = 0, terrX1 = 0, terrY1 = 0, goalX = 0, goalY = 0, bannerX = 0, bannerY = 0;
@@ -90,6 +129,9 @@ class World {
       hasZone = false;
       turretSpots.clear();
       buildings.clear();
+      loop.clear();
+      loopCum.clear();
+      loopLen = 0;
       gates.clear();
       spots.clear();
       slots.clear();
@@ -529,9 +571,71 @@ class World {
       _siegeLayout(rng, v);
     } else if (mode == 1) {
       _turretLayout(rng, v);
-    } else {
+    } else if (mode == 2) {
       _airLayout(rng, v);
+    } else if (mode == 3) {
+      _longLayout(rng, v, false);
+    } else if (mode == 4) {
+      _roadLayout(rng, v);
+    } else if (mode == 5) {
+      _airLayout(rng, v); // open arena for the mech suits (same shapes, different look)
+      spawnX = cx;
+      spawnY = cy;
+    } else {
+      _longLayout(rng, v, true);
     }
+  }
+
+  /// Long west-to-east road (Riot Wall and Tank Escort): obstacles hang from the top / bottom edge so a lane always stays open.
+  void _longLayout(math.Random rng, int v, bool tank) {
+    spawnX = 320;
+    spawnY = h / 2;
+    goalX = w - 340;
+    goalY = h / 2;
+    hasGoal = true;
+    _reserveAround(spawnX, spawnY, 300);
+    _reserveAround(goalX, goalY, 340);
+    final minH = h * 0.2, maxH = h * (tank ? 0.36 : 0.4);
+    var x = 1100.0;
+    var top = true;
+    while (x < w - 1400) {
+      final len = 380 + rng.nextDouble() * 420;
+      final th = minH + rng.nextDouble() * (maxH - minH);
+      switch (v) {
+        case 0: // highway wrecks
+          _block(x, top ? wt : h - wt - th, len, th);
+          break;
+        case 1: // shop fronts on both sides
+          _block(x, wt, len, th * 0.8);
+          _block(x, h - wt - th * 0.8, len, th * 0.8);
+          break;
+        case 2: // metro: thin teeth plus pillars in the lane
+          _block(x, top ? wt : h - wt - th * 0.7, len * 0.6, th * 0.7);
+          walls.add(WallSeg(x + len * 0.5, h / 2 - 60 + (rng.nextDouble() - .5) * h * 0.3, 120, 120));
+          break;
+        default: // border: sandbag lines
+          walls.add(WallSeg(x, wt + 120 + rng.nextDouble() * (h - 2 * wt - 380), len * 0.9, 44));
+          if (rng.nextBool()) _block(x + len, top ? wt : h - wt - th * 0.5, len * 0.4, th * 0.5);
+          break;
+      }
+      top = !top;
+      x += len + 520 + rng.nextDouble() * 520;
+    }
+  }
+
+  /// Road Rage: a ring road around a solid island. The vehicle follows [loop] forever.
+  void _roadLayout(math.Random rng, int v) {
+    final rw = const [760.0, 900.0, 640.0, 760.0][v];
+    final l = wt + rw / 2, r = w - wt - rw / 2, t = wt + rw / 2, b = h - wt - rw / 2;
+    final cr = math.min(rw * 0.9, 620.0);
+    _setLoop([(l + cr, t), (r - cr, t), (r, t + cr), (r, b - cr), (r - cr, b), (l + cr, b), (l, b - cr), (l, t + cr)]);
+    spawnX = loop[0].$1;
+    spawnY = loop[0].$2;
+    _block(wt + rw, wt + rw, w - 2 * (wt + rw), h - 2 * (wt + rw)); // the island
+    _reserve(wt, wt, w - wt, wt + rw);
+    _reserve(wt, h - wt - rw, w - wt, h - wt);
+    _reserve(wt, wt, wt + rw, h - wt);
+    _reserve(w - wt - rw, wt, w - wt, h - wt);
   }
 
   void _siegeLayout(math.Random rng, int v) {

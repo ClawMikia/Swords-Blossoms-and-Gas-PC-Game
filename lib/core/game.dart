@@ -5,6 +5,7 @@ import 'data.dart';
 import 'dojo_extra.dart';
 import 'quests.dart';
 import 'special_data.dart';
+import 'special2_data.dart';
 import 'entities.dart';
 import 'math.dart';
 import 'particles.dart';
@@ -16,6 +17,7 @@ part 'wolf.dart';
 part 'arsenal.dart';
 part 'net_game.dart';
 part 'special.dart';
+part 'special2.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
@@ -26,7 +28,9 @@ class GameConfig {
   final int special; // >= 0: Special Ops mode (0 Panel Siege, 1 Turret Zone, 2 Air Support); smap picks one of its 4 maps
   final int smap;
   final bool airCpu; // Air Support: true = the CPU pilot flies the strikes
-  const GameConfig(this.diff, this.avatar, this.map, {this.campaign = -1, this.stage = 0, this.wolf = -1, this.special = -1, this.smap = 0, this.airCpu = false});
+  final int loadout; // Blossom Trials: chosen shield / vehicle / combat suit / tank
+  final int gun; // Road Rage Escape: the one ranged weapon everybody carries (index in kWeapons)
+  const GameConfig(this.diff, this.avatar, this.map, {this.campaign = -1, this.stage = 0, this.wolf = -1, this.special = -1, this.smap = 0, this.airCpu = false, this.loadout = 0, this.gun = 0});
 }
 
 class RunSummary {
@@ -158,7 +162,7 @@ class Game {
     _applyDojoExtra(p);
     _qBaseRevives = save.revives;
     _qBaseHordes = save.hordes;
-    if (isSpecial) sp = SpecialState(cfg.special, airCpu: cfg.airCpu);
+    if (isSpecial) sp = SpecialState(cfg.special, airCpu: cfg.airCpu, loadout: cfg.loadout);
     p.weapons.add(0);
     if (a.startWeapon != 0) p.weapons.add(a.startWeapon);
     p.cur = p.weapons.length - 1;
@@ -899,7 +903,7 @@ class Game {
   }
 
   void _openLevelUp() {
-    final opts = [for (final u in kUpgrades) if ((stacks[u.id] ?? 0) < u.max && !(isWolf && (u.id == 'ally' || u.id == 'allyregen'))) u.id]..shuffle(rng);
+    final opts = [for (final u in kUpgrades) if ((stacks[u.id] ?? 0) < u.max && _upgradeAllowed(u.id)) u.id]..shuffle(rng);
     upgradeChoices = opts.take(3).toList();
     if (upgradeChoices.isEmpty) {
       pendingLevel = 0;
@@ -958,6 +962,9 @@ class Game {
         break;
       case 'allyregen':
         allyRegen += 1.2;
+        break;
+      default:
+        if (id.startsWith('rt_')) _riotUpgrade(id);
         break;
     }
     particles.petalBurst(p.x, p.y, 14, 0xFFFFC2D1);
@@ -1387,11 +1394,11 @@ class Game {
       my /= len;
     }
     p.face = math.atan2(aimY - p.y, aimX - p.x);
-    p.blocking = input.block && p.weapon.special == 3 && p.dashT <= 0;
+    p.blocking = input.block && p.weapon.special == 3 && p.dashT <= 0 && !_isShieldBroken();
 
     if (input.dashPressed) {
       input.dashPressed = false;
-      if (p.dashCd <= 0) {
+      if (p.dashCd <= 0 && !(isSpecial && this.sp!.kind >= 4)) {
         p.dashT = 0.18;
         p.dashCd = (p.weapon.special == 2 ? 0.85 : 1.3) * dashCdMul;
         p.iframes = 0.25;
@@ -1812,7 +1819,7 @@ class Game {
           final p = player;
           if (dist2(b.x, b.y, p.x, p.y) < (p.r + 6) * (p.r + 6)) {
             if (_blockCheck(b.x - b.vx * 0.03, b.y - b.vy * 0.03)) {
-              _guardParry(b.x, b.y);
+              _guardParry(b.x, b.y, dmg: b.dmg);
               b.hostile = false;
               b.fromPlayer = true;
               b.vx = -b.vx * 1.15;
@@ -2016,7 +2023,7 @@ class Game {
     final d = z.d;
     final r = rng.nextDouble();
     if (d.boss) {
-      pickups.add(Pickup(6, z.x, z.y, 0, 40, 0));
+      if (!_noWeaponLoot()) pickups.add(Pickup(6, z.x, z.y, 0, 40, 0));
       pickups.add(Pickup(1, z.x + 24, z.y, 60, 40, 1));
       for (var i = 0; i < 8; i++) {
         pickups.add(Pickup(0, z.x + (rng.nextDouble() - .5) * 90, z.y + (rng.nextDouble() - .5) * 90, 12 + scaleWave.round(), 40, i * .7));
@@ -2030,8 +2037,8 @@ class Game {
     } else if (r < 0.61) {
       pickups.add(Pickup(2 + rng.nextInt(4), z.x, z.y, 0, 20, 0));
     } else if (r < 0.625) {
-      pickups.add(Pickup(6, z.x, z.y, 0, 25, 0));
-    } else if (r < 0.655 && !isCampaign && ownsLimited) {
+      if (!_noWeaponLoot()) pickups.add(Pickup(6, z.x, z.y, 0, 25, 0));
+    } else if (r < 0.655 && !isCampaign && ownsLimited && !_noWeaponLoot()) {
       pickups.add(Pickup(8, z.x, z.y, 0, 25, 0));
     }
     if (pickups.length > 260) pickups.removeRange(0, pickups.length - 260);
@@ -2039,6 +2046,14 @@ class Game {
 
   void _hurtSurvivor(Fighter f, double dmg, {bool poison = false}) {
     if (f.downed) return;
+    if (isSpecial) {
+      final k = this.sp!.kind;
+      if (k == 4) {
+        _vehicleHit(dmg); // Road Rage: the vehicle takes every hit, the crew is safe until it explodes
+        return;
+      }
+      if (k == 3 && f is Ally) dmg *= 0.4; // allies hold their riot shields up
+    }
     if (f is Ally && f.shieldT > 0) return;
     if (f is Player) {
       if (f.shieldT > 0 || f.iframes > 0 || f.dashT > 0) return;
@@ -2339,23 +2354,27 @@ class Game {
       }
     }
     // abilities
-    switch (d.ab) {
+    switch (_zAbility(z)) {
       case Ability.bell:
         if (_bellTick(z, dt, dist, dir)) return;
         break;
       case Ability.spit:
-        if (dist < 230) {
+        final riotM = isSpecial && this.sp!.kind == 3; // Riot Wall: every zombie fires long-range bad breath waves
+        final roadM = isSpecial && this.sp!.kind == 4; // Road Rage: bike raiders breathe on the vehicle from behind
+        if (dist < (riotM ? 330 : (roadM ? 200 : 230))) {
           mvAng = dir + kPi;
           sp *= 0.7;
-        } else if (dist < 340 && z.hasLos) {
+        } else if (dist < (riotM ? 520 : (roadM ? 260 : 340)) && z.hasLos) {
           sp = 0;
         }
-        if (dist < 560 && z.hasLos && z.abCd <= 0) {
-          z.abCd = 3.0 + rng.nextDouble() * 1.5;
+        if (dist < (riotM ? 900 : (roadM ? 760 : 560)) && z.hasLos && z.abCd <= 0) {
+          z.abCd = riotM ? 2.4 + rng.nextDouble() * 1.2 : (roadM ? 1.8 + rng.nextDouble() * 1.0 : 3.0 + rng.nextDouble() * 1.5);
           z.swing = 1;
-          final spd = 330.0;
-          bullets.add(Bullet(z.x, z.y, math.cos(dir) * spd, math.sin(dir) * spd, z.dmg * 0.6, clampD(dist / spd, 0.3, 1.8), 0, 0, true,
-              9, 0xFF8AD94A, 7, false, false));
+          final spd = roadM ? 560.0 : 330.0;
+          for (final da in (riotM ? const [-0.14, 0.0, 0.14] : const [0.0])) {
+            bullets.add(Bullet(z.x, z.y, math.cos(dir + da) * spd, math.sin(dir + da) * spd, z.dmg * (riotM ? 0.45 : (roadM ? 0.9 : 0.6)), clampD(dist / spd, 0.3, riotM ? 2.8 : 1.8), 0, 0, true,
+                9, 0xFF8AD94A, riotM ? 9.0 : 7.0, false, false));
+          }
           _sfx('spit', x: z.x, y: z.y, gap: 0.1, vol: 0.7);
         }
         break;
@@ -2429,7 +2448,7 @@ class Game {
         return;
       }
       if (tgt is Player && _blockCheck(z.x, z.y)) {
-        _guardParry(z.x, z.y, z: z);
+        _guardParry(z.x, z.y, z: z, dmg: z.dmg);
         return;
       }
       _hurtSurvivor(tgt, z.dmg, poison: true);
@@ -2712,6 +2731,10 @@ class Game {
       _tickPoison(a, dt);
       if (a.downed) continue;
       a.hp = math.min(a.maxHp, a.hp + allyRegen * dt);
+      if (isSpecial && this.sp!.kind == 3) {
+        _riotAllyMove(a, i, dt); // Riot Wall: allies only escort the player and hold their shields up
+        continue;
+      }
 
       a.switchCd -= dt;
       // horde on the map: drop melee weapons right away, ranged only until it is over
@@ -2946,6 +2969,7 @@ class Game {
         break;
       case 1:
         p.hp = math.min(p.maxHp, p.hp + math.max(25, p.maxHp * 0.3) * healMul);
+        if (isSpecial && this.sp!.kind == 4) _vehicleRepair(0.22);
         particles.heal(p.x, p.y);
         _text(p.x, p.y - 26, '+HP', 0xFF9CFFB0, size: 15, life: 1);
         _sfx('pickup', gap: 0.05);
