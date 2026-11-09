@@ -81,18 +81,27 @@ class _TitleScreenState extends State<TitleScreen>
       context: context,
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent,
+        alignment: Alignment.center,
         child: SamuraiPanel(
           width: 440,
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text('Leave the game?', style: jp(26, color: Pal.gold)),
+              SizedBox(
+                width: double.infinity,
+                child: Text('Leave the game?', style: jp(26, color: Pal.gold), textAlign: TextAlign.center),
+              ),
               const SizedBox(height: 12),
-              Text(
-                'Are you sure you want to quit?',
-                textAlign: TextAlign.center,
-                style: jp(17, color: Pal.paper, weight: FontWeight.w500),
+              SizedBox(
+                width: double.infinity,
+                child: Text(
+                  'Are you sure you want to quit?',
+                  textAlign: TextAlign.center,
+                  style: jp(17, color: Pal.paper, weight: FontWeight.w500),
+                ),
               ),
               const SizedBox(height: 24),
               Wrap(
