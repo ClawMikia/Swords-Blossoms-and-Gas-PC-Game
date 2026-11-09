@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../app.dart';
 import '../platform/display.dart';
@@ -26,31 +28,111 @@ class TitleScreen extends StatefulWidget {
   State<TitleScreen> createState() => _TitleScreenState();
 }
 
-class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin {
+class _TitleScreenState extends State<TitleScreen>
+    with TickerProviderStateMixin, WindowListener {
   late final AnimationController _intro = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600))..forward();
   late final AnimationController _loop = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
 
   static const String _title = 'S.A.O';
+  bool _confirmingLeave = false;
+
+  bool get _hasDesktopWindow =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   @override
   void initState() {
     super.initState();
     App.audio.playMusic(0);
+    if (_hasDesktopWindow) {
+      windowManager.addListener(this);
+      unawaited(windowManager.setPreventClose(true));
+    }
   }
 
   @override
   void dispose() {
+    if (_hasDesktopWindow) {
+      windowManager.removeListener(this);
+    }
     _intro.dispose();
     _loop.dispose();
     super.dispose();
   }
 
-  void _go(Widget page) => Navigator.of(context).push(shojiRoute(page)).then((_) {
-        if (mounted) {
-          App.audio.playMusic(0);
-          setState(() {});
-        }
-      });
+  void _go(Widget page) async {
+    if (_hasDesktopWindow) await windowManager.setPreventClose(false);
+    if (!mounted) return;
+    Navigator.of(context).push(shojiRoute(page)).then((_) async {
+      if (mounted) {
+        if (_hasDesktopWindow) await windowManager.setPreventClose(true);
+        App.audio.playMusic(0);
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void onWindowClose() => _confirmLeave();
+
+  Future<void> _confirmLeave() async {
+    if (!mounted || _confirmingLeave) return;
+    _confirmingLeave = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: SamuraiPanel(
+          width: 440,
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Leave the game?', style: jp(26, color: Pal.gold)),
+              const SizedBox(height: 12),
+              Text(
+                'Are you sure you want to quit?',
+                textAlign: TextAlign.center,
+                style: jp(17, color: Pal.paper, weight: FontWeight.w500),
+              ),
+              const SizedBox(height: 24),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  SamuraiButton(
+                    label: 'Stay',
+                    kanji: '戻',
+                    width: 150,
+                    height: 48,
+                    fontSize: 17,
+                    onTap: () => Navigator.of(dialogContext).pop(false),
+                  ),
+                  SamuraiButton(
+                    label: 'Leave',
+                    kanji: '退出',
+                    width: 150,
+                    height: 48,
+                    fontSize: 17,
+                    onTap: () => Navigator.of(dialogContext).pop(true),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _confirmingLeave = false;
+    if (leave == true) {
+      if (_hasDesktopWindow) {
+        await windowManager.setPreventClose(false);
+        await windowManager.close();
+      } else {
+        exit(0);
+      }
+    }
+  }
 
   Widget _titleLetters() {
     final chars = _title.split('');
@@ -266,7 +348,7 @@ class _TitleScreenState extends State<TitleScreen> with TickerProviderStateMixin
                               height: 64,
                               fontSize: 19,
                               hotkey: LogicalKeyboardKey.digit9,
-                              onTap: () => exit(0))),
+                              onTap: _confirmLeave)),
                     ],
                   ],
                 ),
