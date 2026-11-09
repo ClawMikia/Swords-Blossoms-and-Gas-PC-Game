@@ -153,9 +153,13 @@ class AboutScreen extends StatelessWidget {
         'Left 4 Dead 2',
         'Back 4 Blood',
         'Call of Duty Zombies games',
+        'Call of Duty: Modern Warfare 2 (2009)',
+        'Call of Duty: Advanced Warfare',
+        'Call of Duty: Mobile',
         'The Walking Dead games',
         'Spec Ops game modes from some Call of Duty games',
         'Grand Theft Auto games',
+        'Resident Evil 5',
       ], kanji: '源'),
     ]);
   }
