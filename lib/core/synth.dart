@@ -552,8 +552,8 @@ Map<String, Uint8List> _buildSfx(_S s) {
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0][kind];
-  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0, 96.0][kind];
+  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
@@ -586,6 +586,29 @@ Uint8List _music(_S s, int kind) {
       s.sweep(b, bar * 16 * spb + 12 * spb, spb * 3, 760, 520, 0.07, decay: 1.2, wave: 2, vib: 0.01);
     }
     s.gong(b, 0, 0.35, base: 55.0, dur: 3.5);
+  } else if (kind == 12) {
+    // Iron Escort: a slow convoy march. Engine drone, marching snare, steady kick, brass swells, a lone flute line
+    const line = [0, 2, 4, 2, 5, 4, 2, 0];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      s.taiko(b, t, 0.9, pitch: 0.6);
+      if (i % 2 == 1) {
+        for (var h = 0; h < 3; h++) {
+          s.burst(b, t + h * spb / 6, 0.05, 0.26 - h * 0.05, decay: 44, smooth: 0.3); // snare roll
+        }
+      }
+      if (i % 8 == 0) {
+        for (final c in const [0, 2, 4]) {
+          s.sweep(b, t, spb * 7.6, _yo[c] * 0.5, _yo[c] * 0.503, 0.07, decay: 0.25, wave: 1, vib: 0.01);
+        }
+        s.gong(b, t, 0.35, base: 65.4, dur: 3.2);
+      }
+      if (i % 4 == 0) s.pluck(b, t, _yo[line[(i ~/ 4) % 8]], 1.4, 0.7, decay: 0.997, bright: 0.4);
+    }
+    for (var bar = 0; bar < 4; bar++) {
+      s.sweep(b, bar * 8 * spb, spb * 8, 52.0, 52.5, 0.12, decay: 0.2, wave: 1, vib: 0.02); // engine drone
+      s.flute(b, bar * 8 * spb + 4 * spb, _yo[(bar * 2) % 6 + 2], 3 * spb, 0.22);
+    }
   } else if (kind == 8) {
     // Riot Wall: slow, heavy shield-wall march. Taiko on every beat, low horn drone, metallic shield clangs
     for (var i = 0; i < beats; i++) {
@@ -804,7 +827,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 12; i++) {
+  for (var i = 0; i < 13; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;

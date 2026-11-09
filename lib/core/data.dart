@@ -297,6 +297,12 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('rt_bulwark', 'Bulwark Spirit', '盾', '+20% shield durability', 5),
   UpgradeDef('rt_mend', 'Quick Mending', '修', '+35% shield recovery speed', 5),
   UpgradeDef('rt_wide', 'Wide Guard', '幅', 'Shield covers a wider arc', 4),
+  // Road Rage Escape only (rd_ ids)
+  UpgradeDef('rd_plating', 'Reinforced Plating', '装', '+80 vehicle max HP and repair 80', 6),
+  UpgradeDef('rd_repair', 'Field Repairs', '繕', 'Repair the vehicle by 12% max HP', 6),
+  UpgradeDef('rd_armor', 'Armor Bracing', '鎧', '-10% damage the vehicle takes', 5),
+  UpgradeDef('rd_turbo', 'Turbo Engine', '機', '+8% vehicle speed (shorter trip)', 5),
+  UpgradeDef('rd_ram', 'Spiked Ram', '衝', 'Vehicle rams harder and shakes off raiders', 4),
 ];
 
 // ───────────────────────── Dojo (permanent) ─────────────────────────

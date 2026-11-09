@@ -92,7 +92,7 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
   Widget build(BuildContext context) {
     final md = kSpecialModes[mode];
     final mp = specialMap(mode, map);
-    final timed = mode == 0 || mode == 3 || mode == 6; // clear-time record
+    final timed = mode == 0 || mode == 3 || mode == 6 || mode == 7; // clear-time record
     final best = timed ? (App.save.spec['t$mode-$map'] ?? 0) : App.save.specBest(mode, map);
     return KeyNav(
       keys: {

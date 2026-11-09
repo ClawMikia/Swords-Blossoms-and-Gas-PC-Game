@@ -964,7 +964,11 @@ class Game {
         allyRegen += 1.2;
         break;
       default:
-        if (id.startsWith('rt_')) _riotUpgrade(id);
+        if (id.startsWith('rt_')) {
+          _riotUpgrade(id);
+        } else if (id.startsWith('rd_')) {
+          _roadUpgrade(id);
+        }
         break;
     }
     particles.petalBurst(p.x, p.y, 14, 0xFFFFC2D1);
@@ -1816,6 +1820,20 @@ class Game {
           break;
         }
         if (b.hostile) {
+          // Road Rage: unlimited-range breath damages the vehicle when it reaches it
+          if (isSpecial && this.sp!.kind == 4 && this.sp!.explodeT < 0) {
+            final vs = this.sp!;
+            final vd = kVehicles[vs.loadout.clamp(0, kVehicles.length - 1).toInt()];
+            final dx = b.x - vs.vX, dy = b.y - vs.vY;
+            final ca = math.cos(vs.vAng), sa = math.sin(vs.vAng);
+            final lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+            if (lx.abs() < vd.len * 0.5 + b.size && ly.abs() < vd.wid * 0.5 + b.size) {
+              _vehicleHit(b.dmg);
+              _spawnCloud(b.x, b.y, b.dmg);
+              dead = true;
+              break;
+            }
+          }
           final p = player;
           if (dist2(b.x, b.y, p.x, p.y) < (p.r + 6) * (p.r + 6)) {
             if (_blockCheck(b.x - b.vx * 0.03, b.y - b.vy * 0.03)) {
@@ -1837,6 +1855,10 @@ class Game {
           }
           for (final a in allies) {
             if (!a.downed && dist2(b.x, b.y, a.x, a.y) < (a.r + 6) * (a.r + 6)) {
+              if (isSpecial && this.sp!.kind == 3) {
+                _riotBounceBullet(b, a); // Riot Wall: allies bounce every breath wave back as well
+                break;
+              }
               _hurtSurvivor(a, b.dmg * 0.5, poison: true);
               _spawnCloud(b.x, b.y, b.dmg);
               dead = true;
@@ -2053,6 +2075,7 @@ class Game {
         return;
       }
       if (k == 3 && f is Ally) dmg *= 0.4; // allies hold their riot shields up
+      if (k == 7 && f is Ally && identical(f, this.sp!.tankAlly)) dmg *= 1 - kTanks[this.sp!.loadout.clamp(0, kTanks.length - 1).toInt()].armor;
     }
     if (f is Ally && f.shieldT > 0) return;
     if (f is Player) {
@@ -2361,21 +2384,33 @@ class Game {
       case Ability.spit:
         final riotM = isSpecial && this.sp!.kind == 3; // Riot Wall: every zombie fires long-range bad breath waves
         final roadM = isSpecial && this.sp!.kind == 4; // Road Rage: bike raiders breathe on the vehicle from behind
-        if (dist < (riotM ? 330 : (roadM ? 200 : 230))) {
-          mvAng = dir + kPi;
-          sp *= 0.7;
-        } else if (dist < (riotM ? 520 : (roadM ? 260 : 340)) && z.hasLos) {
-          sp = 0;
-        }
-        if (dist < (riotM ? 900 : (roadM ? 760 : 560)) && z.hasLos && z.abCd <= 0) {
-          z.abCd = riotM ? 2.4 + rng.nextDouble() * 1.2 : (roadM ? 1.8 + rng.nextDouble() * 1.0 : 3.0 + rng.nextDouble() * 1.5);
-          z.swing = 1;
-          final spd = roadM ? 560.0 : 330.0;
-          for (final da in (riotM ? const [-0.14, 0.0, 0.14] : const [0.0])) {
-            bullets.add(Bullet(z.x, z.y, math.cos(dir + da) * spd, math.sin(dir + da) * spd, z.dmg * (riotM ? 0.45 : (roadM ? 0.9 : 0.6)), clampD(dist / spd, 0.3, riotM ? 2.8 : 1.8), 0, 0, true,
-                9, 0xFF8AD94A, riotM ? 9.0 : 7.0, false, false));
+        if (roadM) {
+          // unlimited-range breath: keep pressure and fire at the vehicle/crew no matter the distance
+          sp *= 0.85;
+          if (z.abCd <= 0) {
+            z.abCd = 1.8 + rng.nextDouble() * 1.0;
+            z.swing = 1;
+            const spd = 560.0;
+            bullets.add(Bullet(z.x, z.y, math.cos(dir) * spd, math.sin(dir) * spd, z.dmg * 0.9, 30.0, 0, 0, true, 9, 0xFF8AD94A, 7.0, false, false));
+            _sfx('spit', x: z.x, y: z.y, gap: 0.1, vol: 0.7);
           }
-          _sfx('spit', x: z.x, y: z.y, gap: 0.1, vol: 0.7);
+        } else {
+          if (dist < (riotM ? 330 : 230)) {
+            mvAng = dir + kPi;
+            sp *= 0.7;
+          } else if (dist < (riotM ? 520 : 340) && z.hasLos) {
+            sp = 0;
+          }
+          if (dist < (riotM ? 900 : 560) && z.hasLos && z.abCd <= 0) {
+            z.abCd = riotM ? 2.4 + rng.nextDouble() * 1.2 : 3.0 + rng.nextDouble() * 1.5;
+            z.swing = 1;
+            final spd = 330.0;
+            for (final da in (riotM ? const [-0.14, 0.0, 0.14] : const [0.0])) {
+              bullets.add(Bullet(z.x, z.y, math.cos(dir + da) * spd, math.sin(dir + da) * spd, z.dmg * (riotM ? 0.45 : 0.6), clampD(dist / spd, 0.3, riotM ? 2.8 : 1.8), 0, 0, true,
+                  9, 0xFF8AD94A, riotM ? 9.0 : 7.0, false, false));
+            }
+            _sfx('spit', x: z.x, y: z.y, gap: 0.1, vol: 0.7);
+          }
         }
         break;
       case Ability.charge:
@@ -2449,6 +2484,10 @@ class Game {
       }
       if (tgt is Player && _blockCheck(z.x, z.y)) {
         _guardParry(z.x, z.y, z: z, dmg: z.dmg);
+        return;
+      }
+      if (isSpecial && this.sp!.kind == 3 && tgt is Ally) {
+        _riotBounceZombie(z, tgt); // Riot Wall: bites bounce off the allies' shields too
         return;
       }
       _hurtSurvivor(tgt, z.dmg, poison: true);
@@ -2716,6 +2755,7 @@ class Game {
     _assignRevivers();
     for (var i = 0; i < allies.length; i++) {
       final a = allies[i];
+      if (isSpecial && this.sp!.kind == 7 && identical(a, this.sp!.tankAlly)) continue; // the escorted tank drives itself
       if (a.rin != null) {
         _updateRemoteAlly(a, dt);
         continue;

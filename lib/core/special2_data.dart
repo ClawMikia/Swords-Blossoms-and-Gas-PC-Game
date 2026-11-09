@@ -74,9 +74,9 @@ int stepRoadGun(int cur, int dir) {
   return kRoadGuns[(i + dir + kRoadGuns.length) % kRoadGuns.length];
 }
 
-String loadoutKindName(int mode) => const ['', '', '', 'Shield', 'Vehicle', 'Combat suit', 'Tank'][mode.clamp(0, 6).toInt()];
+String loadoutKindName(int mode) => const ['', '', '', 'Shield', 'Vehicle', 'Combat suit', 'Tank', 'Escorted tank'][mode.clamp(0, 7).toInt()];
 
-int loadoutCount(int mode) => mode == 3 ? kShields.length : (mode == 4 ? kVehicles.length : (mode == 5 ? kSuits.length : (mode == 6 ? kTanks.length : 0)));
+int loadoutCount(int mode) => mode == 3 ? kShields.length : (mode == 4 ? kVehicles.length : (mode == 5 ? kSuits.length : (mode == 6 || mode == 7 ? kTanks.length : 0)));
 
 String loadoutName(int mode, int i) {
   switch (mode) {
@@ -87,6 +87,7 @@ String loadoutName(int mode, int i) {
     case 5:
       return kSuits[i.clamp(0, kSuits.length - 1).toInt()].name;
     case 6:
+    case 7:
       return kTanks[i.clamp(0, kTanks.length - 1).toInt()].name;
   }
   return '';
@@ -101,6 +102,7 @@ String loadoutKanji(int mode, int i) {
     case 5:
       return kSuits[i.clamp(0, kSuits.length - 1).toInt()].kanji;
     case 6:
+    case 7:
       return kTanks[i.clamp(0, kTanks.length - 1).toInt()].kanji;
   }
   return '';
@@ -115,6 +117,7 @@ String loadoutDesc(int mode, int i) {
     case 5:
       return kSuits[i.clamp(0, kSuits.length - 1).toInt()].desc;
     case 6:
+    case 7:
       return kTanks[i.clamp(0, kTanks.length - 1).toInt()].desc;
   }
   return '';

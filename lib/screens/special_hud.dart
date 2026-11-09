@@ -47,9 +47,10 @@ class SpecialHud extends StatelessWidget {
               ),
             ),
           ),
-        if (s.kind == 0 || s.kind == 3 || s.kind == 6) _compass(s),
+        if (s.kind == 0 || s.kind == 3 || s.kind == 6 || s.kind == 7) _compass(s),
         if (s.kind == 3) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _shieldPanel(s))),
         if (s.kind == 5 || s.kind == 6) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _machinePanel(s))),
+        if (s.kind == 7) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _tankGuardPanel(s))),
         if (s.kind == 1) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _turretPanel(s))),
         if (s.kind == 2) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _airPanel(s))),
       ]),
@@ -59,7 +60,11 @@ class SpecialHud extends StatelessWidget {
   // ───────── Panel Siege: arrow towards the nearest goal ─────────
   Widget _compass(SpecialState s) {
     double? tx, ty;
-    if (s.finalOpen) {
+    final etk = s.kind == 7 ? escortTankOf(g) : null;
+    if (etk != null && !etk.downed && (etk.x - g.player.x) * (etk.x - g.player.x) + (etk.y - g.player.y) * (etk.y - g.player.y) > 700 * 700) {
+      tx = etk.x; // the tank is far behind: point to it first
+      ty = etk.y;
+    } else if (s.finalOpen) {
       tx = g.world.goalX;
       ty = g.world.goalY;
     } else {
@@ -110,6 +115,24 @@ class SpecialHud extends StatelessWidget {
         const SizedBox(height: 3),
         SBar(frac: broken ? 0 : frac, color: broken ? const Color(0xFFFF2A2A) : (frac < 0.3 ? const Color(0xFFFF9A3A) : const Color(0xFF6AC8FF)), width: 220, height: 10),
         Text(broken ? 'SHIELD BROKEN  ${s.shieldBroken.toStringAsFixed(1)} s' : 'Hold right mouse to raise  ·  it only covers the front', style: jp(10, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const [])),
+      ]),
+    );
+  }
+
+  // ───────── Iron Escort ─────────
+  Widget _tankGuardPanel(SpecialState s) {
+    final tk = escortTankOf(g);
+    final td = kTanks[s.loadout.clamp(0, kTanks.length - 1).toInt()];
+    final frac = tk == null || tk.maxHp <= 0 ? 0.0 : (tk.hp / tk.maxHp).clamp(0.0, 1.0);
+    final near = tk == null ? 0.0 : math.sqrt((tk.x - g.player.x) * (tk.x - g.player.x) + (tk.y - g.player.y) * (tk.y - g.player.y));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: const Color(0xCC120A10), borderRadius: BorderRadius.circular(8), border: Border.all(color: Pal.goldDim)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('${td.kanji}  ${td.name}', style: jp(13, color: Pal.sakuraPale, shadows: const [])),
+        const SizedBox(height: 3),
+        SBar(frac: frac, color: frac < 0.3 ? const Color(0xFFFF4A4A) : Pal.jade, width: 260, height: 10, label: Text(tk == null ? '' : '${tk.hp.round()} / ${tk.maxHp.round()}', style: jp(9, color: Colors.white, shadows: const []))),
+        Text(near > 900 ? 'The tank waits for you. Go back to it!' : 'Keep the zombies off the tank. It rolls while you are near.', style: jp(10, color: near > 900 ? const Color(0xFFFF8A8A) : Pal.sakuraPale, weight: FontWeight.w500, shadows: const [])),
       ]),
     );
   }
@@ -274,7 +297,7 @@ class SpecialResult extends StatelessWidget {
               const SizedBox(height: 14),
               if (s.kind == 0)
                 _row('Panels activated', '${s.activated} / ${s.panels.length}')
-              else if (s.kind == 3 || s.kind == 6)
+              else if (s.kind == 3 || s.kind == 6 || s.kind == 7)
                 _row('Distance covered', '${sum?.wave ?? (s.progress * 100).round()} %')
               else if (s.kind == 4)
                 _row('Vehicle', '${s.vHp.round()} / ${s.vMax.round()}')

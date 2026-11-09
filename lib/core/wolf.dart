@@ -771,6 +771,7 @@ extension WolfGame on Game {
   /// True when the guarding player absorbs a hit coming from (sx, sy).
   bool _blockCheck(double sx, double sy) {
     final p = player;
+    if (isSpecial && this.sp!.kind == 3) return !_isShieldBroken(); // Riot Wall: every attack bounces off, from any side, while the shield holds
     if (!p.blocking) return false;
     return angleDiff(p.face, angleTo(p.x, p.y, sx, sy)).abs() < _shieldArcNow();
   }

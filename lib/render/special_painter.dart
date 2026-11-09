@@ -84,7 +84,7 @@ void drawSpecialLayer(Canvas canvas, Game g, Rect view) {
   }
 
   // final point
-  if (w.hasGoal && (s.kind == 0 || s.kind == 3 || s.kind == 6)) {
+  if (w.hasGoal && (s.kind == 0 || s.kind == 3 || s.kind == 6 || s.kind == 7)) {
     final gx = w.goalX, gy = w.goalY;
     final wide = s.kind != 0; // Riot Wall / Tank Escort: a big, unmissable destination
     final gr = wide ? 260.0 : 175.0;

@@ -2,7 +2,7 @@
 // Pure Dart (no Flutter imports).
 import 'data.dart';
 
-enum SpecialKind { siege, turret, air, riot, road, mech, tank }
+enum SpecialKind { siege, turret, air, riot, road, mech, tank, escort }
 
 class SpecialModeDef {
   final SpecialKind kind;
@@ -51,7 +51,7 @@ const List<SpecialModeDef> kSpecialModes = [
       '盾壁',
       'No weapons. Only a riot shield. Reach the glowing destination.',
       'Every survivor carries a riot shield and nothing else. An endless crowd of ordinary zombies spits long-range bad breath waves at you. '
-          'Hold right mouse to raise the shield (it only protects the front and can break). Your CPU allies stay with you and only shield. Push on until you stand on the destination at the very far end.',
+          'Every zombie attack, breath wave or bite, bounces off every survivor while the shield holds. A raised shield (right mouse) wears down slower, and a broken one needs a few seconds to recover. Your CPU allies stay with you and only shield. Push on until you stand on the destination at the very far end.',
       false,
       340),
   SpecialModeDef(
@@ -82,6 +82,16 @@ const List<SpecialModeDef> kSpecialModes = [
       'Drive a big tank to the glowing destination. Do not let it be destroyed.',
       'Every survivor commands a very big tank with a rotating cannon and machine guns that engage nearby zombies. '
           'Defend the tank at all costs on the long road to the destination. There are no weapon crates, only the cannon and machine guns. If your tank is destroyed, the mission is lost.',
+      false,
+      360),
+  SpecialModeDef(
+      SpecialKind.escort,
+      'escort',
+      'Iron Escort',
+      '護送',
+      'On foot, guard one huge tank all the way to the destination.',
+      'You and your allies walk beside one very large tank that rolls toward the glowing destination by itself and fires its cannon and machine guns at nearby zombies. '
+          'It stops if you leave it behind. Defend it at all costs: if the tank is destroyed the mission is lost, and when it reaches the destination you win.',
       false,
       360),
 ];
@@ -133,6 +143,12 @@ const List<List<_SM>> _specialSeeds = [
     ('Broken Bridge', '落橋', 3, 0xFF5E7488, 0xFF52687C, 0xFF6AC8FF, 0xFFDDEEFF, 0.1, 15, 10800, 3000),
     ('Fortress Approach', '要塞への道', 7, 0xFF6A5A44, 0xFF5C4D3A, 0xFFE8D4A8, 0xFFFFC2D1, 0.25, 6, 10800, 3000),
     ('Wasteland March', '荒野行軍', 6, 0xFFCDB98A, 0xFFBFAB7C, 0xFFB3342E, 0xFFFFD0DC, 0.0, 17, 10800, 3000),
+  ],
+  [
+    ('Convoy Highway', '護送街道', 1, 0xFF72747C, 0xFF666872, 0xFFFFC04A, 0xFFFFC2D1, 0.15, 10, 10800, 3000),
+    ('Ruined Causeway', '廃堤道', 3, 0xFF6E7A88, 0xFF62707E, 0xFF6AC8FF, 0xFFDDEEFF, 0.2, 15, 10800, 3000),
+    ('Canyon Pass', '峡谷の関', 7, 0xFF7A5E44, 0xFF6C5238, 0xFFFF9A2A, 0xFFFFC2D1, 0.1, 6, 10800, 3000),
+    ('Salt Flat Route', '塩原の道', 6, 0xFFD4D0C0, 0xFFC6C2B2, 0xFF3A8AD0, 0xFFFFFFFF, 0.0, 17, 10800, 3000),
   ],
 ];
 

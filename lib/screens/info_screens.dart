@@ -86,7 +86,7 @@ class HowToPlayScreen extends StatelessWidget {
       _section('Classic modes', [
         'Survival: endless waves with a shop and level-ups between them.   Campaign: fight through stages, reach the safe room, survive hordes and final stands.',
         'Zombie City: a large city map with its own objectives.   Lone Wolf: solo mini-modes (dojo defence, flags, scrolls, gas ring, ...).',
-        'Online / LAN: co-op for Survival, Campaign and all seven Blossom Trials; Zombie City is a PvP race between rival zombies. Lone Wolf is solo only.',
+        'Online / LAN: co-op for Survival, Campaign and all eight Blossom Trials; Zombie City is a PvP race between rival zombies. Lone Wolf is solo only.',
       ], kanji: '戦'),
       _section('Blossom Trials: Panel Siege', [
         'Fight through a city, a mall, an arena or the coliseum. 6 to 10 control panels are hidden around the map (see the minimap).',
@@ -120,6 +120,10 @@ class HowToPlayScreen extends StatelessWidget {
         'Every survivor commands a very big tank (four types). The cannon and machine guns fire at nearby zombies automatically; click to aim the cannon yourself.',
         'Drive onto the glowing destination at the far end of the road. Bosses block the way. There are no weapon crates: only your cannon and machine guns. If your tank is destroyed the mission is lost.',
       ], kanji: '戦'),
+      _section('Blossom Trials: Iron Escort', [
+        'You and your CPU allies are on foot. One huge tank (pick one of four) rolls by itself toward the glowing destination and fires its cannon and machine guns at nearby zombies.',
+        'The tank only moves while a survivor is near it, so keep close and keep the zombies off it. If the tank is destroyed the mission is lost. When it reaches the destination you win.',
+      ], kanji: '護'),
       _section('New weapons and characters', [
         'Three new shotguns can be bought and found in crates: Hibana Pump Gun, Arare Auto Shotgun and Tessen Double Barrel, each with its own sound.',
         'Four new characters are in the shop: Tsubaki, Raiden, Mio and Gen. Every Blossom Trials mission has four maps.',

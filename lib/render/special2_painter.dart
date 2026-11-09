@@ -156,6 +156,14 @@ void _drawVehicle(Canvas c, Game g, SpecialState s) {
 void drawSpecialUnits(Canvas canvas, Game g, Rect view) {
   final s = g.sp;
   if (s == null) return;
+  if (s.kind == 7) {
+    final tk = escortTankOf(g);
+    if (tk != null && !tk.downed && view.inflate(200).contains(Offset(tk.x, tk.y))) {
+      final td = kTanks[s.loadout.clamp(0, kTanks.length - 1).toInt()];
+      _drawTank(canvas, g, s, tk, td: td, radius: td.radius * 1.25);
+    }
+    return;
+  }
   final crew = <Fighter>[g.player, ...g.allies];
   for (final f in crew) {
     if (f.downed || !view.inflate(120).contains(Offset(f.x, f.y))) continue;
@@ -265,9 +273,9 @@ void _drawMech(Canvas c, Game g, Fighter f, SuitDef sd, bool cpu) {
   c.drawRect(Rect.fromLTWH(f.x - bw / 2, f.y - 22 * u - 6, bw * frac, 4), fillP(cpu ? 0xFF6AC8FF : 0xFF9CFFB0));
 }
 
-void _drawTank(Canvas c, Game g, SpecialState s, Fighter f) {
-  final td = kTanks[tankIndexFor(g, f)];
-  final r = f.r;
+void _drawTank(Canvas c, Game g, SpecialState s, Fighter f, {TankDef? td, double? radius}) {
+  final tdef = td ?? kTanks[tankIndexFor(g, f)];
+  final r = radius ?? f.r;
   final body = _angleOf(f, 1 / 60);
   final turret = f.face;
   final moving = f.vx * f.vx + f.vy * f.vy > 100;
@@ -285,9 +293,9 @@ void _drawTank(Canvas c, Game g, SpecialState s, Fighter f) {
     }
   }
   // hull
-  c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: r * 2.0, height: r * 1.25), Radius.circular(r * 0.22)), fillP(td.color));
+  c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: r * 2.0, height: r * 1.25), Radius.circular(r * 0.22)), fillP(tdef.color));
   c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: r * 2.0, height: r * 1.25), Radius.circular(r * 0.22)), strokeP(0xFF14141A, 3));
-  c.drawRect(Rect.fromCenter(center: Offset(r * 0.9, 0), width: r * 0.22, height: r * 0.9), fillP(mixColor(td.color, 0xFFFFFFFF, 0.2)));
+  c.drawRect(Rect.fromCenter(center: Offset(r * 0.9, 0), width: r * 0.22, height: r * 0.9), fillP(mixColor(tdef.color, 0xFFFFFFFF, 0.2)));
   c.restore();
   // turret
   c.save();
@@ -300,15 +308,15 @@ void _drawTank(Canvas c, Game g, SpecialState s, Fighter f) {
   for (final sy in [-1.0, 1.0]) {
     c.drawRect(Rect.fromLTWH(r * 0.15, sy * r * 0.34 - 1.5, r * 0.85, 3), fillP(0xFF3A3A44)); // machine guns
   }
-  c.drawCircle(Offset.zero, r * 0.52, fillP(mixColor(td.color, 0xFF000000, 0.15)));
+  c.drawCircle(Offset.zero, r * 0.52, fillP(mixColor(tdef.color, 0xFF000000, 0.15)));
   c.drawCircle(Offset.zero, r * 0.52, strokeP(0xFF14141A, 2.5));
-  c.drawCircle(Offset.zero, r * 0.2, fillP(td.accent));
+  c.drawCircle(Offset.zero, r * 0.2, fillP(tdef.accent));
   if (flash > 0) glow(c, r * 1.9, 0, r * 0.7, 0xFFFFC04A, alpha: flash);
   c.restore();
   final frac = f.maxHp <= 0 ? 0.0 : (f.hp / f.maxHp).clamp(0.0, 1.0);
   final bw = r * 2.0;
   c.drawRect(Rect.fromLTWH(f.x - bw / 2, f.y - r - 14, bw, 5), fillP(0xAA000000));
   c.drawRect(Rect.fromLTWH(f.x - bw / 2, f.y - r - 14, bw * frac, 5), fillP(f is Player ? 0xFF9CFFB0 : 0xFF6AC8FF));
-  final tp = cachedText(td.kanji, 0xCCFFFFFF, 11);
+  final tp = cachedText(tdef.kanji, 0xCCFFFFFF, 11);
   tp.paint(c, Offset(f.x - tp.width / 2, f.y - r - 30));
 }

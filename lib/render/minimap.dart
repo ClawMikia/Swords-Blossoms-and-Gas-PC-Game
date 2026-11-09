@@ -294,7 +294,7 @@ void _drawSpecialMarks(Canvas canvas, Game g, MiniGeom geo) {
     canvas.drawRect(Rect.fromCenter(center: p, width: 8, height: 8), fillP(pn.on ? 0xFF6FD08C : 0xFFFF5A5A));
     canvas.drawRect(Rect.fromCenter(center: p, width: 10, height: 10), strokeP(0xFFFFFFFF, 1));
   }
-  if ((s.kind == 0 || s.kind == 3 || s.kind == 6) && w.hasGoal) {
+  if ((s.kind == 0 || s.kind == 3 || s.kind == 6 || s.kind == 7) && w.hasGoal) {
     final p = geo.toMini(w.goalX, w.goalY);
     canvas.drawCircle(p, 8, fillP(s.finalOpen ? 0x996FD08C : 0x55888888));
     canvas.drawCircle(p, 10, strokeP(s.finalOpen ? 0xFF9CFFB0 : 0xFF888888, 1.6));

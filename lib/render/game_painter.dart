@@ -148,7 +148,7 @@ class GamePainter extends CustomPainter {
 
     // allies
     for (final a in g.allies) {
-      if (hideBodies || !view.contains(Offset(a.x, a.y))) continue;
+      if (hideBodies || (g.isSpecial && isEscortTank(g, a)) || !view.contains(Offset(a.x, a.y))) continue;
       canvas.save();
       canvas.translate(a.x, a.y);
       drawAvatar(canvas, a.def,

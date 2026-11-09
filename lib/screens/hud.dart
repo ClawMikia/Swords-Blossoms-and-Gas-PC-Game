@@ -229,7 +229,7 @@ class _WaveBar extends StatelessWidget {
     if (g.isCampaign) return _campaignBar();
     if (g.isWolf) return _wolfBar();
     if (g.isSpecial && g.cfg.special == 0) return SiegeBar(g: g);
-    if (g.isSpecial && (g.cfg.special == 3 || g.cfg.special == 4 || g.cfg.special == 6)) return GoalBar(g: g);
+    if (g.isSpecial && (g.cfg.special == 3 || g.cfg.special == 4 || g.cfg.special == 6 || g.cfg.special == 7)) return GoalBar(g: g);
     final left = g.zombiesLeft;
     final frac = g.waveTotal == 0 ? 0.0 : 1 - left / g.waveTotal;
     return SamuraiPanel(
@@ -406,7 +406,7 @@ class _HintBox extends StatelessWidget {
               ? '${App.keyLabel('support')}: call strike  ·  ${App.keyLabel('supportNext')}: next strike'
               : (special == 3
                   ? 'Hold right mouse: raise the riot shield'
-                  : (special == 4 ? 'Shoot the raiders, protect the vehicle' : (special == 5 ? 'Your suit weapon never runs dry' : (special == 6 ? 'Cannon and MGs fire automatically' : 'Stay near the turrets, they overheat')))));
+                  : (special == 4 ? 'Shoot the raiders, protect the vehicle' : (special == 5 ? 'Your suit weapon never runs dry' : (special == 6 ? 'Cannon and MGs fire automatically' : (special == 7 ? 'Guard the tank, stay close to it' : 'Stay near the turrets, they overheat'))))));
       return Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(color: const Color(0x99120A10), borderRadius: BorderRadius.circular(6)),

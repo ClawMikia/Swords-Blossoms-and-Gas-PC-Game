@@ -10,7 +10,11 @@ const List<double> _kRoadWidth = [760, 900, 640, 760];
 int suitIndexFor(Game g, Fighter f) {
   final s = g.sp;
   final base = s?.loadout ?? 0;
-  if (f is Ally && f.pid < 0) return ((base + 1 + math.max(0, g.allies.indexOf(f))) % kSuits.length).toInt();
+  if (f is Ally && f.pid < 0) {
+    final at = g.allies.indexOf(f);
+    final idx = at < 0 ? 0 : at;
+    return (base + 1 + idx) % kSuits.length;
+  }
   return base.clamp(0, kSuits.length - 1).toInt();
 }
 
@@ -18,8 +22,24 @@ int suitIndexFor(Game g, Fighter f) {
 int tankIndexFor(Game g, Fighter f) {
   final s = g.sp;
   final base = s?.loadout ?? 0;
-  if (f is Ally && f.pid < 0) return ((base + 1 + math.max(0, g.allies.indexOf(f))) % kTanks.length).toInt();
+  if (f is Ally && f.pid < 0) {
+    final at = g.allies.indexOf(f);
+    final idx = at < 0 ? 0 : at;
+    return (base + 1 + idx) % kTanks.length;
+  }
   return base.clamp(0, kTanks.length - 1).toInt();
+}
+
+/// Iron Escort: the escorted tank is an ally entity; its index is kept in the special state (and synced to guests).
+Ally? escortTankOf(Game g) {
+  final s = g.sp;
+  if (s == null || s.kind != 7 || s.tankIdx < 0 || s.tankIdx >= g.allies.length) return null;
+  return g.allies[s.tankIdx];
+}
+
+bool isEscortTank(Game g, Fighter f) {
+  final t = escortTankOf(g);
+  return t != null && identical(t, f);
 }
 
 extension SpecialGame2 on Game {
@@ -39,7 +59,7 @@ extension SpecialGame2 on Game {
   /// A parried hit wears the riot shield down; at zero it breaks for a few seconds.
   void _riotDrain(double dmg) {
     final s = sp!;
-    s.shieldHp -= 6 + dmg * 1.3;
+    s.shieldHp -= (6 + dmg * 1.3) * (player.blocking ? 0.5 : 1.0); // a raised shield wears down slower
     _sfx('shield_hit', x: player.x, y: player.y, gap: 0.07, vol: 0.8);
     if (s.shieldHp <= 0) {
       s.shieldHp = 0;
@@ -50,6 +70,30 @@ extension SpecialGame2 on Game {
     }
   }
 
+  void _riotBounceBullet(Bullet b, Fighter f) {
+    final a = math.atan2(b.y - f.y, b.x - f.x);
+    particles.impact(f.x + math.cos(a) * (f.r + 6), f.y + math.sin(a) * (f.r + 6), a, 0xFFFFE08A);
+    _sfx('shield_hit', x: f.x, y: f.y, gap: 0.07, vol: 0.6);
+    b.hostile = false;
+    b.fromPlayer = true;
+    b.vx = -b.vx * 1.15;
+    b.vy = -b.vy * 1.15;
+    b.life = 1.2;
+    b.pierce = 0;
+    b.dmg *= 2.2;
+    b.hit.clear();
+  }
+
+  void _riotBounceZombie(Zombie z, Fighter f) {
+    final a = angleTo(f.x, f.y, z.x, z.y);
+    particles.impact(f.x + math.cos(a) * (f.r + 6), f.y + math.sin(a) * (f.r + 6), a, 0xFFFFE08A);
+    _sfx('shield_hit', x: f.x, y: f.y, gap: 0.08, vol: 0.6);
+    z.kbx += math.cos(a) * 260;
+    z.kby += math.sin(a) * 260;
+    z.atkCd = math.max(z.atkCd, 0.9);
+    if (!z.d.boss) z.stunT = math.max(z.stunT, 0.5);
+  }
+
   List<Fighter> _crewList() => <Fighter>[player, ...allies];
 
   /// Blessings offered on level-up. Riot Wall has no ranged weapons and no coins, so those blessings never show there.
@@ -57,7 +101,9 @@ extension SpecialGame2 on Game {
     if (isWolf && (id == 'ally' || id == 'allyregen')) return false;
     final k = isSpecial ? this.sp!.kind : -1;
     if (id.startsWith('rt_')) return k == 3;
+    if (id.startsWith('rd_')) return k == 4;
     if (k == 3 && const {'dmg', 'rate', 'reload', 'pierce', 'crit', 'coin', 'magnet'}.contains(id)) return false;
+    if (k == 4 && const {'ally', 'allyregen', 'coin', 'magnet'}.contains(id)) return false;
     return true;
   }
 
@@ -73,6 +119,32 @@ extension SpecialGame2 on Game {
         break;
       case 'rt_wide':
         s.arcBonus += 0.12;
+        break;
+    }
+  }
+
+  void _roadUpgrade(String id) {
+    final s = sp!;
+    switch (id) {
+      case 'rd_plating':
+        s.vMax += 80;
+        s.vHp = math.min(s.vMax, s.vHp + 80);
+        _text(s.vX, s.vY - 50, '+PLATING', 0xFF9AE04A, size: 16, life: 1.0);
+        break;
+      case 'rd_repair':
+        _vehicleRepair(0.12);
+        break;
+      case 'rd_armor':
+        s.vArmorBonus = math.min(0.55, s.vArmorBonus + 0.10);
+        _text(s.vX, s.vY - 50, '+ARMOR', 0xFF6AC8FF, size: 16, life: 1.0);
+        break;
+      case 'rd_turbo':
+        s.vSpeedMul += 0.08;
+        _text(s.vX, s.vY - 50, '+TURBO', 0xFFFFE08A, size: 16, life: 1.0);
+        break;
+      case 'rd_ram':
+        s.vRamMul += 0.25;
+        _text(s.vX, s.vY - 50, '+RAM', 0xFFFF9A4A, size: 16, life: 1.0);
         break;
     }
   }
@@ -245,6 +317,26 @@ extension SpecialGame2 on Game {
         _ensureCrew();
         startWave(1);
         break;
+      case 7:
+        final etd = kTanks[s.loadout.clamp(0, kTanks.length - 1).toInt()];
+        final tk = Ally(world.spawnX + 150, world.spawnY, 0, kTankCannon, 0, etd.hp);
+        tk.maxHp = etd.hp;
+        tk.hp = etd.hp;
+        tk.r = etd.radius * 1.25;
+        tk.name = 'TANK';
+        allies.add(tk);
+        s.tankAlly = tk;
+        s.tankIdx = allies.length - 1;
+        s.tanks[tk] = TankSt(s.loadout.clamp(0, kTanks.length - 1).toInt());
+        s.finalOpen = true;
+        s.goalNav = Nav(world)..build(world.goalX, world.goalY, force: true);
+        s.startDist = math.max(1.0, distD(tk.x, tk.y, world.goalX, world.goalY));
+        bannerSub = 'ESCORT THE ${etd.name.toUpperCase()}';
+        s.say('Stay close: the tank only rolls while you are near it. Protect it all the way to the destination!', 6);
+        for (var i = 0; i < 10 + cfg.diff * 4; i++) {
+          _spawnAhead(_pickZombie(1.0), center: tk, massive: true);
+        }
+        break;
       default:
         final td = kTanks[s.loadout.clamp(0, kTanks.length - 1).toInt()];
         s.finalOpen = true;
@@ -271,23 +363,27 @@ extension SpecialGame2 on Game {
       case 5:
         _updateMech(dt);
         break;
+      case 7:
+        _updateEscort(dt);
+        break;
       default:
         _updateTank(dt);
         break;
     }
   }
 
-  // ───────────────────────── goal modes (Riot Wall, Tank Escort) ─────────────────────────
-  void _spawnAhead(int def) {
-    final base = world.goalX - player.x >= 0 ? 0.0 : kPi;
+  // ───────────────────────── goal modes (Riot Wall, Tank Escort, Iron Escort) ─────────────────────────
+  void _spawnAhead(int def, {Fighter? center, bool massive = false}) {
+    final c = center ?? player;
+    final base = world.goalX - c.x >= 0 ? 0.0 : kPi;
     for (var i = 0; i < 14; i++) {
       final back = rng.nextDouble() < 0.18;
       final a = base + (back ? kPi : 0.0) + (rng.nextDouble() - 0.5) * 1.8;
       final d = 650 + rng.nextDouble() * 650;
-      final x = player.x + math.cos(a) * d, y = player.y + math.sin(a) * d;
+      final x = c.x + math.cos(a) * d, y = c.y + math.sin(a) * d;
       if (x < 80 || y < 80 || x > world.w - 80 || y > world.h - 80) continue;
       if (world.circleBlocked(x, y, 26) || !world.reachableFromCenter(x, y)) continue;
-      _spawnZombie(def, x: x, y: y);
+      _spawnZombie(def, x: x, y: y, massive: massive);
       return;
     }
   }
@@ -390,9 +486,10 @@ extension SpecialGame2 on Game {
       _roadExplode(dt);
       return;
     }
-    s.vDist += vd.speed * dt;
-    final finish = vd.speed * vd.time; // the escape gate is this far along the looping road
-    s.timeLeft = math.max(0, (finish - s.vDist) / vd.speed);
+    final vSpeed = vd.speed * s.vSpeedMul;
+    s.vDist += vSpeed * dt;
+    final finish = vd.speed * vd.time; // fixed escape gate distance along the looping road
+    s.timeLeft = math.max(0, (finish - s.vDist) / vSpeed);
     if (s.vDist >= finish) {
       _specialFinish(true);
       return;
@@ -403,18 +500,19 @@ extension SpecialGame2 on Game {
     s.vAng = pos.$3;
     _pinCrew();
     player.iframes = math.max(player.iframes, 0); // crew cannot be hurt directly, the vehicle takes the hits
-    // raiders arrive from behind (mostly) and ahead
+    // raiders arrive from behind (massive; more on higher difficulty)
     s.rSpawn -= dt;
     if (s.rSpawn <= 0) {
       s.rSpawn = math.max(0.3, 2.3 - s.t / 110 - cfg.diff * 0.15);
-      final cap = (10 + s.t / 18 + cfg.diff * 3).round().clamp(10, 60).toInt();
-      if (zombies.length < cap && zombies.length < Game.maxZombies - 4) {
-        final off = -(800 + rng.nextDouble() * 700); // raiders only ever come from behind the vehicle
+      final cap = (12 + s.t / 18 + cfg.diff * 6).round().clamp(12, 70).toInt();
+      final want = 1 + cfg.diff; // lowest difficulty has massive raiders, higher difficulties have more
+      for (var n = 0; n < want && zombies.length < cap && zombies.length < Game.maxZombies - 4; n++) {
+        final off = -(800 + rng.nextDouble() * 700 - n * 120); // raiders only ever come from behind the vehicle
         final lane = world.loopAt(s.vDist + off);
         final rw = _kRoadWidth[cfg.smap.clamp(0, 3).toInt()];
         final lat = (rng.nextDouble() - 0.5) * rw * 0.6;
         final x = lane.$1 - math.sin(lane.$3) * lat, y = lane.$2 + math.cos(lane.$3) * lat;
-        _spawnZombie(_pickRaider(s.t), x: x, y: y);
+        _spawnZombie(_pickRaider(s.t), x: x, y: y, massive: true);
       }
     }
   }
@@ -423,10 +521,10 @@ extension SpecialGame2 on Game {
     final s = sp!;
     if (s.explodeT >= 0) return;
     final vd = kVehicles[s.loadout.clamp(0, kVehicles.length - 1).toInt()];
-    final d = dmg * (1 - vd.armor) * 1.1;
+    final d = dmg * (1 - vd.armor) * (1 - s.vArmorBonus).clamp(0.2, 1.0) * 1.1;
     s.vHp -= d;
     s.vHit = 0.2;
-    shake = math.max(shake, 0.35);
+    shake = math.max(shake, 0.35 * s.vRamMul);
     _sfx('veh_hit', x: s.vX, y: s.vY, gap: 0.1, vol: 0.8);
     _text(s.vX + (rng.nextDouble() - .5) * 60, s.vY - 30, d.round().toString(), 0xFFFF6A6A, size: 14, life: 0.6);
     if (s.vHp <= 0) {
@@ -503,6 +601,116 @@ extension SpecialGame2 on Game {
         _hurtZombie(z, dps * dt * (1 + 0.04 * (scaleWave - 1)), math.atan2(z.y - f.y, z.x - f.x), shownByPlayer: f is Player, src: 1);
       }
     }
+  }
+
+  // ───────────────────────── Iron Escort ─────────────────────────
+  void _updateEscort(double dt) {
+    final s = sp!;
+    waveTime = 0;
+    final t = s.tankAlly;
+    if (t == null) return;
+    s.tankIdx = allies.indexOf(t);
+    if (t.downed || t.hp <= 0) {
+      _specialFinish(false);
+      return;
+    }
+    final ti = s.loadout.clamp(0, kTanks.length - 1).toInt();
+    final td = kTanks[ti];
+    final st = s.tanks[t] ?? (s.tanks[t] = TankSt(ti));
+    final gx = world.goalX, gy = world.goalY;
+    // the tank only rolls while a human survivor is near it
+    var dn = player.downed ? 1e9 : distD(t.x, t.y, player.x, player.y);
+    for (final a in allies) {
+      if (identical(a, t) || a.downed || a.pid < 0) continue;
+      dn = math.min(dn, distD(t.x, t.y, a.x, a.y));
+    }
+    final gate = clampD(1 - (dn - 420) / 480, 0, 1);
+    final goalDist = distD(t.x, t.y, gx, gy);
+    var spd = 0.0;
+    if (goalDist > 70) {
+      final dir = s.goalNav!.dirAt(t.x, t.y) ?? math.atan2(gy - t.y, gx - t.x);
+      var da = dir - st.bodyAng;
+      while (da > kPi) {
+        da -= kTau;
+      }
+      while (da < -kPi) {
+        da += kTau;
+      }
+      st.bodyAng += da * math.min(1.0, dt * 3);
+      spd = td.speed * 0.8 * gate;
+      if (gate < 0.2 && s.msgT <= 0) s.say('The tank waits for you. Stay close!', 1.4);
+    }
+    t.vx = math.cos(st.bodyAng) * spd;
+    t.vy = math.sin(st.bodyAng) * spd;
+    t.x += t.vx * dt;
+    t.y += t.vy * dt;
+    world.resolveCircle(t);
+    // cannon and machine guns fire by themselves
+    st.mgCd -= dt;
+    st.cannonCd -= dt;
+    st.retarget -= dt;
+    st.flash = math.max(0, st.flash - dt * 5);
+    var tz = st.target;
+    if (tz != null && (tz.dead || distD(t.x, t.y, tz.x, tz.y) > td.mgRange + 40)) tz = null;
+    if (tz == null && st.retarget <= 0) {
+      st.retarget = 0.2;
+      Zombie? best;
+      var bd = td.mgRange * td.mgRange;
+      for (final z in zombies) {
+        if (z.dead || z.spawnT > 0) continue;
+        final d2 = dist2(t.x, t.y, z.x, z.y);
+        if (d2 < bd && !world.segmentBlocked(t.x, t.y, z.x, z.y)) {
+          bd = d2;
+          best = z;
+        }
+      }
+      tz = best;
+    }
+    st.target = tz;
+    if (tz != null) {
+      t.face = math.atan2(tz.y - t.y, tz.x - t.x);
+      var shots = 0;
+      while (st.mgCd <= 0 && shots < 3 && !tz.dead) {
+        shots++;
+        st.mgCd += 1 / td.mgRate;
+        _tankMg(t, st, td, tz);
+      }
+      if (st.cannonCd <= 0 && distD(t.x, t.y, tz.x, tz.y) < 720) {
+        st.cannonCd = 1 / td.cannonRate;
+        _tankShell(t, st, td, tz);
+      }
+    } else if (spd > 1) {
+      t.face = st.bodyAng;
+    }
+    _crush(t, 160, dt);
+    // the horde gathers around the tank (Iron Escort: massive zombies, more on higher difficulty)
+    s.progress = clampD(1 - goalDist / s.startDist, 0, 1);
+    s.scale = 1 + s.progress * 8 + s.t / 220;
+    s.crowd = (36 + s.progress * 110).round().clamp(20, 190).toInt();
+    s.spawnAcc -= dt;
+    if (s.spawnAcc <= 0) {
+      s.spawnAcc = math.max(0.12, 0.65 - s.progress * 0.3);
+      var n = 0;
+      while (n < 2 + cfg.diff && zombies.length < s.crowd && zombies.length < Game.maxZombies - 6) {
+        _spawnAhead(_pickZombie(scaleWave), center: t, massive: true);
+        n++;
+        if (rng.nextDouble() < 0.5) break;
+      }
+    }
+    if (s.progress >= s.nextBoss && s.nextBoss <= 0.9 && zombies.length < Game.maxZombies - 6) {
+      s.nextBoss += 0.35;
+      _spawnAhead(kFirstBoss + rng.nextInt(4), center: t, massive: true);
+      _toast('A boss attacks the tank', 'Protect it!', '鬼', life: 3);
+    }
+    // mission accomplished: the tank is on the destination and its escort is with it
+    final tankIn = goalDist < 260;
+    final escortNear = !player.downed && distD(player.x, player.y, t.x, t.y) < 560;
+    if (tankIn && escortNear) {
+      s.finalHold += dt;
+    } else {
+      s.finalHold = math.max(0, s.finalHold - dt * 2);
+    }
+    if (s.finalHold >= 1.5) _specialFinish(true);
   }
 
   // ───────────────────────── Tank Escort ─────────────────────────

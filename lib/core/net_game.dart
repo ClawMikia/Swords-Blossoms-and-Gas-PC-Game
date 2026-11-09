@@ -417,7 +417,7 @@ extension NetGame on Game {
       pingT = _nd(pg[2]);
     }
     if (phase == Phase.gameOver || phase == Phase.victory) {
-      summary = RunSummary(isSpecial ? (cfg.special == 0 ? (sp?.activated ?? 0) : (cfg.special == 3 || cfg.special == 6 ? ((sp?.progress ?? 0) * 100).round() : (cfg.special == 4 ? (sp?.t ?? 0).round() : wave))) : wave, kills, score, 0, coins, false);
+      summary = RunSummary(isSpecial ? (cfg.special == 0 ? (sp?.activated ?? 0) : (cfg.special == 3 || cfg.special == 6 || cfg.special == 7 ? ((sp?.progress ?? 0) * 100).round() : (cfg.special == 4 ? (sp?.t ?? 0).round() : wave))) : wave, kills, score, 0, coins, false);
     }
     if (isSpecial) specialApply(s['sp']);
 

@@ -56,8 +56,12 @@ class SpecialState {
   // round 8 state
   double shieldHp = 0, shieldMax = 0, shieldBroken = 0; // Riot Wall (the player's shield)
   double vDist = 0, vX = 0, vY = 0, vAng = 0, vHp = 0, vMax = 0, timeLeft = 0, explodeT = -1, vHit = 0, rSpawn = 2; // Road Rage
+  double vSpeedMul = 1, vArmorBonus = 0, vRamMul = 1; // Road Rage vehicle upgrades
   double progress = 0, nextBoss = 0.45, dirX = 1, startDist = 0; // goal modes: 0..1 towards the destination
   double regenMul = 1, arcBonus = 0; // Riot Wall blessings
+  Ally? tankAlly; // Iron Escort: the escorted tank is an ally entity with a huge body
+  int tankIdx = -1; // its index in Game.allies (synced to guests)
+  Nav? goalNav; // flow field towards the destination for the escorted tank
   final Map<Fighter, (double, double)> fly = {}; // thrown survivors (not synced)
   final Map<Fighter, TankSt> tanks = {};
   final Set<Fighter> ready = {}; // fighters whose loadout is already applied
@@ -669,6 +673,7 @@ extension SpecialGame on Game {
         break;
       case 3:
       case 6:
+      case 7:
         base = s.progress * 140 + kills * 0.1;
         shown = (s.progress * 100).round();
         break;
@@ -684,8 +689,8 @@ extension SpecialGame on Game {
     final honor = ((base + (win ? def.honorBase * 0.35 : 0)) * diff.honor * 5 * honorMul).round();
     final newBest = (s.kind == 1 || s.kind == 2 || s.kind == 5) && wave > prevBest;
     if (s.kind == 4) save.setSpecBest(cfg.special, cfg.smap, s.t.round());
-    if (s.kind == 6 && !win) _tankWreck();
-    if ((s.kind == 0 || s.kind == 3 || s.kind == 6) && win) {
+    if ((s.kind == 6 || s.kind == 7) && !win) _tankWreck();
+    if ((s.kind == 0 || s.kind == 3 || s.kind == 6 || s.kind == 7) && win) {
       // fastest clear per map is kept in the same record (seconds, lower is better)
       final key = 't${cfg.special}-${cfg.smap}';
       final cur = save.spec[key] ?? 0;
@@ -736,6 +741,7 @@ extension SpecialGame on Game {
       'sh': [_r1(s.shieldHp), _r1(s.shieldMax), _r1(s.shieldBroken)],
       'vh': [_r1(s.vDist), _r1(s.vHp), _r1(s.vMax), _r1(s.timeLeft), _r1(s.explodeT), _r1(s.vHit)],
       'pg': _r1(s.progress * 1000),
+      'ti': s.kind == 7 && s.tankAlly != null ? allies.indexOf(s.tankAlly!) : -1,
     };
   }
 
@@ -823,6 +829,7 @@ extension SpecialGame on Game {
       s.vHit = _nd(vh[5]);
     }
     s.progress = _nd(m['pg']) / 1000;
+    s.tankIdx = _ni(m['ti'], -1);
     s.finished = phase == Phase.gameOver || phase == Phase.victory;
   }
 
