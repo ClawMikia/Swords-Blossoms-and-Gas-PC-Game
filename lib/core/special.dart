@@ -40,12 +40,15 @@ class SpTracer {
   SpTracer(this.x1, this.y1, this.x2, this.y2, this.ttl, this.color);
 }
 
-/// Per-tank state (Tank Escort): auto machine guns and an auto cannon on every survivor's tank.
+/// Per-tank state (Tank Escort / Iron Escort): auto machine guns and an auto cannon on every survivor's tank.
 class TankSt {
   final int type; // index in kTanks
   double mgCd = 0, cannonCd = 0, retarget = 0, flash = 0, bodyAng = 0;
   int mgAlt = 0;
   Zombie? target;
+  // Iron Escort: player-designated focus target (zombie id, or -1 for an area point)
+  double focusX = 0, focusY = 0, focusT = 0, focusCd = 0;
+  int focusZid = -1;
   TankSt(this.type);
 }
 

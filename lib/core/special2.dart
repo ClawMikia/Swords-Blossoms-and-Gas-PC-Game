@@ -650,9 +650,61 @@ extension SpecialGame2 on Game {
     st.cannonCd -= dt;
     st.retarget -= dt;
     st.flash = math.max(0, st.flash - dt * 5);
-    var tz = st.target;
+    if (st.focusCd > 0) st.focusCd -= dt;
+    if (st.focusT > 0) st.focusT -= dt;
+    Zombie? tz = st.target;
     if (tz != null && (tz.dead || distD(t.x, t.y, tz.x, tz.y) > td.mgRange + 40)) tz = null;
-    if (tz == null && st.retarget <= 0) {
+    double? fx, fy;
+    var forceCannon = false;
+    if (st.focusT > 0) {
+      if (st.focusZid >= 0) {
+        Zombie? fz;
+        for (final z in zombies) {
+          if (!z.dead && z.id == st.focusZid) {
+            fz = z;
+            break;
+          }
+        }
+        if (fz != null) {
+          st.focusX = fz.x;
+          st.focusY = fz.y;
+        } else {
+          st.focusZid = -1;
+        }
+      }
+      final fd = distD(t.x, t.y, st.focusX, st.focusY);
+      if (fd > td.mgRange + 120 || world.segmentBlocked(t.x, t.y, st.focusX, st.focusY)) {
+        st.focusT = 0;
+        st.focusZid = -1;
+        _toast('Tank focus lost', 'Target is blocked or out of range', '×', life: 1.4);
+      } else {
+        fx = st.focusX;
+        fy = st.focusY;
+        forceCannon = true;
+        if (st.focusZid >= 0) {
+          for (final z in zombies) {
+            if (!z.dead && z.id == st.focusZid) {
+              tz = z;
+              break;
+            }
+          }
+        } else {
+          tz = null;
+          Zombie? best;
+          var bd = 140.0 * 140.0;
+          for (final z in zombies) {
+            if (z.dead || z.spawnT > 0) continue;
+            final d2 = dist2(z.x, z.y, fx, fy);
+            if (d2 < bd) {
+              bd = d2;
+              best = z;
+            }
+          }
+          if (best != null && distD(t.x, t.y, best.x, best.y) <= td.mgRange + 40) tz = best;
+        }
+      }
+    }
+    if (fx == null && tz == null && st.retarget <= 0) {
       st.retarget = 0.2;
       Zombie? best;
       var bd = td.mgRange * td.mgRange;
@@ -667,17 +719,19 @@ extension SpecialGame2 on Game {
       tz = best;
     }
     st.target = tz;
-    if (tz != null) {
-      t.face = math.atan2(tz.y - t.y, tz.x - t.x);
+    if (fx != null || tz != null) {
+      final ax = fx ?? tz!.x, ay = fy ?? tz!.y;
+      t.face = math.atan2(ay - t.y, ax - t.x);
       var shots = 0;
-      while (st.mgCd <= 0 && shots < 3 && !tz.dead) {
+      final mgT = tz;
+      while (mgT != null && st.mgCd <= 0 && shots < 3 && !mgT.dead) {
         shots++;
         st.mgCd += 1 / td.mgRate;
-        _tankMg(t, st, td, tz);
+        _tankMg(t, st, td, mgT);
       }
-      if (st.cannonCd <= 0 && distD(t.x, t.y, tz.x, tz.y) < 720) {
+      if (st.cannonCd <= 0 && (distD(t.x, t.y, ax, ay) < 720 || forceCannon)) {
         st.cannonCd = 1 / td.cannonRate;
-        _tankShell(t, st, td, tz);
+        _tankShellAt(t, st, td, ax, ay);
       }
     } else if (spd > 1) {
       t.face = st.bodyAng;
@@ -788,12 +842,14 @@ extension SpecialGame2 on Game {
     _sfx('shoot_mg', x: f.x, y: f.y, gap: 0.07, vol: f is Player ? 0.45 : 0.22);
   }
 
-  void _tankShell(Fighter f, TankSt st, TankDef td, Zombie z) {
+  void _tankShell(Fighter f, TankSt st, TankDef td, Zombie z) => _tankShellAt(f, st, td, z.x, z.y);
+
+  void _tankShellAt(Fighter f, TankSt st, TankDef td, double tx, double ty) {
     final s = sp!;
-    final ang = math.atan2(z.y - f.y, z.x - f.x);
+    final ang = math.atan2(ty - f.y, tx - f.x);
     st.flash = 1;
-    if (s.tracers.length < 36) s.tracers.add(SpTracer(f.x + math.cos(ang) * f.r, f.y + math.sin(ang) * f.r, z.x, z.y, 0.1, 0xFFFFA040));
-    _explode(z.x, z.y, 105 + td.cannonDmg * 0.12, zDmg: td.cannonDmg * (1 + 0.07 * (scaleWave - 1)), sDmg: 0, byPlayer: f is Player, byWeapon: true);
+    if (s.tracers.length < 36) s.tracers.add(SpTracer(f.x + math.cos(ang) * f.r, f.y + math.sin(ang) * f.r, tx, ty, 0.1, 0xFFFFA040));
+    _explode(tx, ty, 105 + td.cannonDmg * 0.12, zDmg: td.cannonDmg * (1 + 0.07 * (scaleWave - 1)), sDmg: 0, byPlayer: f is Player, byWeapon: true);
     _sfx('tank_fire', x: f.x, y: f.y, gap: 0.1, vol: 0.8);
     shake = math.max(shake, 0.2);
   }

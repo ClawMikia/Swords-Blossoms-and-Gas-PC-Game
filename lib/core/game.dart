@@ -1165,15 +1165,68 @@ class Game {
     selectWeapon((player.cur + dir + n) % n);
   }
 
-  // ───────────────────────── ping ─────────────────────────
+  // ───────────────────────── ping / Iron Escort tank focus ─────────────────────────
   void setPing(double x, double y) {
     if (isWolf) return; // the ping flow field is reserved for raiders
-    pingX = clampD(x, 60, world.w - 60);
-    pingY = clampD(y, 60, world.h - 60);
+    final px = clampD(x, 60, world.w - 60);
+    final py = clampD(y, 60, world.h - 60);
+    if (isSpecial && sp!.kind == 7) {
+      _orderEscortFocus(px, py);
+      return;
+    }
+    pingX = px;
+    pingY = py;
     pingT = 10;
     world.navPing.build(pingX, pingY, force: true);
     particles.add(3, pingX, pingY, 0, 0, 0.8, 10, 70, 0xFFFFE08A, 0x00FFB050);
     _sfx('ping', x: pingX, y: pingY, gap: 0.2);
+  }
+
+  static const double _escortFocusDuration = 6.0;
+  static const double _escortFocusCd = 12.0;
+  static const double _escortFocusRange = 820.0;
+
+  void _orderEscortFocus(double x, double y) {
+    final s = sp;
+    final t = s?.tankAlly;
+    if (s == null || t == null || t.downed) return;
+    final st = s.tanks[t];
+    if (st == null) return;
+    if (st.focusCd > 0) {
+      _toast('Tank focus cooling down', '${st.focusCd.ceil()}s remaining', '待', life: 1.6);
+      _sfx('click', gap: 0.1, vol: 0.4);
+      return;
+    }
+    if (distD(t.x, t.y, x, y) > _escortFocusRange) {
+      _toast('Target out of range', 'Pick a point closer to the tank', '遠', life: 1.8);
+      _sfx('click', gap: 0.1, vol: 0.4);
+      return;
+    }
+    Zombie? pick;
+    var best = 46.0 * 46.0;
+    for (final z in zombies) {
+      if (z.dead || z.spawnT > 0) continue;
+      final d2 = dist2(z.x, z.y, x, y);
+      if (d2 < best) {
+        best = d2;
+        pick = z;
+      }
+    }
+    final tx = pick?.x ?? x, ty = pick?.y ?? y;
+    if (distD(t.x, t.y, tx, ty) > _escortFocusRange) {
+      _toast('Target out of range', 'The tank cannot reach it', '遠', life: 1.8);
+      _sfx('click', gap: 0.1, vol: 0.4);
+      return;
+    }
+    st.focusX = tx;
+    st.focusY = ty;
+    st.focusZid = pick?.id ?? -1;
+    st.focusT = _escortFocusDuration;
+    st.focusCd = _escortFocusCd;
+    st.retarget = 0;
+    particles.add(3, tx, ty, 0, 0, 0.9, 12, 90, 0xFFFF6A4A, 0x00FFB050);
+    _toast(pick != null ? 'Tank focusing target' : 'Tank bombarding area', '${_escortFocusDuration.toInt()}s focus', '砲', life: 2.0);
+    _sfx('ping', x: tx, y: ty, gap: 0.1);
   }
 
   void togglePause() {
