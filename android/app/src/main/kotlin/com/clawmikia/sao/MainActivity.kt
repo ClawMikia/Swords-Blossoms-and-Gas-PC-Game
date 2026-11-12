@@ -1,4 +1,4 @@
-package com.example.swords_blossoms_gas
+package com.clawmikia.sao
 
 import io.flutter.embedding.android.FlutterActivity
 
