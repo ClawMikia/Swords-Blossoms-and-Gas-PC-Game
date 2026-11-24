@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
+import '../core/save_backup.dart';
+import '../platform/backup_io.dart';
 import '../platform/display.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
@@ -37,6 +39,137 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     App.audio.sfx('click');
     return KeyEventResult.handled;
+  }
+
+  bool _busy = false;
+  String? _status;
+  Color _statusColor = Pal.paper;
+
+  void _setStatus(String msg, Color color) {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _status = msg;
+      _statusColor = color;
+    });
+  }
+
+  Future<void> _exportBackup() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _status = null;
+    });
+    try {
+      final where = await BackupIO.exportBackup();
+      if (where == null) {
+        _setStatus('Export cancelled.', Pal.paper);
+      } else {
+        _setStatus('Backup saved: $where', Pal.jade);
+      }
+    } catch (e) {
+      _setStatus('Export failed: $e', Pal.crimsonBright);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _status = null;
+    });
+    BackupInfo? info;
+    try {
+      info = await BackupIO.pickBackup();
+    } on BackupException catch (e) {
+      _setStatus(e.message, Pal.crimsonBright);
+      return;
+    } catch (e) {
+      _setStatus('Import failed: $e', Pal.crimsonBright);
+      return;
+    }
+    if (!mounted) return;
+    if (info == null) {
+      _setStatus('Import cancelled.', Pal.paper);
+      return;
+    }
+    setState(() => _busy = false);
+    final mode = await _askImportMode(info);
+    if (mode == null) {
+      _setStatus('Import cancelled.', Pal.paper);
+      return;
+    }
+    try {
+      BackupIO.apply(info, mode);
+      _setStatus(mode == ImportMode.merge ? 'Backup merged into your current progress.' : 'Backup restored. Your progress was replaced.', Pal.jade);
+    } catch (e) {
+      _setStatus('Import failed: $e', Pal.crimsonBright);
+    }
+  }
+
+  Future<ImportMode?> _askImportMode(BackupInfo info) async {
+    final d = info.data;
+    final when = info.created == null ? 'unknown date' : info.created!.toLocal().toString().substring(0, 16);
+    final from = info.device == 'android' ? 'Android' : 'Desktop';
+    Hotkeys.suspended = true;
+    final r = await showDialog<ImportMode>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: SamuraiPanel(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const SectionTitle('入', 'Import backup'),
+                const SizedBox(height: 8),
+                Text('From: $from  ·  saved $when  ·  game v${info.gameVersion}', style: jp(13, color: Pal.goldDim, weight: FontWeight.w500)),
+                const SizedBox(height: 6),
+                Text('Honor ${d.honor}  ·  Runs ${d.runs}  ·  Kills ${d.totalKills}  ·  Best wave ${d.bestWaveAll}', style: jp(15, color: Pal.sakuraPale)),
+                const SizedBox(height: 12),
+                Text('Replace: this device gets exactly the progress in the backup (your current progress is overwritten).', style: jp(13, color: Pal.paper, weight: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Text('Merge: keeps the best of both saves (highest counters, waves, stages, dojo levels, unlocks).', style: jp(13, color: Pal.paper, weight: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Text('A safety copy of your current save is kept as save.json.bak.', style: jp(12, color: Pal.goldDim, weight: FontWeight.w500)),
+                const SizedBox(height: 14),
+                Wrap(spacing: 10, runSpacing: 10, children: [
+                  SamuraiButton(label: 'Replace', kanji: '替', width: 170, height: 42, fontSize: 16, primary: true, onTap: () => Navigator.of(ctx).pop(ImportMode.replace)),
+                  SamuraiButton(label: 'Merge', kanji: '合', width: 170, height: 42, fontSize: 16, onTap: () => Navigator.of(ctx).pop(ImportMode.merge)),
+                  SamuraiButton(label: 'Cancel', kanji: '戻', width: 170, height: 42, fontSize: 16, onTap: () => Navigator.of(ctx).pop()),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    Hotkeys.suspended = false;
+    return r;
+  }
+
+  Widget _backupPanel() {
+    return SamuraiPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionTitle('保', 'Backup save'),
+        const SizedBox(height: 8),
+        Text(
+          'Export your whole save (progress, upgrades, quests, unlocks and settings) to a .sbgsave file, and import it on this or another device. '
+          'The same file works on Windows and Android in both directions.',
+          style: jp(13, color: Pal.paper, weight: FontWeight.w500),
+        ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          SamuraiButton(label: 'Export backup', kanji: '出', width: 250, height: 44, fontSize: 16, primary: true, onTap: _busy ? null : _exportBackup),
+          SamuraiButton(label: 'Import backup', kanji: '入', width: 250, height: 44, fontSize: 16, onTap: _busy ? null : _importBackup),
+        ]),
+        if (_status != null) ...[
+          const SizedBox(height: 10),
+          Text(_status!, style: jp(13, color: _statusColor, weight: FontWeight.w600)),
+        ],
+      ]),
+    );
   }
 
   Widget _displayPanel() {
@@ -167,6 +300,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             VolumeSliders(onChanged: () => setState(() {})),
                           ]),
                         ),
+                        const SizedBox(height: 16),
+                        _backupPanel(),
                         const SizedBox(height: 16),
                         if (!Platform.isAndroid) ...[
                           _displayPanel(),

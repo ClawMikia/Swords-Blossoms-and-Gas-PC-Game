@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'audio/audio_service.dart';
 import 'core/save.dart';
@@ -52,7 +53,14 @@ class App {
   static SaveData save = SaveData();
   static final AudioService audio = AudioService();
 
+  static String? _androidDir; // app-private files folder (Android only, filled in init)
+
   static String _savePath() {
+    if (Platform.isAndroid && _androidDir != null) return '$_androidDir/save.json';
+    return _desktopSavePath();
+  }
+
+  static String _desktopSavePath() {
     final sep = Platform.pathSeparator;
     String base;
     if (Platform.isWindows) {
@@ -66,8 +74,17 @@ class App {
   }
 
   static Future<void> init() async {
+    if (Platform.isAndroid) {
+      try {
+        _androidDir = (await getApplicationSupportDirectory()).path;
+      } catch (_) {}
+    }
     try {
-      final f = File(_savePath());
+      var f = File(_savePath());
+      if (!await f.exists() && Platform.isAndroid) {
+        final legacy = File(_desktopSavePath()); // where older builds wrote the save
+        if (await legacy.exists()) f = legacy;
+      }
       if (await f.exists()) save = SaveData.decode(await f.readAsString());
     } catch (_) {
       save = SaveData();
@@ -82,6 +99,15 @@ class App {
   static void persist() {
     try {
       final f = File(_savePath());
+      f.parent.createSync(recursive: true);
+      f.writeAsStringSync(save.encode());
+    } catch (_) {}
+  }
+
+  /// Writes the current in-memory save to save.json.bak (safety copy before a backup is imported).
+  static void snapshotBeforeImport() {
+    try {
+      final f = File('${_savePath()}.bak');
       f.parent.createSync(recursive: true);
       f.writeAsStringSync(save.encode());
     } catch (_) {}
