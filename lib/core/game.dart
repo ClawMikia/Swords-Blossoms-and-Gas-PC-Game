@@ -2054,6 +2054,10 @@ class Game {
     score += d.xp * 10;
     _gainXp(d.xp * (1 + 0.03 * scaleWave));
     particles.death(z.x, z.y, d.body, d.boss);
+    if (isSpecial && sp != null && sp!.kind == 4 && z.d.acc >= 20 && z.d.acc <= 26) {
+      particles.explosion(z.x, z.y, 70);
+      _sfx('explosion', x: z.x, y: z.y, gap: 0.04, vol: 0.7);
+    }
     _sfx(d.boss ? 'boss_die' : 'zdie', x: z.x, y: z.y, gap: 0.05, vol: d.boss ? 1 : 0.7);
     _drop(z);
     if (isWolf) _wolfOnKill(z);
