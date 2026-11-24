@@ -37,7 +37,7 @@ class _CampaignScreenState extends State<CampaignScreen> with SingleTickerProvid
       }
       if (s.campaignUnlocked(i)) camp = i;
     }
-    stage = s.campCleared[camp].clamp(0, kCampaigns[camp].stageCount - 1);
+    stage = 0;
   }
 
   @override
@@ -69,7 +69,7 @@ class _CampaignScreenState extends State<CampaignScreen> with SingleTickerProvid
     App.audio.sfx('click');
     setState(() {
       camp = i;
-      stage = s.campCleared[i].clamp(0, kCampaigns[i].stageCount - 1);
+      stage = 0;
     });
   }
 
