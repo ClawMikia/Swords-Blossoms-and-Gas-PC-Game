@@ -333,7 +333,7 @@ extension SpecialGame2 on Game {
         s.startDist = math.max(1.0, distD(tk.x, tk.y, world.goalX, world.goalY));
         bannerSub = 'ESCORT THE ${etd.name.toUpperCase()}';
         s.say('Stay close: the tank only rolls while you are near it. Protect it all the way to the destination!', 6);
-        for (var i = 0; i < 10 + cfg.diff * 4; i++) {
+        for (var i = 0; i < 40 + cfg.diff * 15; i++) {
           _spawnAhead(_pickZombie(1.0), center: tk, massive: true);
         }
         break;
@@ -343,8 +343,8 @@ extension SpecialGame2 on Game {
         bannerSub = 'ESCORT THE ${td.name.toUpperCase()}';
         s.say('Your tank fires on its own. Drive to the final point and do not let it be destroyed!', 6);
         _ensureCrew();
-        for (var i = 0; i < 10; i++) {
-          _spawnAhead(_pickZombie(1.0));
+        for (var i = 0; i < 40 + cfg.diff * 15; i++) {
+          _spawnAhead(_pickZombie(1.0), massive: true);
         }
         break;
     }
@@ -388,22 +388,27 @@ extension SpecialGame2 on Game {
     }
   }
 
-  void _goalDirector(double dt, bool riot) {
+  void _goalDirector(double dt, bool riot, {bool massive = false, int extraCount = 0}) {
     final s = sp!;
     waveTime = 0;
     final gx = world.goalX, gy = world.goalY;
     if (s.startDist <= 0) s.startDist = math.max(1.0, distD(world.spawnX, world.spawnY, gx, gy));
     s.progress = clampD(1 - distD(player.x, player.y, gx, gy) / s.startDist, 0, 1); // 100 % only when you stand on the destination
     s.scale = (riot ? 1 + s.progress * 5 : 1 + s.progress * 8) + s.t / 220;
-    s.crowd = ((riot ? 45 : 36) + s.progress * (riot ? 130 : 110)).round().clamp(20, 190).toInt();
+    s.crowd = massive
+        ? (120 + s.progress * 450).round().clamp(150, 600).toInt()
+        : ((riot ? 45 : 36) + s.progress * (riot ? 130 : 110)).round().clamp(20, 190).toInt();
     s.spawnAcc -= dt;
     if (s.spawnAcc <= 0) {
-      s.spawnAcc = math.max(0.12, (riot ? 0.5 : 0.65) - s.progress * 0.3);
+      s.spawnAcc = massive
+          ? math.max(0.04, 0.35 - s.progress * 0.2)
+          : math.max(0.12, (riot ? 0.5 : 0.65) - s.progress * 0.3);
       var n = 0;
-      while (n < 2 && zombies.length < s.crowd && zombies.length < Game.maxZombies - 6) {
-        _spawnAhead(riot ? const [0, 1, 3, 4][rng.nextInt(4)] : _pickZombie(scaleWave));
+      final perTick = massive ? 6 + extraCount * 6 : 2 + extraCount;
+      while (n < perTick && zombies.length < s.crowd && zombies.length < Game.maxZombies - 6) {
+        _spawnAhead(riot ? const [0, 1, 3, 4][rng.nextInt(4)] : _pickZombie(scaleWave), massive: massive);
         n++;
-        if (rng.nextDouble() < 0.5) break;
+        if (!massive && rng.nextDouble() < 0.5) break;
       }
     }
     if (!riot && s.progress >= s.nextBoss && s.nextBoss <= 0.9 && zombies.length < Game.maxZombies - 6) {
@@ -740,15 +745,15 @@ extension SpecialGame2 on Game {
     // the horde gathers around the tank (Iron Escort: massive zombies, more on higher difficulty)
     s.progress = clampD(1 - goalDist / s.startDist, 0, 1);
     s.scale = 1 + s.progress * 8 + s.t / 220;
-    s.crowd = (36 + s.progress * 110).round().clamp(20, 190).toInt();
+    s.crowd = (120 + s.progress * 450).round().clamp(150, 600).toInt();
     s.spawnAcc -= dt;
     if (s.spawnAcc <= 0) {
-      s.spawnAcc = math.max(0.12, 0.65 - s.progress * 0.3);
+      s.spawnAcc = math.max(0.04, 0.35 - s.progress * 0.2);
       var n = 0;
-      while (n < 2 + cfg.diff && zombies.length < s.crowd && zombies.length < Game.maxZombies - 6) {
+      final perTick = 6 + cfg.diff * 6;
+      while (n < perTick && zombies.length < s.crowd && zombies.length < Game.maxZombies - 6) {
         _spawnAhead(_pickZombie(scaleWave), center: t, massive: true);
         n++;
-        if (rng.nextDouble() < 0.5) break;
       }
     }
     if (s.progress >= s.nextBoss && s.nextBoss <= 0.9 && zombies.length < Game.maxZombies - 6) {
@@ -771,7 +776,7 @@ extension SpecialGame2 on Game {
   void _updateTank(double dt) {
     final s = sp!;
     _ensureCrew();
-    _goalDirector(dt, false);
+    _goalDirector(dt, false, massive: true, extraCount: cfg.diff);
     for (final f in _crewList()) {
       if (f.downed) continue;
       final st = s.tanks[f];
