@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import '../core/data.dart';
+import '../core/gfx.dart';
 import '../core/math.dart';
 import '../core/world.dart';
 
@@ -26,9 +27,17 @@ Paint strokeP(int c, double w) {
 /// Cheap glow: three stacked translucent circles.
 void glow(Canvas c, double x, double y, double r, int color, {double alpha = 1}) {
   final o = Offset(x, y);
-  c.drawCircle(o, r, fillP(withAlpha(color, 0.12 * alpha)));
-  c.drawCircle(o, r * 0.66, fillP(withAlpha(color, 0.2 * alpha)));
-  c.drawCircle(o, r * 0.36, fillP(withAlpha(color, 0.4 * alpha)));
+  final layers = Gfx.p.glowLayers; // graphics preset: 3 = original, 2 = two circles, 1 = one circle
+  if (layers >= 3) {
+    c.drawCircle(o, r, fillP(withAlpha(color, 0.12 * alpha)));
+    c.drawCircle(o, r * 0.66, fillP(withAlpha(color, 0.2 * alpha)));
+    c.drawCircle(o, r * 0.36, fillP(withAlpha(color, 0.4 * alpha)));
+  } else if (layers == 2) {
+    c.drawCircle(o, r * 0.8, fillP(withAlpha(color, 0.18 * alpha)));
+    c.drawCircle(o, r * 0.36, fillP(withAlpha(color, 0.4 * alpha)));
+  } else {
+    c.drawCircle(o, r * 0.6, fillP(withAlpha(color, 0.3 * alpha)));
+  }
 }
 
 final Path _petalPath = Path()

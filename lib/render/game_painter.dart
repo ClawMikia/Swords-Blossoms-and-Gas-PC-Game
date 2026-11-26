@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import '../core/data.dart';
 import '../core/entities.dart';
 import '../core/game.dart';
+import '../core/gfx.dart';
 import '../core/math.dart';
 import '../core/wolf_data.dart';
 import '../core/particles.dart';
 import '../core/world.dart';
 import 'crosshair.dart';
 import 'ground.dart';
+import 'ground_cache.dart';
+import 'render_scale.dart';
 import 'special_painter.dart';
 import 'special2_painter.dart';
 import 'sprites.dart';
@@ -54,6 +57,12 @@ class GamePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Scene (optionally at reduced resolution, see Gfx.p.renderScale), then the cursor at native resolution.
+    RenderScaler.paint(canvas, size, _scene);
+    _drawCursor(canvas, size);
+  }
+
+  void _scene(Canvas canvas, Size size) {
     final zoom = zoomFor(size, g.world.w, g.world.h);
     final w = g.world;
     final m = w.map;
@@ -62,9 +71,9 @@ class GamePainter extends CustomPainter {
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(zoom);
     canvas.translate(-camX, -camY);
-    final view = Rect.fromCenter(center: Offset(camX, camY), width: size.width / zoom + 160, height: size.height / zoom + 160);
+    final view = Rect.fromCenter(center: Offset(camX, camY), width: size.width / zoom + Gfx.p.cullMargin, height: size.height / zoom + Gfx.p.cullMargin);
 
-    drawGround(canvas, m, view, g.clock);
+    drawGroundFast(canvas, m, view, g.clock, zoom);
     _drawRooms(canvas, w, view, g.clock);
 
     final wallDef = kWalls[m.wallStyle];
@@ -206,7 +215,7 @@ class GamePainter extends CustomPainter {
       final sz = lerpD(pt.s0, pt.s1, t);
       switch (pt.kind) {
         case 0:
-          canvas.drawCircle(Offset(pt.x, pt.y), sz * 1.7, fillP(withAlpha(col, ((col >> 24) & 0xFF) / 255 * 0.3)));
+          if (Gfx.p.particleHalo) canvas.drawCircle(Offset(pt.x, pt.y), sz * 1.7, fillP(withAlpha(col, ((col >> 24) & 0xFF) / 255 * 0.3)));
           canvas.drawCircle(Offset(pt.x, pt.y), sz, fillP(col));
           break;
         case 1:
@@ -228,7 +237,9 @@ class GamePainter extends CustomPainter {
     }
 
     // floating numbers
+    var floatsDrawn = 0;
     for (final f in g.floats) {
+      if (++floatsDrawn > Gfx.p.maxFloats) break;
       final a = clampD(f.life / f.maxLife * 1.6, 0, 1);
       final tp = cachedText(f.text, withAlpha(f.color, a), f.size);
       tp.paint(canvas, Offset(f.x - tp.width / 2, f.y - tp.height / 2));
@@ -254,13 +265,19 @@ class GamePainter extends CustomPainter {
           .createShader(Rect.fromCircle(center: pc, radius: size.height * 0.85));
       canvas.drawRect(rect, Paint()..shader = sh);
     }
-    final vg = RadialGradient(colors: const [Color(0x00000000), Color(0x55100008)], stops: const [0.55, 1.0])
-        .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.62));
-    canvas.drawRect(rect, Paint()..shader = vg);
+    if (Gfx.p.vignette) {
+      final vg = RadialGradient(colors: const [Color(0x00000000), Color(0x55100008)], stops: const [0.55, 1.0])
+          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.62));
+      canvas.drawRect(rect, Paint()..shader = vg);
+    }
     if (g.hurtFlash > 0) {
-      final hf = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((g.hurtFlash * 140).round(), 200, 20, 30)], stops: const [0.5, 1.0])
-          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
-      canvas.drawRect(rect, Paint()..shader = hf);
+      if (Gfx.p.softOverlays) {
+        final hf = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((g.hurtFlash * 140).round(), 200, 20, 30)], stops: const [0.5, 1.0])
+            .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
+        canvas.drawRect(rect, Paint()..shader = hf);
+      } else {
+        canvas.drawRect(rect, Paint()..color = Color.fromARGB((g.hurtFlash * 60).round().clamp(0, 255).toInt(), 200, 20, 30));
+      }
     }
     if (g.player.rageT > 0) {
       canvas.drawRect(rect, Paint()..color = const Color(0x14FF3A1A));
@@ -269,7 +286,11 @@ class GamePainter extends CustomPainter {
     if (g.flashT > 0) canvas.drawRect(rect, Paint()..color = Color.fromARGB((g.flashT.clamp(0.0, 1.0) * 255).round(), 255, 255, 255));
     _drawObjectiveArrow(canvas, size, zoom, pc);
 
-    // crosshair
+  }
+
+  /// Crosshair and reload ring, always drawn at native resolution on top of the scene.
+  void _drawCursor(Canvas canvas, Size size) {
+    final p = g.player;
     if (g.phase == Phase.playing) {
       final mp = mouse.value;
       // bigger reticle whose colours follow the map / level theme (dark reticle on bright maps, bright on dark maps)
@@ -288,7 +309,7 @@ class GamePainter extends CustomPainter {
     canvas.saveLayer(rect, Paint());
     canvas.drawRect(rect, Paint()..color = const Color(0xEC04050E));
     final clear = Paint()..blendMode = BlendMode.dstOut;
-    final blur = MaskFilter.blur(BlurStyle.normal, 16 * zoom);
+    final MaskFilter? blur = Gfx.p.darkness >= 2 ? MaskFilter.blur(BlurStyle.normal, 16 * zoom) : null; // blur is the costly part
     const white = Color(0xFFFFFFFF);
     void light(double wx, double wy, double ang, double cone, double reach, double ambient) {
       final c = Offset(size.width / 2 + (wx - g.camX) * zoom, size.height / 2 + (wy - g.camY) * zoom);
@@ -324,7 +345,11 @@ class GamePainter extends CustomPainter {
       if (a.downed) {
         light(a.x, a.y, 0, 0, 0, 60);
       } else {
-        light(a.x, a.y, a.face, 0.42, 400, 105);
+        if (Gfx.p.darkness == 0) {
+          light(a.x, a.y, 0, 0, 0, 150); // lowest preset: a soft ambient pool instead of a beam
+        } else {
+          light(a.x, a.y, a.face, 0.42, 400, 105);
+        }
       }
     }
     // the safe room stays softly lit so the goal is readable once you arrive

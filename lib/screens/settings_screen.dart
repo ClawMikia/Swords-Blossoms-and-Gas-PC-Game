@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
+import '../core/gfx.dart';
 import '../core/save_backup.dart';
 import '../platform/backup_io.dart';
 import '../platform/display.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
+import 'gfx_benchmark.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -147,6 +149,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     Hotkeys.suspended = false;
     return r;
+  }
+
+  Widget _graphicsPanel() {
+    final cur = Gfx.preset; // 0 = Auto-detect, 1..4 = Low..Ultra
+    final shown = Gfx.p;
+    final measured = Gfx.benchmarkTier;
+    Widget choice(int v, String label, String kanji) => SamuraiButton(
+          label: label,
+          kanji: kanji,
+          width: 190,
+          height: 42,
+          fontSize: 16,
+          primary: cur == v,
+          onTap: () => setState(() {
+            Gfx.setPreset(v);
+            App.persist();
+          }),
+        );
+    return SamuraiPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionTitle('映', 'Graphics'),
+        const SizedBox(height: 8),
+        Text(
+          'Pick a preset for your hardware. It changes frame cap, render resolution, particles, falling petals, glows, '
+          'flashlight darkness, minimap refresh and ground caching. Changes apply at once; falling petals are re-created when a new game starts.',
+          style: jp(13, color: Pal.paper, weight: FontWeight.w500),
+        ),
+        const SizedBox(height: 10),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          choice(0, 'Auto-detect', '自'),
+          choice(1, 'Low', '低'),
+          choice(2, 'Medium', '中'),
+          choice(3, 'High', '高'),
+          choice(4, 'Ultra', '極'),
+        ]),
+        const SizedBox(height: 10),
+        Text(
+          cur == 0
+              ? 'Auto-detect is using: ${shown.name}${measured == null ? ' (estimate until the benchmark has run)' : ' (benchmark result)'}'
+              : 'Selected: ${shown.name}',
+          style: jp(14, color: Pal.gold),
+        ),
+        const SizedBox(height: 4),
+        Text(shown.blurb, style: jp(12, color: Pal.paper, weight: FontWeight.w500)),
+        const SizedBox(height: 10),
+        SamuraiButton(
+          label: 'Run benchmark again',
+          kanji: '測',
+          width: 320,
+          height: 40,
+          fontSize: 15,
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GfxBenchmarkScreen()));
+            if (mounted) setState(() {});
+          },
+        ),
+      ]),
+    );
   }
 
   Widget _backupPanel() {
@@ -300,6 +360,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             VolumeSliders(onChanged: () => setState(() {})),
                           ]),
                         ),
+                        const SizedBox(height: 16),
+                        _graphicsPanel(),
                         const SizedBox(height: 16),
                         _backupPanel(),
                         const SizedBox(height: 16),

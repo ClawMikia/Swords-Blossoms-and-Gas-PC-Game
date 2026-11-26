@@ -7,11 +7,13 @@ import '../app.dart';
 import '../core/campaign.dart';
 import '../core/data.dart';
 import '../core/entities.dart';
+import '../core/gfx.dart';
 import '../core/game.dart';
 import '../core/special2_data.dart';
 import '../core/math.dart';
 import '../core/wolf_data.dart';
 import '../core/world.dart';
+import 'render_scale.dart';
 import 'sprites.dart';
 
 /// World ↔ minimap coordinate conversion. At zoom 1 the whole map is shown; zoomed in it follows the player.
@@ -105,13 +107,26 @@ class MiniMapPainter extends CustomPainter {
   final Size viewWorld;
   MiniMapPainter(this.g, this.zoom, this.viewWorld, Listenable repaint) : super(repaint: repaint);
 
+  // One cached picture per minimap size (the small HUD map and the big map are different sizes).
+  static final Map<int, PictureSlot> _slots = {};
+
   @override
   void paint(Canvas canvas, Size size) {
     final geo = MiniGeom(size, g.world, zoom, g.player.x, g.player.y);
     canvas.drawRect(Offset.zero & size, fillP(0xFF0E0A12));
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    _drawStatic(canvas, g.world, geo);
+    if (zoom <= 1.001) {
+      // whole-map view: walls, rooms and obstacles only change when an obstacle is destroyed
+      var alive = 0;
+      for (final o in g.world.obstacles) {
+        if (!o.dead) alive++;
+      }
+      final slot = _slots.putIfAbsent(size.width.round(), () => PictureSlot());
+      slot.draw(canvas, (g.world, size.width, size.height, alive), (c) => _drawStatic(c, g.world, geo));
+    } else {
+      _drawStatic(canvas, g.world, geo);
+    }
     for (final c in g.clouds) {
       canvas.drawCircle(geo.toMini(c.x, c.y), math.max(2, c.r * geo.scale), fillP(0x558AD94A));
     }
@@ -216,8 +231,46 @@ class MiniMap extends StatefulWidget {
   State<MiniMap> createState() => _MiniMapState();
 }
 
+/// Re-broadcasts the game's frame notifications only every Nth frame (Gfx.p.minimapEvery).
+class _Throttle extends ChangeNotifier {
+  final Listenable source;
+  int _n = 0;
+  _Throttle(this.source) {
+    source.addListener(_tick);
+  }
+
+  void _tick() {
+    if (++_n >= Gfx.p.minimapEvery) {
+      _n = 0;
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    source.removeListener(_tick);
+    super.dispose();
+  }
+}
+
 class _MiniMapState extends State<MiniMap> {
   double zoom = 1;
+  late _Throttle _throttle = _Throttle(widget.repaint);
+
+  @override
+  void didUpdateWidget(covariant MiniMap old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.repaint, widget.repaint)) {
+      _throttle.dispose();
+      _throttle = _Throttle(widget.repaint);
+    }
+  }
+
+  @override
+  void dispose() {
+    _throttle.dispose();
+    super.dispose();
+  }
 
   MiniGeom _geo() => MiniGeom(Size(widget.width, widget.height), widget.game.world, zoom, widget.game.player.x, widget.game.player.y);
 
@@ -251,7 +304,7 @@ class _MiniMapState extends State<MiniMap> {
               }
             },
             child: Stack(children: [
-              CustomPaint(size: Size(widget.width, widget.height), painter: MiniMapPainter(g, zoom, widget.viewWorld, widget.repaint)),
+              CustomPaint(size: Size(widget.width, widget.height), painter: MiniMapPainter(g, zoom, widget.viewWorld, _throttle)),
               Positioned(
                 left: 4,
                 top: 2,

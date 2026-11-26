@@ -14,6 +14,7 @@ import 'net_overlay.dart';
 import '../core/campaign.dart';
 import '../core/game.dart';
 import '../core/math.dart';
+import '../core/gfx.dart';
 import '../core/particles.dart';
 import '../render/game_painter.dart';
 import '../ui/kit.dart';
@@ -41,6 +42,7 @@ class _GameScreenState extends State<GameScreen>
     mirror: widget.net?.isGuest ?? false,
   );
   late final Ticker _ticker;
+  final FramePacer _pacer = FramePacer(); // graphics preset frame cap
   final ValueNotifier<int> _frame = ValueNotifier(0);
   final ValueNotifier<int> _hud = ValueNotifier(0);
   final ValueNotifier<Offset> _mouse = ValueNotifier(Offset.zero);
@@ -107,6 +109,7 @@ class _GameScreenState extends State<GameScreen>
   }
 
   void _tick(Duration elapsed) {
+    if (!_pacer.shouldRun(elapsed)) return;
     var dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     if (dt <= 0) dt = 1 / 60;
@@ -596,9 +599,11 @@ class _GameScreenState extends State<GameScreen>
           onKeyEvent: Platform.isAndroid ? null : _onKey,
           child: Stack(fit: StackFit.expand, children: [
             if (Platform.isAndroid)
-              CustomPaint(
-                  painter: GamePainter(game, _frame, _mouse),
-                  size: Size.infinite)
+              RepaintBoundary(
+                child: CustomPaint(
+                    painter: GamePainter(game, _frame, _mouse),
+                    size: Size.infinite),
+              )
             else
               MouseRegion(
                 cursor: SystemMouseCursors.none,
@@ -638,28 +643,35 @@ class _GameScreenState extends State<GameScreen>
                       game.cycleWeapon(s.scrollDelta.dy > 0 ? 1 : -1);
                     }
                   },
-                  child: CustomPaint(
-                      painter: GamePainter(game, _frame, _mouse),
-                      size: Size.infinite),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                        painter: GamePainter(game, _frame, _mouse),
+                        size: Size.infinite),
+                  ),
                 ),
               ),
-            IgnorePointer(
-                child: CustomPaint(
-                    painter: PetalOverlayPainter(_petals, _frame, alpha: 0.9),
-                    size: Size.infinite)),
-            AnimatedBuilder(
-              animation: _hud,
-              builder: (_, __) => GameHud(
-                g: game,
-                frame: _frame,
-                screen: _size,
-                zoom: _zoom,
-                mapOpen: _mapOpen,
-                toggleMap: _toggleMap,
-                refresh: _refresh,
-                quit: _quit,
-                retry: _retry,
-                toCampaign: _toCampaign,
+            if (_petals.petals.isNotEmpty)
+              IgnorePointer(
+                  child: RepaintBoundary(
+                      child: CustomPaint(
+                          painter: PetalOverlayPainter(_petals, _frame, alpha: 0.9),
+                          size: Size.infinite))),
+            // own layer: the HUD is no longer re-recorded every time the game scene repaints
+            RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _hud,
+                builder: (_, __) => GameHud(
+                  g: game,
+                  frame: _frame,
+                  screen: _size,
+                  zoom: _zoom,
+                  mapOpen: _mapOpen,
+                  toggleMap: _toggleMap,
+                  refresh: _refresh,
+                  quit: _quit,
+                  retry: _retry,
+                  toCampaign: _toCampaign,
+                ),
               ),
             ),
             if (widget.net != null)

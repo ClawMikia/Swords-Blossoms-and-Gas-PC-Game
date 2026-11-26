@@ -115,6 +115,9 @@ class SaveBackup {
     out.lockCursor = local.lockCursor;
     out.resW = local.resW;
     out.resH = local.resH;
+    out.gfxPreset = local.gfxPreset; // graphics belong to this device, not to the backup
+    out.gfxAutoTier = local.gfxAutoTier;
+    out.gfxBenched = local.gfxBenched;
     if (info.device != thisDevice) {
       out.keys = Map<String, int>.from(local.keys);
     }

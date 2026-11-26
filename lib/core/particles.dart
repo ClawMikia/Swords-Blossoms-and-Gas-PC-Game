@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'gfx.dart';
 import 'math.dart';
 
 /// kind: 0 glow, 1 smoke, 2 spark (streak), 3 ring, 4 petal, 5 gas wisp, 6 slash arc (s0..s1 radius, rot = centre angle)
@@ -19,13 +20,20 @@ class ParticleSystem {
   final int cap;
   final List<Particle> items = [];
   final math.Random rng;
+  // Own generator for the graphics density roll, so thinning particles never changes the gameplay random sequence.
+  final math.Random _gfxRng = math.Random(7351);
   ParticleSystem(this.rng, {this.cap = defaultCap});
 
   double _r(double a, double b) => a + rng.nextDouble() * (b - a);
 
   void add(int kind, double x, double y, double vx, double vy, double life, double s0, double s1, int c0, int c1,
       {double drag = 0, double rot = 0, double vr = 0}) {
-    if (items.length >= cap) return;
+    if (items.length >= cap || items.length >= Gfx.p.particleCap) return;
+    // Graphics preset: thin out purely cosmetic particles. Rings (3) and slash arcs (6) carry gameplay feedback and stay.
+    if (kind != 3 && kind != 6) {
+      final keep = (kind == 1 || kind == 5) ? Gfx.p.smokeDensity : Gfx.p.particleDensity;
+      if (keep < 1 && _gfxRng.nextDouble() > keep) return;
+    }
     items.add(Particle(kind, x, y, vx, vy, life, s0, s1, c0, c1, drag, rot, vr));
   }
 
@@ -206,7 +214,8 @@ class PetalField {
   double time = 0;
 
   PetalField(int count, this.rng) {
-    for (var i = 0; i < count; i++) {
+    final n = (count * Gfx.p.petalScale).round(); // graphics preset scales the number of falling petals
+    for (var i = 0; i < n; i++) {
       petals.add(_make(randomY: true));
     }
   }

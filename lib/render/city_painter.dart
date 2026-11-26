@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../core/city_data.dart';
 import '../core/city_game.dart';
+import '../core/gfx.dart';
 import '../core/math.dart';
 import 'crosshair.dart';
 import 'game_painter.dart' show cachedText;
+import 'render_scale.dart';
 import 'sprites.dart';
 
 // ───────────────────────── people ─────────────────────────
@@ -351,6 +353,14 @@ class CityPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Scene (optionally at reduced resolution, see Gfx.p.renderScale), then the cursor at native resolution.
+    RenderScaler.paint(canvas, size, _scene);
+    _drawCursor(canvas, size);
+  }
+
+  static final PictureSlot _miniStatic = PictureSlot();
+
+  void _scene(Canvas canvas, Size size) {
     final zoom = zoomFor(size, g.world.w, g.world.h);
     final w = g.world;
     final def = w.def;
@@ -359,7 +369,7 @@ class CityPainter extends CustomPainter {
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(zoom);
     canvas.translate(-camX, -camY);
-    final view = Rect.fromCenter(center: Offset(camX, camY), width: size.width / zoom + 200, height: size.height / zoom + 200);
+    final view = Rect.fromCenter(center: Offset(camX, camY), width: size.width / zoom + Gfx.p.cullMargin + 40, height: size.height / zoom + Gfx.p.cullMargin + 40);
 
     // asphalt
     canvas.drawRect(Rect.fromLTWH(0, 0, w.w, w.h), fillP(def.road));
@@ -525,7 +535,7 @@ class CityPainter extends CustomPainter {
       final sz = lerpD(pt.s0, pt.s1, t);
       switch (pt.kind) {
         case 0:
-          canvas.drawCircle(Offset(pt.x, pt.y), sz * 1.7, fillP(withAlpha(col, ((col >> 24) & 0xFF) / 255 * 0.3)));
+          if (Gfx.p.particleHalo) canvas.drawCircle(Offset(pt.x, pt.y), sz * 1.7, fillP(withAlpha(col, ((col >> 24) & 0xFF) / 255 * 0.3)));
           canvas.drawCircle(Offset(pt.x, pt.y), sz, fillP(col));
           break;
         case 1:
@@ -545,7 +555,9 @@ class CityPainter extends CustomPainter {
           drawPetal(canvas, pt.x, pt.y, sz, pt.rot, col);
       }
     }
+    var floatsDrawn = 0;
     for (final f in g.floats) {
+      if (++floatsDrawn > Gfx.p.maxFloats) break;
       final a = clampD(f.life / f.maxLife * 1.6, 0, 1);
       final tp = cachedText(f.text, withAlpha(f.color, a), f.size);
       tp.paint(canvas, Offset(f.x - tp.width / 2, f.y - tp.height / 2));
@@ -554,13 +566,19 @@ class CityPainter extends CustomPainter {
 
     // ───── screen space ─────
     final rect = Offset.zero & size;
-    final vg = RadialGradient(colors: const [Color(0x00000000), Color(0x66100008)], stops: const [0.55, 1.0])
-        .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.62));
-    canvas.drawRect(rect, Paint()..shader = vg);
+    if (Gfx.p.vignette) {
+      final vg = RadialGradient(colors: const [Color(0x00000000), Color(0x66100008)], stops: const [0.55, 1.0])
+          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.62));
+      canvas.drawRect(rect, Paint()..shader = vg);
+    }
     if (g.hurtFlash > 0) {
-      final hf = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((g.hurtFlash * 150).round(), 200, 20, 30)], stops: const [0.5, 1.0])
-          .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
-      canvas.drawRect(rect, Paint()..shader = hf);
+      if (Gfx.p.softOverlays) {
+        final hf = RadialGradient(colors: [const Color(0x00FF0000), Color.fromARGB((g.hurtFlash * 150).round(), 200, 20, 30)], stops: const [0.5, 1.0])
+            .createShader(Rect.fromCircle(center: rect.center, radius: size.longestSide * 0.6));
+        canvas.drawRect(rect, Paint()..shader = hf);
+      } else {
+        canvas.drawRect(rect, Paint()..color = Color.fromARGB((g.hurtFlash * 60).round().clamp(0, 255).toInt(), 200, 20, 30));
+      }
     }
     // wanted tint: the city turns red with the wanted level
     final wl = g.wantedLevel;
@@ -569,7 +587,9 @@ class CityPainter extends CustomPainter {
       canvas.drawRect(rect, fillP((((wl - 2) * 5 + pulse * wl * 2).round().clamp(0, 90).toInt() << 24) | 0x00C81428));
     }
     _drawMinimap(canvas, size);
-    // crosshair
+  }
+
+  void _drawCursor(Canvas canvas, Size size) {
     drawCrosshair(canvas, mouse.value, cityBrightness(g.world.def));
   }
 
@@ -598,14 +618,17 @@ class CityPainter extends CustomPainter {
     final mh = mw * w.h / w.w;
     final ox = size.width - mw - 14, oy = 70.0;
     final sx = mw / w.w, sy = mh / w.h;
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(ox - 4, oy - 4, mw + 8, mh + 8), const Radius.circular(8)), fillP(0xAA0A0610));
-    canvas.drawRect(Rect.fromLTWH(ox, oy, mw, mh), fillP(mixColor(w.def.road, 0xFF000000, 0.2)));
-    for (final p in w.parks) {
-      canvas.drawRect(Rect.fromLTWH(ox + p.x * sx, oy + p.y * sy, p.w * sx, p.h * sy), fillP(withAlpha(w.def.grass, 0.8)));
-    }
-    for (final b in w.buildings) {
-      canvas.drawRect(Rect.fromLTWH(ox + b.x * sx, oy + b.y * sy, math.max(1.0, b.w * sx), math.max(1.0, b.h * sy)), fillP(0xFF5A5664));
-    }
+    // roads, parks and buildings never change: recorded once into a picture (re-recorded if the window is resized)
+    _miniStatic.draw(canvas, (w, size.width), (canvas) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(ox - 4, oy - 4, mw + 8, mh + 8), const Radius.circular(8)), fillP(0xAA0A0610));
+      canvas.drawRect(Rect.fromLTWH(ox, oy, mw, mh), fillP(mixColor(w.def.road, 0xFF000000, 0.2)));
+      for (final p in w.parks) {
+        canvas.drawRect(Rect.fromLTWH(ox + p.x * sx, oy + p.y * sy, p.w * sx, p.h * sy), fillP(withAlpha(w.def.grass, 0.8)));
+      }
+      for (final b in w.buildings) {
+        canvas.drawRect(Rect.fromLTWH(ox + b.x * sx, oy + b.y * sy, math.max(1.0, b.w * sx), math.max(1.0, b.h * sy)), fillP(0xFF5A5664));
+      }
+    });
     for (final c in g.civs) {
       canvas.drawRect(Rect.fromLTWH(ox + c.x * sx - 0.6, oy + c.y * sy - 0.6, 1.4, 1.4), fillP(0xCCFFFFFF));
     }

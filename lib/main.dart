@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'core/gfx.dart';
 import 'platform/display.dart';
 import 'screens/title_screen.dart';
 import 'ui/android_responsive.dart';
@@ -19,6 +20,7 @@ Future<void> main() async {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
   await App.init();
+  Gfx.init(() => App.save); // graphics preset (Auto-detect uses the benchmark result)
   runApp(const SwordsBlossomsGasApp());
   Display
       .init(); // saved fullscreen / window size, F11 and the mouse lock (Windows)

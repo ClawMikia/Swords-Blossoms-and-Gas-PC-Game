@@ -12,6 +12,7 @@ import '../net/net_session.dart';
 import 'net_overlay.dart';
 import '../core/city_data.dart';
 import '../core/city_game.dart';
+import '../core/gfx.dart';
 import '../core/math.dart';
 import '../core/particles.dart';
 import '../render/city_painter.dart';
@@ -36,6 +37,7 @@ class _CityScreenState extends State<CityScreen>
     mirror: widget.net?.isGuest ?? false,
   );
   late final Ticker _ticker;
+  final FramePacer _pacer = FramePacer(); // graphics preset frame cap
   final ValueNotifier<int> _frame = ValueNotifier(0);
   final ValueNotifier<int> _hud = ValueNotifier(0);
   final ValueNotifier<Offset> _mouse = ValueNotifier(Offset.zero);
@@ -94,6 +96,7 @@ class _CityScreenState extends State<CityScreen>
   }
 
   void _tick(Duration elapsed) {
+    if (!_pacer.shouldRun(elapsed)) return;
     var dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
     if (dt <= 0) dt = 1 / 60;
@@ -392,9 +395,11 @@ class _CityScreenState extends State<CityScreen>
           onKeyEvent: Platform.isAndroid ? null : _onKey,
           child: Stack(fit: StackFit.expand, children: [
             if (Platform.isAndroid)
-              CustomPaint(
-                  painter: CityPainter(game, _frame, _mouse),
-                  size: Size.infinite)
+              RepaintBoundary(
+                child: CustomPaint(
+                    painter: CityPainter(game, _frame, _mouse),
+                    size: Size.infinite),
+              )
             else
               MouseRegion(
                 cursor: SystemMouseCursors.none,
@@ -412,15 +417,20 @@ class _CityScreenState extends State<CityScreen>
                   },
                   onPointerUp: (e) => _firing = false,
                   onPointerCancel: (e) => _firing = false,
-                  child: CustomPaint(
-                      painter: CityPainter(game, _frame, _mouse),
-                      size: Size.infinite),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                        painter: CityPainter(game, _frame, _mouse),
+                        size: Size.infinite),
+                  ),
                 ),
               ),
-            AnimatedBuilder(
-              animation: _hud,
-              builder: (_, __) => _CityHud(
-                  g: game, refresh: _refresh, quit: _quit, retry: _retry),
+            // own layer: the HUD is no longer re-recorded every time the city scene repaints
+            RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _hud,
+                builder: (_, __) => _CityHud(
+                    g: game, refresh: _refresh, quit: _quit, retry: _retry),
+              ),
             ),
             if (widget.net != null)
               AnimatedBuilder(animation: _hud, builder: (_, __) => _netOverlay()),

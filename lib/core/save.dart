@@ -21,6 +21,10 @@ class SaveData {
   // display (Windows): fullscreen flag, saved window client size (0 = default), keep the mouse inside the window
   bool fullscreen = false, lockCursor = true;
   int resW = 0, resH = 0;
+  // graphics: 0 = Auto-detect, 1 = Low, 2 = Medium, 3 = High, 4 = Ultra; Auto-detect uses the first-launch benchmark result
+  int gfxPreset = 0;
+  int gfxAutoTier = -1; // GfxTier index measured by the benchmark
+  bool gfxBenched = false;
   int bellKills = 0;
   int wolfRuns = 0, backstabs = 0, guards = 0, enfKills = 0, lastWolf = 0;
   double sfxVol = 0.8, musicVol = 0.5;
@@ -81,6 +85,9 @@ class SaveData {
         'lockCursor': lockCursor,
         'resW': resW,
         'resH': resH,
+        'gfxPreset': gfxPreset,
+        'gfxAutoTier': gfxAutoTier,
+        'gfxBenched': gfxBenched,
         'wolfBest': wolfBest,
         'wolfBestTime': wolfBestTime,
         'wolfWins': wolfWins,
@@ -137,6 +144,9 @@ class SaveData {
       s.lockCursor = (j['lockCursor'] ?? true) as bool;
       s.resW = (j['resW'] ?? 0) as int;
       s.resH = (j['resH'] ?? 0) as int;
+      s.gfxPreset = ((j['gfxPreset'] ?? 0) as num).toInt().clamp(0, 4).toInt();
+      s.gfxAutoTier = ((j['gfxAutoTier'] ?? -1) as num).toInt();
+      s.gfxBenched = (j['gfxBenched'] ?? false) as bool;
       s.wolfBest = intMap('wolfBest');
       s.wolfBestTime = intMap('wolfBestTime');
       s.wolfWins = intMap('wolfWins');

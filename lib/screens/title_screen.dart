@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../app.dart';
+import '../core/gfx.dart';
 import '../platform/display.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
@@ -17,6 +18,7 @@ import 'special_setup_screen.dart';
 import 'campaign_screen.dart';
 import 'city_setup_screen.dart';
 import 'dojo_screen.dart';
+import 'gfx_benchmark.dart';
 import 'multiplayer_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -43,6 +45,12 @@ class _TitleScreenState extends State<TitleScreen>
   void initState() {
     super.initState();
     App.audio.playMusic(0);
+    // first launch with Auto-detect: measure this device once and pick the preset
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && Gfx.needsBenchmark) {
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const GfxBenchmarkScreen()));
+      }
+    });
     if (_hasDesktopWindow) {
       windowManager.addListener(this);
       unawaited(windowManager.setPreventClose(true));
