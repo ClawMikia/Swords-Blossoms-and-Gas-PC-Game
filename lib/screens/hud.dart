@@ -7,6 +7,7 @@ import '../app.dart';
 import '../core/data.dart';
 import '../core/entities.dart';
 import '../core/game.dart';
+import '../core/round9_data.dart';
 import '../render/minimap.dart';
 import '../render/sprites.dart';
 import '../ui/kit.dart';
@@ -59,6 +60,8 @@ class GameHud extends StatelessWidget {
             left: 0,
             right: 0,
             child: Center(child: _WeaponBar(g: g))),
+        if (g.sentryEnabled)
+          Positioned(bottom: 80, left: 0, right: 0, child: Center(child: _SentryBar(g: g, refresh: refresh))),
         if (!Platform.isAndroid)
           Positioned(
               left: 12,
@@ -71,7 +74,7 @@ class GameHud extends StatelessWidget {
                   height: mapH,
                   onExpand: toggleMap)),
         if (!Platform.isAndroid)
-          Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf, special: g.isSpecial ? g.cfg.special : -1)),
+          Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf, special: g.isSpecial ? g.cfg.special : -1, sentries: g.sentryEnabled)),
         Positioned(right: 12, top: 118, child: _Toasts(g: g)),
         if (g.isSpecial) Positioned.fill(child: SpecialHud(g: g, screen: screen, zoom: zoom)),
         if (g.bannerT > 0) Positioned.fill(child: IgnorePointer(child: _WaveBanner(g: g))),
@@ -394,9 +397,9 @@ class _WeaponBar extends StatelessWidget {
 }
 
 class _HintBox extends StatelessWidget {
-  final bool wolf;
+  final bool wolf, sentries;
   final int special;
-  const _HintBox({this.wolf = false, this.special = -1});
+  const _HintBox({this.wolf = false, this.special = -1, this.sentries = false});
   @override
   Widget build(BuildContext context) {
     if (special >= 0) {
@@ -432,7 +435,7 @@ class _HintBox extends StatelessWidget {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(color: const Color(0x99120A10), borderRadius: BorderRadius.circular(6)),
       child: Text(
-        'Click: fire  ·  Right-click: rally allies\n${App.keyLabel('dash')}: dash  ·  ${App.keyLabel('melee')}: melee  ·  ${App.keyLabel('reload')}: reload  ·  ${App.keyLabel('interact')}: revive\n${App.keyLabel('prevWeapon')}/${App.keyLabel('nextWeapon')}: weapon  ·  ${App.keyLabel('map')}: map  ·  ${App.keyLabel('pause')}: pause',
+        'Click: fire  ·  Right-click: rally allies\n${App.keyLabel('dash')}: dash  ·  ${App.keyLabel('melee')}: melee  ·  ${App.keyLabel('reload')}: reload  ·  ${App.keyLabel('interact')}: revive${sentries ? '\n${App.keyLabel('build')}: sentry mode (place / repair)' : ''}\n${App.keyLabel('prevWeapon')}/${App.keyLabel('nextWeapon')}: weapon  ·  ${App.keyLabel('map')}: map  ·  ${App.keyLabel('pause')}: pause',
         textAlign: TextAlign.right,
         style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const []),
       ),
@@ -635,9 +638,57 @@ class _ShopOverlay extends StatelessWidget {
   final Size screen;
   const _ShopOverlay({required this.g, required this.refresh, required this.screen});
 
+  // keyboard cursors scroll their list (97 weapons and up to 48 supplies no longer fit on screen)
+  static final ScrollController _wScroll = ScrollController();
+  static final ScrollController _sScroll = ScrollController();
+  static int _lastW = -2, _lastS = -2;
+  static const List<String> _supplyGroups = ['Core', 'Player', 'Weapon class', 'Allies', 'Sentries (Survival)', 'Utility'];
+
+  Widget _groupTitle(String t) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 2),
+        child: Text('— $t —', style: jp(12, color: Pal.gold, weight: FontWeight.w500, spacing: 1)),
+      );
+
+  String? _weaponGroup(int wi) {
+    if (wi == 0) return 'Original arsenal';
+    if (wi == kMgStart) return 'Machine guns';
+    if (wi == kLmgStart) return 'Light machine guns';
+    if (wi == kHmgStart) return 'Heavy machine guns';
+    if (wi == kToxicStart) return 'Stronger toxic sprays';
+    if (wi == kFlameStart) return 'Stronger flamethrowers';
+    return null;
+  }
+
+  void _followCursors(List<int> shown, List<ShopItem> items) {
+    if (_lastW != g.shopCursor) {
+      _lastW = g.shopCursor;
+      final at = shown.indexOf(g.shopCursor);
+      if (at >= 0) {
+        var headings = 0;
+        for (var k = 0; k <= at; k++) {
+          if (_weaponGroup(shown[k]) != null) headings++;
+        }
+        final target = at * 78.0 + headings * 26.0;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_wScroll.hasClients) _wScroll.animateTo(math.max(0.0, math.min(_wScroll.position.maxScrollExtent, target - 160)), duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
+        });
+      }
+    }
+    if (_lastS != g.supplyCursor) {
+      _lastS = g.supplyCursor;
+      final target = g.supplyCursor * 70.0 + (items.isEmpty ? 0 : (g.supplyCursor < items.length ? items[g.supplyCursor].cat : 0) * 26.0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_sScroll.hasClients) _sScroll.animateTo(math.max(0.0, math.min(_sScroll.position.maxScrollExtent, target - 120)), duration: const Duration(milliseconds: 120), curve: Curves.easeOut);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = g.player;
+    final shownWeapons = [for (var wi = 0; wi < kWeapons.length; wi++) if (g.weaponAllowed(wi)) wi];
+    final supplies = g.shopItems;
+    _followCursors(shownWeapons, supplies);
     return _Dim(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 1080, maxHeight: screen.height * 0.94),
@@ -655,19 +706,24 @@ class _ShopOverlay extends StatelessWidget {
             Expanded(
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: ListView(children: [
+                  child: ListView(controller: _wScroll, children: [
                     const SectionTitle('武', 'Arsenal'),
                     const SizedBox(height: 6),
-                    for (var wi = 0; wi < kWeapons.length; wi++)
-                      if (g.weaponAllowed(wi)) _weaponRow(wi, p),
+                    for (final wi in shownWeapons) ...[
+                      if (_weaponGroup(wi) != null) _groupTitle(_weaponGroup(wi)!),
+                      _weaponRow(wi, p),
+                    ],
                   ]),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: ListView(children: [
-                    const SectionTitle('品', 'Supplies'),
+                  child: ListView(controller: _sScroll, children: [
+                    const SectionTitle('品', 'Supplies (50 levels each)'),
                     const SizedBox(height: 6),
-                    for (final it in g.shopItems) _itemRow(it),
+                    for (var si = 0; si < supplies.length; si++) ...[
+                      if (si == 0 || supplies[si].cat != supplies[si - 1].cat) _groupTitle(_supplyGroups[supplies[si].cat.clamp(0, _supplyGroups.length - 1).toInt()]),
+                      _itemRow(supplies[si], si),
+                    ],
                     const SizedBox(height: 10),
                     if (!g.isWolf) const SectionTitle('仲', 'Allies'),
                     const SizedBox(height: 6),
@@ -689,7 +745,7 @@ class _ShopOverlay extends StatelessWidget {
               Text(
                 Platform.isAndroid
                     ? 'Tap weapons or supplies to buy and equip'
-                    : '↑/↓ pick weapon  ·  B buy / equip  ·  1-${g.shopItems.length} supplies  ·  Enter next wave',
+                    : '↑/↓ pick weapon  ·  B buy / equip  ·  ←/→ pick supply  ·  V buy supply  ·  1-9 first supplies  ·  Enter next wave',
                 style: jp(12, color: Pal.paper, weight: FontWeight.w500),
               ),
               const SizedBox(width: 14),
@@ -793,27 +849,28 @@ class _ShopOverlay extends StatelessWidget {
     );
   }
 
-  Widget _itemRow(ShopItem it) {
+  Widget _itemRow(ShopItem it, int index) {
     final times = g.bought[it.id] ?? 0;
     final maxed = it.max > 0 && times >= it.max;
+    final cur = index == g.supplyCursor && !Platform.isAndroid;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Container(
         padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: const Color(0x33000000), borderRadius: BorderRadius.circular(6), border: Border.all(color: Pal.goldDim)),
+        decoration: BoxDecoration(color: const Color(0x33000000), borderRadius: BorderRadius.circular(6), border: Border.all(color: cur ? Pal.gold : Pal.goldDim, width: cur ? 3 : 1)),
         child: Row(children: [
           Text(it.kanji, style: jp(28, color: Pal.sakura)),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(it.name + (times > 0 ? '  ×$times' : ''), style: jp(15, color: Pal.paper)),
+              Text('${it.name}  Lv $times/${it.max}', style: jp(15, color: Pal.paper)),
               Text(it.desc, style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500)),
             ]),
           ),
           SamuraiButton(
             label: maxed ? 'Max' : '${g.priceOf(it.id)}',
             kanji: maxed ? '' : '両',
-            hint: '${g.shopItems.indexOf(it) + 1}',
+            hint: index < 9 ? '${index + 1}' : null,
             width: 150,
             height: 38,
             fontSize: 14,
@@ -1177,5 +1234,90 @@ class _SwapOverlay extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Survival only: the five chosen sentry types. Tap a slot (or press 1-5 in sentry mode) to select it, then Place / Repair.
+class _SentryBar extends StatelessWidget {
+  final Game g;
+  final VoidCallback refresh;
+  const _SentryBar({required this.g, required this.refresh});
+
+  Widget _slot(int i) {
+    final d = kSentryDefs[g.sentryTypes[i]];
+    final s = g.sentryAt(i);
+    final cd = g.sentryCd[i];
+    final sel = g.sentrySel == i;
+    final frac = s == null ? 0.0 : (s.hp / s.maxHp).clamp(0.0, 1.0).toDouble();
+    return GestureDetector(
+      onTap: () {
+        g.sentrySelect(i);
+        refresh();
+      },
+      child: Container(
+        width: 62,
+        height: 62,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xCC120A10),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: sel && g.sentryMode ? Pal.gold : (sel ? Pal.sakura : Pal.goldDim), width: sel ? 3 : 1),
+        ),
+        child: Stack(children: [
+          Positioned(left: 4, top: 2, child: Text('${i + 1}', style: jp(11, color: Pal.sakuraPale))),
+          Center(child: Text(d.kanji, style: jp(20, color: s != null ? Color(d.color) : (cd > 0 ? const Color(0x66FFFFFF) : const Color(0xCCFFFFFF))))),
+          if (s != null)
+            Positioned(
+                left: 5,
+                right: 5,
+                bottom: 5,
+                child: Container(height: 5, color: const Color(0xAA000000), alignment: Alignment.centerLeft, child: FractionallySizedBox(widthFactor: frac, child: Container(color: frac > 0.5 ? const Color(0xFF7AE0A0) : (frac > 0.25 ? const Color(0xFFFFD35A) : const Color(0xFFFF6A6A)))))),
+          if (s == null && cd > 0) Positioned(right: 4, bottom: 2, child: Text('${cd.ceil()}s', style: jp(12, color: const Color(0xFFFF9A6A)))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _btn(String label, Color c, VoidCallback onTap) => GestureDetector(
+        onTap: () {
+          onTap();
+          refresh();
+        },
+        child: Container(
+          height: 62,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(color: const Color(0xCC120A10), borderRadius: BorderRadius.circular(6), border: Border.all(color: c, width: 2)),
+          child: Text(label, textAlign: TextAlign.center, style: jp(13, color: c)),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final sel = g.sentryAt(g.sentrySel);
+    final repairCost = sel == null ? 0 : g.sentryRepairCost(sel);
+    final name = kSentryDefs[g.sentryTypes[g.sentrySel]].name;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (g.sentryMode)
+        Container(
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          color: const Color(0xAA000000),
+          child: Text(
+              Platform.isAndroid
+                  ? 'SENTRY MODE  $name: aim, then tap Place'
+                  : 'SENTRY MODE  $name  -  click or Enter: place  -  1-5: select  -  F: repair  -  B: exit',
+              style: jp(12, color: Pal.gold, weight: FontWeight.w500)),
+        ),
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < kSentrySlots; i++) _slot(i),
+        _btn('PLACE\n${Platform.isAndroid ? '' : '(B)'}', Pal.gold, () {
+          g.sentryMode = true;
+          g.sentryPlace();
+        }),
+        _btn(repairCost > 0 ? 'REPAIR\n$repairCost coins' : 'REPAIR', repairCost > 0 ? const Color(0xFF9CFFB0) : Pal.goldDim, () => g.sentryRepair(g.sentrySel)),
+      ]),
+    ]);
   }
 }

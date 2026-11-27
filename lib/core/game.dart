@@ -4,6 +4,7 @@ import 'campaign.dart';
 import 'data.dart';
 import 'dojo_extra.dart';
 import 'quests.dart';
+import 'round9_data.dart';
 import 'special_data.dart';
 import 'special2_data.dart';
 import 'entities.dart';
@@ -16,6 +17,7 @@ import 'world.dart';
 part 'wolf.dart';
 part 'arsenal.dart';
 part 'net_game.dart';
+part 'round9.dart';
 part 'special.dart';
 part 'special2.dart';
 
@@ -90,6 +92,12 @@ class Game {
   int level = 1, xp = 0, pendingLevel = 0;
   final Map<String, int> stacks = {};
   final Map<String, int> bought = {};
+  // round 9: blessing / supply effect totals (see round9.dart), sentries (Survival only)
+  final Map<String, double> fx = {};
+  final List<Sentry> sentries = [];
+  final List<double> sentryCd = List<double>.filled(kSentrySlots, 0.0);
+  int sentrySel = 0, supplyCursor = 0;
+  bool sentryMode = false;
   List<String> upgradeChoices = [];
   double allyHpMul = 1, allyRegen = 0.6;
   int bossKillsRun = 0, shopCursor = 0, _slashLeft = 0;
@@ -132,7 +140,7 @@ class Game {
   WolfModeDef? get wolfDef => isWolf ? kWolfModes[cfg.wolf] : null;
   List<ShopItem> get shopItems => [
         for (final s in kShopItems)
-          if (!(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags)))) s
+          if (!(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled)) s
       ];
   bool get finalStand => isCampaign && isFinalStage(cfg.campaign, cfg.stage);
   CampaignDef? get campDef => isCampaign ? kCampaigns[cfg.campaign] : null;
@@ -269,6 +277,7 @@ class Game {
       ..score = score
       ..stacks = {...stacks}
       ..bought = {...bought}
+      ..fx = {...fx}
       ..allyAvatars = [for (final a in allies.where((a) => a.pid < 0)) a.avatar]
       ..allyWeapons = [for (final a in allies.where((a) => a.pid < 0)) a.weapon]
       ..allyMaxHp = [for (final a in allies.where((a) => a.pid < 0)) a.maxHp]
@@ -333,6 +342,9 @@ class Game {
     bought
       ..clear()
       ..addAll(c.bought);
+    fx
+      ..clear()
+      ..addAll(c.fx);
     for (var i = 0; i < allies.length && i < c.allyMaxHp.length; i++) {
       allies[i].maxHp = c.allyMaxHp[i];
       allies[i].hp = allies[i].maxHp * 0.8;
@@ -403,6 +415,7 @@ class Game {
     waveKilled = 0;
     waveTime = 0;
     damagedThisWave = false;
+    if (fxv('wave_shield') > 0) player.shieldT = math.max(player.shieldT, fxv('wave_shield'));
     _queue.clear();
     final budget = (8 + n * 4.0 + n * n * 0.18) * diff.count;
     final elig = <int>[for (var i = 0; i < kFirstBoss; i++) if (kZombies[i].minWave <= n) i];
@@ -964,7 +977,10 @@ class Game {
         allyRegen += 1.2;
         break;
       default:
-        if (id.startsWith('rt_')) {
+        final fxSpec = kUpgrades.where((x) => x.id == id).map((x) => x.fx).firstOrNull ?? '';
+        if (fxSpec.isNotEmpty) {
+          applyFx(fxSpec);
+        } else if (id.startsWith('rt_')) {
           _riotUpgrade(id);
         } else if (id.startsWith('rd_')) {
           _roadUpgrade(id);
@@ -984,7 +1000,11 @@ class Game {
   // ───────────────────────── shop ─────────────────────────
   int priceOf(String id) {
     for (final s in kShopItems) {
-      if (s.id == id) return (s.cost * (1 + 0.35 * (bought[id] ?? 0))).round();
+      if (s.id == id) {
+        // 50 levels per supply: each purchase is one level and the next level costs +10% of the base price more
+        final disc = math.min(0.6, fxv('discount'));
+        return math.max(1, (s.cost * (1 + 0.10 * (bought[id] ?? 0)) * (1 - disc)).round());
+      }
     }
     return 999999;
   }
@@ -1000,6 +1020,11 @@ class Game {
     if (id == 'heal' && player.hp >= player.maxHp - 0.5) return false;
     if (id == 'revive' && !allies.any((a) => a.downed)) return false;
     if (id == 'repair' && !wolfCanRepair) return false;
+    if (id == 'charm' && player.charms >= 9) return false;
+    if (kSentrySupplyIds.contains(id) && !sentryEnabled) return false;
+    if (id == 's_srepair' && !sentries.any((s) => !s.downed && s.hp < s.maxHp - 0.5)) return false;
+    if (id == 's_ammo' && !_needsAmmo) return false;
+    if (id == 's_elixir' && player.hp >= player.maxHp - 0.5) return false;
     return true;
   }
 
@@ -1009,6 +1034,7 @@ class Game {
     final p = player;
     switch (id) {
       case 'heal':
+        p.maxHp += 1; // level bonus
         p.hp = p.maxHp;
         break;
       case 'maxhp':
@@ -1023,7 +1049,7 @@ class Game {
         break;
       case 'revive':
         for (final a in allies) {
-          if (a.downed) _reviveAlly(a);
+          if (a.downed) _reviveAlly(a, bonus: 0.008 * (bought[id] ?? 0));
         }
         break;
       case 'charm':
@@ -1037,6 +1063,16 @@ class Game {
         for (final a in allies) {
           a.maxHp *= 1.2;
           if (!a.downed) a.hp = math.min(a.maxHp, a.hp + a.maxHp * 0.2);
+        }
+        break;
+      default:
+        for (final it in kShopItems) {
+          if (it.id != id) continue;
+          if (it.fx.startsWith('special=')) {
+            _applySpecialSupply(it.fx.substring(8));
+          } else {
+            applyFx(it.fx);
+          }
         }
         break;
     }
@@ -1310,6 +1346,7 @@ class Game {
     _updatePlayer(dt);
     if (phase != Phase.playing) return;
     _updateAllies(dt);
+    _updateSentries(dt);
     for (var i = 0; i < zombies.length; i++) {
       final z = zombies[i];
       if (!z.dead && z.active) _updateZombie(z, dt);
@@ -1493,7 +1530,7 @@ class Game {
       }
     }
     // quick melee strike (works with any weapon)
-    final dmgScale = avatar.dmg * p.dmgMul * (p.rageT > 0 ? 1.7 : 1.0);
+    final dmgScale = avatar.dmg * p.dmgMul * (p.rageT > 0 ? 1.7 : 1.0) * (1 + famFx(w, 'dmg')) * lowHpMul();
     if (input.bashPressed) {
       input.bashPressed = false;
       if (p.bashCd <= 0 && !w.isMelee) {
@@ -1523,8 +1560,8 @@ class Game {
         }
       } else {
         if (!w.infiniteAmmo) p.mag[p.weaponId] = (p.mag[p.weaponId] ?? 0) - 1;
-        _fire(p, w, p.face, player: true, dmgScale: dmgScale, pierceBonus: p.pierceBonus, crit: p.critChance, tx: aimX, ty: aimY, wid: p.weaponId);
-        p.fireCd = 1 / (w.rate * avatar.rate * p.rateMul * (p.hasteT > 0 ? 1.25 : 1.0) * (w.special == 5 ? 0.15 + 0.85 * p.spin : 1.0));
+        _fire(p, w, p.face, player: true, dmgScale: dmgScale, pierceBonus: p.pierceBonus + famFx(w, 'pierce').round(), crit: p.critChance, tx: aimX, ty: aimY, wid: p.weaponId);
+        p.fireCd = 1 / (w.rate * avatar.rate * p.rateMul * (1 + famFx(w, 'rate')) * (p.hasteT > 0 ? 1.25 : 1.0) * (w.special == 5 ? 0.15 + 0.85 * p.spin : 1.0));
         if (!w.infiniteAmmo && !w.limited && (p.mag[p.weaponId] ?? 0) <= 0) _startReload();
       }
     }
@@ -1554,13 +1591,13 @@ class Game {
     final p = player;
     if (p.reloadT > 0 || p.weapon.infiniteAmmo || p.weapon.limited) return;
     if ((p.mag[p.weaponId] ?? 0) >= p.weapon.mag) return;
-    p.reloadT = p.weapon.reload * p.reloadMul;
+    p.reloadT = p.weapon.reload * p.reloadMul * (1 - math.min(0.6, famFx(p.weapon, 'reload')));
     _sfx('reload', gap: 0.2);
   }
 
-  void _reviveAlly(Ally a) {
+  void _reviveAlly(Ally a, {double bonus = 0}) {
     a.downed = false;
-    a.hp = a.maxHp * 0.6;
+    a.hp = a.maxHp * math.min(1.0, 0.6 + bonus + math.min(0.4, fxv('allyrevhp')));
     a.reviveProg = 0;
     a.poisonT = 0;
     particles.heal(a.x, a.y);
@@ -1647,13 +1684,17 @@ class Game {
       _lastNoise = clock;
       _noise(f.x, f.y, w.isFlame ? 520 : (w.special == 7 ? 300 : 900));
     }
+    // round 9: class blessings for the player (range, spread, crit damage, burn); the ally range blessing for allies
+    final rangeMul = player ? 1 + famFx(w, 'range') : (f is Ally ? 1 + fxv('allyrange') : 1.0);
+    final spreadMul = player ? 1 - math.min(0.7, famFx(w, 'spread')) : 1.0;
+    final critMul = 2 + (player ? fxv('critdmg') : 0.0);
     final mx = f.x + math.cos(ang) * 24, my = f.y + math.sin(ang) * 24;
     final free = world.hitStatic(mx, my) == -1;
     final sx = free ? mx : f.x, sy = free ? my : f.y;
     if (w.isLob) {
       final dx = (tx ?? f.x + math.cos(ang) * w.range) - f.x, dy = (ty ?? f.y + math.sin(ang) * w.range) - f.y;
-      var dist = math.sqrt(dx * dx + dy * dy).clamp(90.0, w.range).toDouble();
-      final a = ang + (rng.nextDouble() * 2 - 1) * w.spread;
+      var dist = math.sqrt(dx * dx + dy * dy).clamp(90.0, w.range * rangeMul).toDouble();
+      final a = ang + (rng.nextDouble() * 2 - 1) * w.spread * spreadMul;
       dist *= 0.96 + rng.nextDouble() * 0.08;
       final life = dist / w.speed;
       final b = Bullet(f.x + math.cos(ang) * 18, f.y + math.sin(ang) * 18, math.cos(a) * w.speed, math.sin(a) * w.speed, w.damage * dmgScale, life, 0,
@@ -1668,18 +1709,18 @@ class Game {
     }
     final taken = <Zombie>{};
     for (var i = 0; i < w.pellets; i++) {
-      final a = ang + (rng.nextDouble() * 2 - 1) * w.spread;
+      final a = ang + (rng.nextDouble() * 2 - 1) * w.spread * spreadMul;
       final isCrit = rng.nextDouble() < crit;
-      final dmg = w.damage * dmgScale * (isCrit ? 2 : 1);
+      final dmg = w.damage * dmgScale * (isCrit ? critMul : 1);
       final spd = w.speed * (w.pellets > 1 || w.isFlame ? 0.9 + rng.nextDouble() * 0.2 : 1.0);
-      final b = Bullet(sx, sy, math.cos(a) * spd, math.sin(a) * spd, dmg, w.range / spd, w.pierce + pierceBonus, w.blast, false, w.style,
+      final b = Bullet(sx, sy, math.cos(a) * spd, math.sin(a) * spd, dmg, w.range * rangeMul / spd, w.pierce + pierceBonus, w.blast, false, w.style,
           w.color, w.size, isCrit, player);
       b.weaponId = wid;
       if (w.homing > 0) {
         b.homing = w.homing;
         b.lock = _pickLock(f.x, f.y, a, tx, ty, taken);
       }
-      if (w.isFlame) b.burn = w.burn * dmgScale;
+      if (w.isFlame) b.burn = w.burn * dmgScale * (player ? 1 + fxv('fl_burn') : 1.0);
       if (w.style == 7) {
         b.accel = 1.8;
         b.maxSpeed = w.speed * 2.4;
@@ -1918,6 +1959,16 @@ class Game {
               break;
             }
           }
+          if (!dead) {
+            for (final sn in sentries) {
+              if (!sn.downed && dist2(b.x, b.y, sn.x, sn.y) < (sn.r + 6) * (sn.r + 6)) {
+                _hurtSentry(sn, b.dmg * 0.5);
+                _spawnCloud(b.x, b.y, b.dmg);
+                dead = true;
+                break;
+              }
+            }
+          }
         } else {
           final gx = (b.x / zcell).floor(), gy = (b.y / zcell).floor();
           for (var yy = gy - 1; yy <= gy + 1 && !dead; yy++) {
@@ -2050,6 +2101,8 @@ class Game {
     z.dead = true;
     final d = z.d;
     kills++;
+    final kh = fxv('killheal');
+    if (kh > 0 && !player.downed) player.hp = math.min(player.maxHp, player.hp + kh);
     waveKilled++;
     score += d.xp * 10;
     _gainXp(d.xp * (1 + 0.03 * scaleWave));
@@ -2125,6 +2178,10 @@ class Game {
 
   void _hurtSurvivor(Fighter f, double dmg, {bool poison = false}) {
     if (f.downed) return;
+    if (f is Sentry) {
+      _hurtSentry(f, dmg);
+      return;
+    }
     if (isSpecial) {
       final k = this.sp!.kind;
       if (k == 4) {
@@ -2147,6 +2204,7 @@ class Game {
       _sfx('hurt', gap: 0.12);
     } else {
       f.hitFlash = 0.15;
+      if (f is Ally) dmg *= 1 - math.min(0.6, fxv('allyarmor'));
     }
     f.hp -= dmg;
     _text(f.x, f.y - 22, dmg.round().toString(), 0xFFFF6A6A, size: 14, life: 0.7);
@@ -2223,7 +2281,7 @@ class Game {
       }
     }
     if (sDmg > 0) {
-      final all = <Fighter>[player, ...allies];
+      final all = <Fighter>[player, ...allies, ...sentries];
       for (final f in all) {
         final d = distD(x, y, f.x, f.y);
         if (!f.downed && d < radius + f.r) _hurtSurvivor(f, sDmg * (1 - 0.5 * d / (radius + f.r)));
@@ -2369,6 +2427,14 @@ class Game {
       if (d2 < best) {
         best = d2;
         tgt = a;
+      }
+    }
+    for (final sn in sentries) {
+      if (sn.downed) continue;
+      final d2 = dist2(z.x, z.y, sn.x, sn.y);
+      if (d2 < best && d2 < 360 * 360) {
+        best = d2;
+        tgt = sn;
       }
     }
     if (isWolf && _wolfZombieHook(z, dt)) return;
@@ -2961,7 +3027,7 @@ class Game {
         mx = mx / ml * 1.2;
         my = my / ml * 1.2;
       }
-      final spd = 175 * a.def.speed;
+      final spd = 175 * a.def.speed * (1 + fxv('allyspeed'));
       a.x += mx * spd * dt;
       a.y += my * spd * dt;
       world.resolveCircle(a);
@@ -2987,12 +3053,12 @@ class Game {
         final aimAng = angleTo(a.x, a.y, tz.x, tz.y);
         a.face = aimAng;
         final dT = distD(a.x, a.y, tz.x, tz.y);
-        final engage = w.isMelee ? w.reach * 0.95 + tz.r : w.range * 0.9;
+        final engage = w.isMelee ? w.reach * 0.95 + tz.r : w.range * 0.9 * (1 + fxv('allyrange'));
         final minR = w.isLob ? 120.0 : 0.0;
         if (a.fireCd <= 0 && dT < engage && dT >= minR) {
           _fire(a, w, aimAng + (rng.nextDouble() - .5) * 0.06,
-              player: false, dmgScale: allyPower * a.def.dmg, tx: tz.x, ty: tz.y, wid: a.weapon, crit: 0.05);
-          a.fireCd = 1 / (w.rate * 0.7 * a.def.rate);
+              player: false, dmgScale: allyPower * a.def.dmg, tx: tz.x, ty: tz.y, wid: a.weapon, crit: 0.05 + fxv('allycrit'));
+          a.fireCd = 1 / (w.rate * 0.7 * a.def.rate * (1 + fxv('allyrate')));
         }
       } else if (ml > 0.05) {
         a.face = math.atan2(my, mx);

@@ -358,6 +358,7 @@ extension NetGame on Game {
       'fi': [for (final f in fires) [_r1(f.x), _r1(f.y), _r1(f.r), _r1(f.ttl)]],
       'mi': [for (final m in mines) [_r1(m.x), _r1(m.y), m.armed ? 1 : 0]],
       'od': dead,
+      'sn': netSentries(),
       'ev': events,
       if (sp != null) 'sp': specialSnapshot(),
     };
@@ -583,6 +584,7 @@ extension NetGame on Game {
       if (l.length < 4) continue;
       fires.add(FireZone(_nd(l[0]), _nd(l[1]), _nd(l[2]), _nd(l[3]), 0));
     }
+    netApplySentries(_nl(s['sn']));
     mines.clear();
     for (final e in _nl(s['mi'])) {
       final l = _nl(e);

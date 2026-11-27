@@ -15,6 +15,7 @@ import '../core/campaign.dart';
 import '../core/game.dart';
 import '../core/math.dart';
 import '../core/gfx.dart';
+import '../core/round9_data.dart';
 import '../core/particles.dart';
 import '../render/game_painter.dart';
 import '../ui/kit.dart';
@@ -527,6 +528,16 @@ class _GameScreenState extends State<GameScreen>
         _refresh();
         return KeyEventResult.handled;
       }
+      if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+        game.supplyMove(k == LogicalKeyboardKey.arrowRight ? 1 : -1);
+        _refresh();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyV) {
+        game.supplyActivate();
+        _refresh();
+        return KeyEventResult.handled;
+      }
       for (var i = 0; i < game.shopItems.length && i < _digits.length; i++) {
         if (k == _digits[i]) {
           game.shopBuyItem(i);
@@ -537,6 +548,26 @@ class _GameScreenState extends State<GameScreen>
       return KeyEventResult.ignored;
     }
     if (phase != Phase.playing) return KeyEventResult.ignored;
+    if (game.sentryEnabled && game.sentryMode) {
+      // sentry mode: 1-5 pick a slot, Enter places at the aim point, F repairs the selected sentry
+      for (var i = 0; i < kSentrySlots && i < _digits.length; i++) {
+        if (k == _digits[i]) {
+          game.sentrySelect(i);
+          _refresh();
+          return KeyEventResult.handled;
+        }
+      }
+      if (enter) {
+        game.sentryPlace();
+        _refresh();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyF) {
+        game.sentryRepair(game.sentrySel);
+        _refresh();
+        return KeyEventResult.handled;
+      }
+    }
     if (k == App.key('map')) {
       _toggleMap();
       return KeyEventResult.handled;
@@ -554,7 +585,12 @@ class _GameScreenState extends State<GameScreen>
       return KeyEventResult.handled;
     }
     if (k == App.key('build')) {
-      game.input.buildPressed = true;
+      if (game.sentryEnabled) {
+        game.sentryToggleMode(); // Survival: B opens / closes sentry placement
+        _refresh();
+      } else {
+        game.input.buildPressed = true;
+      }
       return KeyEventResult.handled;
     }
     if (k == App.key('support')) {
@@ -615,7 +651,17 @@ class _GameScreenState extends State<GameScreen>
                     _focus.requestFocus();
                     _mouse.value = e.localPosition;
                     if (game.phase != Phase.playing) return;
-                    if ((e.buttons & kPrimaryMouseButton) != 0) _firing = true;
+                    if ((e.buttons & kPrimaryMouseButton) != 0) {
+                      if (game.sentryEnabled && game.sentryMode) {
+                        final z = _zoom;
+                        game.aimX = game.camX + (e.localPosition.dx - _size.width / 2) / z;
+                        game.aimY = game.camY + (e.localPosition.dy - _size.height / 2) / z;
+                        game.sentryPlace();
+                        _refresh();
+                      } else {
+                        _firing = true;
+                      }
+                    }
                     _blockHeld = (e.buttons & kSecondaryMouseButton) != 0;
                     if ((e.buttons & kSecondaryMouseButton) != 0 &&
                         game.player.weapon.special != 3 &&

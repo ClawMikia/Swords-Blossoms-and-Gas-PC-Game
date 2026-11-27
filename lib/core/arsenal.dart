@@ -13,7 +13,7 @@ const double kFlashRadius = 300;
 extension ArsenalGame on Game {
   /// Mines and flashbangs belong to Survival and Lone Wolf; campaigns do not have them.
   bool weaponAllowed(int wi) {
-    if (wi >= kRiotWeapon) return false; // loadout weapons are never sold or dropped
+    if (wi >= kRiotWeapon && wi <= kTankCannon) return false; // loadout weapons are never sold or dropped
     if (isSpecial) {
       final k = this.sp?.kind ?? -1;
       if (k == 3 || k == 4 || k == 5 || k == 6) return false; // each of these modes carries one fixed weapon

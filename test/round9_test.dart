@@ -1,0 +1,79 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:swords_blossoms_gas/core/data.dart';
+import 'package:swords_blossoms_gas/core/game.dart';
+import 'package:swords_blossoms_gas/core/round9_data.dart';
+import 'package:swords_blossoms_gas/core/save.dart';
+
+void main() {
+  test('round 9 content counts', () {
+    expect(kRound9Upgrades.length, equals(50));
+    expect(buildRound9Shop().length, equals(40));
+    expect(kShopItems.length, equals(48));
+    expect(kShopItems.every((s) => s.max == 50), isTrue); // every supply, old and new, has 50 levels
+    expect(kWeapons.length, equals(kRound9End));
+    expect(kLmgStart - kMgStart, equals(20));
+    expect(kHmgStart - kLmgStart, equals(10));
+    expect(kToxicStart - kHmgStart, equals(10));
+    expect(kFlameStart - kToxicStart, equals(10));
+    expect(kRound9End - kFlameStart, equals(10));
+    expect(kSentryDefs.length, equals(11));
+    expect({for (final u in kUpgrades) u.id}.length, equals(kUpgrades.length));
+    expect({for (final s in kShopItems) s.id}.length, equals(kShopItems.length));
+  });
+
+  test('every new weapon fires headless', () {
+    for (var wi = kRound9Start; wi < kRound9End; wi++) {
+      final g = Game(const GameConfig(1, 0, 3), SaveData(), seed: wi);
+      final p = g.player;
+      p.weapons
+        ..clear()
+        ..add(wi);
+      p.cur = 0;
+      p.mag[wi] = kWeapons[wi].mag;
+      for (var f = 0; f < 300; f++) {
+        g.input.fire = true;
+        g.aimX = p.x + 200;
+        g.aimY = p.y;
+        if (g.phase == Phase.levelUp) g.chooseUpgrade(0);
+        if (g.phase == Phase.shop) g.nextWave();
+        g.update(1 / 60);
+      }
+    }
+  });
+
+  test('supply levels get pricier by 10% of the base price each', () {
+    final g = Game(const GameConfig(1, 0, 3), SaveData(), seed: 5);
+    g.coins = 1000000;
+    g.phase = Phase.shop;
+    final base = kShopItems.firstWhere((s) => s.id == 's_whet').cost;
+    expect(g.priceOf('s_whet'), equals(base));
+    expect(g.buy('s_whet'), isTrue);
+    expect(g.priceOf('s_whet'), equals((base * 1.1).round()));
+  });
+
+  test('sentries: place, shoot, get destroyed, cooldown, LAN snapshot', () {
+    final g = Game(const GameConfig(1, 0, 3), SaveData(), seed: 3);
+    expect(g.sentryEnabled, isTrue);
+    final p = g.player;
+    g.sentrySelect(0);
+    g.aimX = p.x + 200;
+    g.aimY = p.y;
+    expect(g.sentryPlace(), isTrue);
+    expect(g.sentryPlace(), isFalse); // one copy per chosen type
+    final snap = g.netSnapshot([]);
+    final guest = Game(const GameConfig(1, 0, 3), SaveData(), seed: 1, mirror: true);
+    guest.netApplySnapshot(snap, 1);
+    expect(guest.sentries.length, equals(1));
+    final s = g.sentries.first;
+    for (var i = 0; i < 40; i++) {
+      g.spawnZombieAt(10 + (i % 6), s.x + 30 + i, s.y + (i % 5) * 10);
+    }
+    for (var f = 0; f < 60 * 30 && g.sentries.isNotEmpty; f++) {
+      p.hp = p.maxHp;
+      if (g.phase == Phase.levelUp) g.chooseUpgrade(0);
+      g.update(1 / 60);
+    }
+    expect(g.sentries, isEmpty);
+    expect(g.sentryCd[0], greaterThan(0));
+  });
+}

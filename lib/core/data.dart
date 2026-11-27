@@ -1,4 +1,5 @@
 // All static game content. Pure Dart (no Flutter imports) so it can be unit tested headless.
+import 'round9_data.dart';
 
 // ───────────────────────── Difficulty ─────────────────────────
 class DiffDef {
@@ -195,9 +196,12 @@ class WeaponDef {
   // homing: missile turn rate (rad/s); limited: finite stock (mag = start amount, refills bought in the shop); playerOnly: allies never use it
   final double homing;
   final bool limited, playerOnly;
+  // weapon family for class blessings/supplies: 0 = derive from style, 1 machine guns, 2 flamethrowers, 3 toxic sprays
+  final int family;
   const WeaponDef(this.name, this.kanji, this.desc, this.sfx, this.damage, this.rate, this.pellets, this.spread, this.speed,
       this.range, this.mag, this.reload, this.pierce, this.blast, this.cost, this.style, this.color, this.size,
-      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0, this.special = 0, this.homing = 0, this.limited = false, this.playerOnly = false});
+      {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0, this.special = 0, this.homing = 0, this.limited = false, this.playerOnly = false, this.family = 0});
+  int get fam => family != 0 ? family : (style == 6 ? 2 : (style == 3 && kind == 0 ? 3 : 0));
   bool get isMelee => kind == 1;
   bool get isLob => kind == 3;
   bool get isFlame => style == 6;
@@ -206,12 +210,12 @@ class WeaponDef {
   int get refillCost => (cost * 0.35).round();
 }
 
-const List<WeaponDef> kWeapons = [
+const List<WeaponDef> _kBaseWeapons = [
   WeaponDef('Hanabi Pistol', '花火', 'Reliable sidearm. Fireworks in a barrel.', 'pistol', 14, 4.0, 1, 0.03, 900, 650, 12, 1.0, 0, 0, 0, 0, 0xFFFFE08A, 3.5),
   WeaponDef('Tachi-Ju Rifle', '太刀銃', 'Katana-rifle. Long range, hard hitting.', 'rifle', 26, 2.2, 1, 0.015, 1250, 950, 8, 1.4, 1, 0, 250, 0, 0xFFFFC2D1, 4),
   WeaponDef('Yumi Bow-Rifle', '弓', 'Piercing arrows that skewer lines of foes.', 'bow', 30, 1.7, 1, 0.02, 1000, 900, 6, 1.2, 3, 0, 300, 1, 0xFFE8D4A8, 4),
   WeaponDef('Kasumi Scatter', '霞', 'Mist of pellets. Devastating up close.', 'shotgun', 9, 1.1, 7, 0.36, 950, 400, 6, 1.6, 0, 0, 350, 2, 0xFFFFB7C5, 3),
-  WeaponDef('Raijin SMG', '雷神', 'Thunder-god rapid fire.', 'smg', 8, 13.0, 1, 0.1, 1000, 600, 40, 1.6, 0, 0, 400, 0, 0xFF9FD3FF, 3),
+  WeaponDef('Raijin SMG', '雷神', 'Thunder-god rapid fire.', 'smg', 8, 13.0, 1, 0.1, 1000, 600, 40, 1.6, 0, 0, 400, 0, 0xFF9FD3FF, 3, family: 1),
   WeaponDef('Ozutsu Cannon', '大筒', 'Hand cannon. Explosive blossoms.', 'cannon', 60, 0.8, 1, 0.02, 650, 800, 3, 2.2, 0, 95, 600, 4, 0xFFFF9A4A, 7),
   WeaponDef('Kaminari Rail', '雷', 'Lightning lance pierces everything.', 'rail', 90, 0.7, 1, 0.0, 2200, 1200, 4, 2.0, 9, 0, 700, 5, 0xFFB48CFF, 4),
   WeaponDef('Dokuen Sprayer', '毒炎', 'Short range toxic flame spray.', 'gas', 5, 18.0, 3, 0.26, 520, 270, 100, 2.2, 2, 0, 500, 3, 0xFF8AE04A, 6),
@@ -237,8 +241,8 @@ const List<WeaponDef> kWeapons = [
   WeaponDef('Aiki Bokken', '合気木刀', 'Oak training sword. Blunt hits stun and shove foes. Hold right mouse to guard and deflect bullets and bites.', 'melee', 34, 2.3, 1, 0, 0, 0, 0, 0, 99, 0, 380, 0, 0xFFE0B77A, 4,
       kind: 1, reach: 90, arc: 1.9, knock: 400, special: 3),
   // ── round 7: machine guns, homing launchers, limited-ammo tools (22-29), all player-only ──
-  WeaponDef('Arashi Machine Gun', '嵐', 'M60 machine gun. Heavy sustained fire from a 100-round belt.', 'mg', 17, 10.5, 1, 0.07, 1150, 780, 100, 4.2, 1, 0, 1300, 0, 0xFFE8D090, 3.6, playerOnly: true),
-  WeaponDef('Raiu Gatling', '雷雨', 'Minigun. Hold to spin up, then a hail of lead. Slows you while it spins.', 'minigun', 9, 28.0, 1, 0.13, 1100, 680, 300, 5.5, 0, 0, 2200, 0, 0xFFFFE8A0, 3.2, special: 5, playerOnly: true),
+  WeaponDef('Arashi Machine Gun', '嵐', 'M60 machine gun. Heavy sustained fire from a 100-round belt.', 'mg', 17, 10.5, 1, 0.07, 1150, 780, 100, 4.2, 1, 0, 1300, 0, 0xFFE8D090, 3.6, playerOnly: true, family: 1),
+  WeaponDef('Raiu Gatling', '雷雨', 'Minigun. Hold to spin up, then a hail of lead. Slows you while it spins.', 'minigun', 9, 28.0, 1, 0.13, 1100, 680, 300, 5.5, 0, 0, 2200, 0, 0xFFFFE8A0, 3.2, special: 5, playerOnly: true, family: 1),
   WeaponDef('Tsubame Seeker', '燕', 'Homing missile launcher, 1 missile. Fast, sharp homing, small blast.', 'missile', 120, 0.9, 1, 0.04, 780, 1100, 4, 2.6, 0, 85, 1800, 11, 0xFF9FE8FF, 5, special: 4, homing: 6.5, playerOnly: true),
   WeaponDef('Hotaru Seeker Rocket', '蛍', 'Homing rocket launcher, 1 rocket. Slow, big blast, gentle homing.', 'rocket', 190, 0.65, 1, 0.02, 330, 1200, 3, 3.2, 0, 150, 2000, 7, 0xFFFF8A4A, 7, special: 4, homing: 1.7, playerOnly: true),
   WeaponDef('Tsubame-Gumo Triple Seeker', '燕群', 'Homing missile launcher, 3 missiles per salvo.', 'missile', 70, 0.6, 3, 0.3, 780, 1100, 6, 3.4, 0, 55, 2600, 11, 0xFF9FE8FF, 4.5, special: 4, homing: 6.5, playerOnly: true),
@@ -258,8 +262,11 @@ const List<WeaponDef> kWeapons = [
 ];
 const int kShotgunA = 30, kShotgunB = 31, kShotgunC = 32, kRiotWeapon = 33, kMechToxic = 34, kMechNapalm = 35, kTankCannon = 36;
 
+/// Every weapon: the original 37 followed by the 60 added in round 9 (see round9_data.dart).
+final List<WeaponDef> kWeapons = [..._kBaseWeapons, ...buildRound9Weapons()];
+
 /// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).
-const Map<int, List<int>> kAllyWeaponPool = {
+const Map<int, List<int>> _kBaseAllyPool = {
   0: [8, 19, 0, 1],
   1: [8, 1, 11],
   2: [11, 0, 4],
@@ -272,14 +279,20 @@ const Map<int, List<int>> kAllyWeaponPool = {
   9: [17, 13, 6],
 };
 
+/// Each avatar's signature weapons: the originals plus two round 9 guns per avatar.
+final Map<int, List<int>> kAllyWeaponPool = {
+  for (final e in _kBaseAllyPool.entries) e.key: [...e.value, ...?kRound9AllyExtra[e.key]],
+};
+
 // ───────────────────────── Level-up upgrades ─────────────────────────
 class UpgradeDef {
   final String id, name, kanji, desc;
   final int max;
-  const UpgradeDef(this.id, this.name, this.kanji, this.desc, this.max);
+  final String fx; // "key=amount;key=amount", applied by Game._applyFx (round 9 blessings)
+  const UpgradeDef(this.id, this.name, this.kanji, this.desc, this.max, {this.fx = ''});
 }
 
-const List<UpgradeDef> kUpgrades = [
+const List<UpgradeDef> _kBaseUpgrades = [
   UpgradeDef('dmg', 'Keen Edge', '鋭', '+15% damage', 8),
   UpgradeDef('rate', 'Swift Hands', '速', '+12% fire rate', 8),
   UpgradeDef('hp', 'Iron Body', '鉄', '+25 max HP and heal 25', 8),
@@ -305,6 +318,9 @@ const List<UpgradeDef> kUpgrades = [
   UpgradeDef('rd_ram', 'Spiked Ram', '衝', 'Vehicle rams harder and shakes off raiders', 4),
 ];
 
+/// All blessings: the originals plus the 50 added in round 9.
+final List<UpgradeDef> kUpgrades = [..._kBaseUpgrades, ...kRound9Upgrades];
+
 // ───────────────────────── Dojo (permanent) ─────────────────────────
 class DojoDef {
   final String id, name, kanji, desc;
@@ -327,11 +343,13 @@ const List<DojoDef> kDojo = [
 // ───────────────────────── Shop ─────────────────────────
 class ShopItem {
   final String id, name, kanji, desc;
-  final int cost, max; // max <= 0 means unlimited
-  const ShopItem(this.id, this.name, this.kanji, this.desc, this.cost, this.max);
+  final int cost, max; // every supply has 50 levels (one level per purchase)
+  final String fx; // "key=amount;key=amount" or "special=name"; empty for the original supplies, which have their own code
+  final int cat; // 0 core, 1 player, 2 weapon class, 3 ally, 4 sentry (Survival only), 5 utility
+  const ShopItem(this.id, this.name, this.kanji, this.desc, this.cost, this.max, {this.fx = '', this.cat = 0});
 }
 
-const List<ShopItem> kShopItems = [
+const List<ShopItem> _kBaseShop = [
   ShopItem('heal', 'Sake Gourd', '瓢', 'Restore all your HP', 60, 0),
   ShopItem('maxhp', 'Temple Blessing', '祈', '+25 max HP', 150, 6),
   ShopItem('tonic', 'Rage Tonic', '怒', '+8% damage permanently this run', 200, 6),
@@ -342,8 +360,15 @@ const List<ShopItem> kShopItems = [
   ShopItem('repair', 'Dojo Repair', '修', 'Lone Wolf: restore 45% of your gate, flag and barricade health', 110, 0),
 ];
 
+/// All supplies. Every supply has 50 levels (one per purchase): the 8 originals plus 40 added in round 9.
+final List<ShopItem> kShopItems = [
+  for (final s in _kBaseShop) ShopItem(s.id, s.name, s.kanji, s.desc, s.cost, 50),
+  ...buildRound9Shop(),
+];
+
 /// Supplies that make no sense when fighting alone.
-const Set<String> kAllyShopIds = {'revive', 'allyhp', 'allyregen'};
+const Set<String> _kBaseAllyShopIds = {'revive', 'allyhp', 'allyregen'};
+final Set<String> kAllyShopIds = {..._kBaseAllyShopIds, ...kAllySupplyIds};
 
 // ───────────────────────── Achievements ─────────────────────────
 class AchDef {

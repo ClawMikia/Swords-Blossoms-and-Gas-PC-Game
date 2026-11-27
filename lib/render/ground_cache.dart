@@ -63,7 +63,8 @@ class GroundCache {
   }
 
   static void draw(Canvas c, MapDef m, Rect view, double t, double zoom) {
-    final mode = Gfx.p.groundCache;
+    // texture chunks (mode 2) need Picture.toImageSync: desktop falls back to cached vector pictures (mode 1)
+    final mode = (Gfx.p.groundCache == 2 && !Gfx.textureTricks) ? 1 : Gfx.p.groundCache;
     if (mode == 0) {
       drawGround(c, m, view, t);
       return;

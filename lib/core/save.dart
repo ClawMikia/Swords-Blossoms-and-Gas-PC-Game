@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'campaign.dart';
 import 'data.dart';
+import 'round9_data.dart';
 
 class SaveData {
   int honor = 0;
@@ -23,6 +24,8 @@ class SaveData {
   int resW = 0, resH = 0;
   // graphics: 0 = Auto-detect, 1 = Low, 2 = Medium, 3 = High, 4 = Ultra; Auto-detect uses the first-launch benchmark result
   int gfxPreset = 0;
+  // Survival: the five sentry types taken into a run (indices into kSentryDefs)
+  List<int> sentryPick = [...kDefaultSentryPick];
   int gfxAutoTier = -1; // GfxTier index measured by the benchmark
   bool gfxBenched = false;
   int bellKills = 0;
@@ -86,6 +89,7 @@ class SaveData {
         'resW': resW,
         'resH': resH,
         'gfxPreset': gfxPreset,
+        'sentryPick': sentryPick,
         'gfxAutoTier': gfxAutoTier,
         'gfxBenched': gfxBenched,
         'wolfBest': wolfBest,
@@ -145,6 +149,14 @@ class SaveData {
       s.resW = (j['resW'] ?? 0) as int;
       s.resH = (j['resH'] ?? 0) as int;
       s.gfxPreset = ((j['gfxPreset'] ?? 0) as num).toInt().clamp(0, 4).toInt();
+      final sp = j['sentryPick'];
+      if (sp is List) {
+        final pick = <int>[];
+        for (final v in sp) {
+          if (v is num && v >= 0 && v < kSentryDefs.length && !pick.contains(v.toInt())) pick.add(v.toInt());
+        }
+        if (pick.length == kSentrySlots) s.sentryPick = pick;
+      }
       s.gfxAutoTier = ((j['gfxAutoTier'] ?? -1) as num).toInt();
       s.gfxBenched = (j['gfxBenched'] ?? false) as bool;
       s.wolfBest = intMap('wolfBest');

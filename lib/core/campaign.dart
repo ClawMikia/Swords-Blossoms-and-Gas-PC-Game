@@ -103,6 +103,7 @@ class CarryState {
   int pierceBonus = 0, charms = 0, level = 1, xp = 0, coins = 0, kills = 0, score = 0;
   Map<String, int> stacks = {};
   Map<String, int> bought = {};
+  Map<String, double> fx = {}; // round 9 blessing/supply effects
   List<int> allyAvatars = [];
   List<int> allyWeapons = [];
   List<double> allyMaxHp = [];
@@ -137,6 +138,7 @@ class CarryState {
       ..score = score
       ..stacks = {...stacks}
       ..bought = {...bought}
+      ..fx = {...fx}
       ..allyAvatars = [...allyAvatars]
       ..allyWeapons = [...allyWeapons]
       ..allyMaxHp = [...allyMaxHp]

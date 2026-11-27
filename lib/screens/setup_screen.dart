@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app.dart';
 import '../core/data.dart';
 import '../core/game.dart';
+import '../core/round9_data.dart';
 import '../render/minimap.dart';
 import '../render/sprites.dart';
 import '../ui/backdrop.dart';
@@ -30,6 +31,7 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
   int diff = 0, avatar = 0, map = 0;
+  late final List<int> _sentryPick = [...App.save.sentryPick]; // exactly 5 sentry types go into a Survival run
 
   @override
   void initState() {
@@ -77,6 +79,7 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
     s.lastDiff = diff;
     s.lastAvatar = avatar;
     s.lastMap = map;
+    s.sentryPick = [..._sentryPick];
     App.persist();
     App.audio.stopMusic();
     Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(diff, avatar, map))));
@@ -97,6 +100,59 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
     if (owned.isEmpty) return;
     final at = owned.indexOf(map);
     setState(() => map = owned[((at < 0 ? 0 : at) + d + owned.length) % owned.length]);
+  }
+
+  void _toggleSentry(int i) {
+    setState(() {
+      if (_sentryPick.contains(i)) {
+        _sentryPick.remove(i);
+      } else if (_sentryPick.length >= kSentrySlots) {
+        _toast('Only $kSentrySlots sentry types per battle: tap a selected one to drop it first.');
+      } else {
+        _sentryPick.add(i);
+      }
+    });
+  }
+
+  Widget _sentryPicker() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+        'Choose exactly $kSentrySlots (${_sentryPick.length}/$kSentrySlots). In battle press B, pick a slot and place it anywhere on the map. '
+        'Sentries shoot zombies by themselves; zombies can destroy them.',
+        style: jp(12, color: Pal.paper, weight: FontWeight.w500),
+      ),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [for (var i = 0; i < kSentryDefs.length; i++) _sentryChip(i)]),
+    ]);
+  }
+
+  Widget _sentryChip(int i) {
+    final d = kSentryDefs[i];
+    final on = _sentryPick.contains(i);
+    return GestureDetector(
+      onTap: () => _toggleSentry(i),
+      child: Container(
+        width: 222,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: on ? const Color(0x553A1A24) : const Color(0x33000000),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: on ? Pal.gold : Pal.goldDim, width: on ? 3 : 1),
+        ),
+        child: Row(children: [
+          Text(d.kanji, style: jp(24, color: Color(d.color))),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(d.name, style: jp(12, color: Pal.paper), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(d.desc, style: jp(10, color: Pal.sakuraPale, weight: FontWeight.w500), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text('HP ${d.hp.round()} · range ${d.range.round()}', style: jp(10, color: Pal.gold, weight: FontWeight.w500)),
+            ]),
+          ),
+          if (on) const Icon(Icons.check_circle, color: Pal.gold, size: 18),
+        ]),
+      ),
+    );
   }
 
   // ───────── difficulty ─────────
@@ -220,6 +276,10 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
                     const SectionTitle('侍', 'Choose your Samurai'),
                     const SizedBox(height: 10),
                     _avatars(),
+                    const SizedBox(height: 20),
+                    const SectionTitle('砲', 'Sentries (Survival)'),
+                    const SizedBox(height: 10),
+                    _sentryPicker(),
                   ]),
                 );
                 final right = SingleChildScrollView(
@@ -247,7 +307,7 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                SamuraiButton(label: 'Begin Battle', kanji: '開始', primary: true, width: 330, height: 54, fontSize: 21, hotkey: LogicalKeyboardKey.enter, onTap: _begin),
+                SamuraiButton(label: 'Begin Battle', kanji: '開始', primary: true, width: 330, height: 54, fontSize: 21, hotkey: LogicalKeyboardKey.enter, onTap: _sentryPick.length == kSentrySlots ? _begin : null),
               ]),
             ),
           ]),

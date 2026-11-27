@@ -14,6 +14,7 @@ import 'crosshair.dart';
 import 'ground.dart';
 import 'ground_cache.dart';
 import 'render_scale.dart';
+import 'sentry_painter.dart';
 import 'special_painter.dart';
 import 'special2_painter.dart';
 import 'sprites.dart';
@@ -125,6 +126,10 @@ class GamePainter extends CustomPainter {
         if (a.reviveProg > 0) canvas.drawArc(r, -kPi / 2, a.reviveProg * kTau, false, strokeP(0xFF9CFFB0, 4));
       }
     }
+
+    // round 9: sentries (Survival) and the placement ghost
+    drawSentries(canvas, g, view);
+    drawSentryGhost(canvas, g);
 
     // zombies
     for (final z in g.zombies) {

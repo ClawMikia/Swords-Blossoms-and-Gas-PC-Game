@@ -27,7 +27,7 @@ class RenderScaler {
 
   static void paint(Canvas canvas, Size size, void Function(Canvas, Size) scene) {
     final s = Gfx.p.renderScale;
-    if (s >= 0.98 || _broken || size.isEmpty) {
+    if (!Gfx.textureTricks || s >= 0.98 || _broken || size.isEmpty) {
       scene(canvas, size);
       return;
     }

@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 
 import '../core/data.dart';
 import '../core/gfx.dart';
+import '../core/round9_data.dart';
 import '../core/math.dart';
 import '../core/world.dart';
 
@@ -67,7 +68,87 @@ void drawBlossom(Canvas c, double x, double y, double r, int color, {double rot 
 }
 
 // ───────────────────────── Avatars ─────────────────────────
+/// Round 9 guns (machine guns, LMGs, HMGs, toxic sprays, flamethrowers): built from the family and the tier so each looks different.
+void _drawWeapon9(Canvas c, int wi) {
+  final w = kWeapons[wi];
+  const steel = 0xFF3A3F4A, dark = 0xFF22252B, wood = 0xFF6B4A2B;
+  RRect rr(double x, double y, double wd, double h, double r) => RRect.fromRectAndRadius(Rect.fromLTWH(x, y, wd, h), Radius.circular(r));
+  if (wi < kLmgStart) {
+    // assault rifle: stock, receiver, barrel, curved magazine, accent stripe
+    final i = wi - kMgStart;
+    final len = 28.0 + (i % 5) * 2.0;
+    c.drawRRect(rr(0, -2.2, 8, 4.4, 1.5), fillP(i % 2 == 0 ? wood : dark));
+    c.drawRRect(rr(6, -2.8, len - 6, 5.6, 2), fillP(steel));
+    c.drawRect(Rect.fromLTWH(len - 2, -1.1, 12, 2.2), fillP(dark));
+    c.drawRect(Rect.fromLTWH(len + 8, -2, 2.5, 4), fillP(0xFF14161A));
+    final mx = 16.0 + (i % 3) * 2;
+    c.drawPath(
+        Path()
+          ..moveTo(mx, 2.6)
+          ..lineTo(mx + 4.4, 2.6)
+          ..lineTo(mx + 5.6 + (i % 4) * 0.5, 10 + (i % 3))
+          ..lineTo(mx + 1.4, 10 + (i % 3))
+          ..close(),
+        fillP(dark));
+    c.drawLine(Offset(8, -2.8), Offset(len, -2.8), strokeP(w.color, 1.2));
+    if (i >= 10) c.drawRect(Rect.fromLTWH(14, -5, 8, 2.4), fillP(0xFF2A2F3A)); // optic
+  } else if (wi < kHmgStart) {
+    // light machine gun: long barrel, box magazine, bipod
+    final i = wi - kLmgStart;
+    c.drawRRect(rr(0, -2.4, 9, 4.8, 1.5), fillP(wood));
+    c.drawRRect(rr(7, -3.2, 26, 6.4, 2), fillP(steel));
+    c.drawRect(const Rect.fromLTWH(32, -1.4, 16, 2.8), fillP(dark));
+    c.drawRect(const Rect.fromLTWH(46, -2.6, 3, 5.2), fillP(0xFF14161A));
+    c.drawRRect(rr(14, 3, 11, 8.5 + (i % 3), 2), fillP(0xFF4A5A2A));
+    c.drawLine(const Offset(38, 1.5), const Offset(34, 9), strokeP(dark, 1.6));
+    c.drawLine(const Offset(38, 1.5), const Offset(42, 9), strokeP(dark, 1.6));
+    c.drawLine(const Offset(8, -3.2), Offset(32, -3.2), strokeP(w.color, 1.2));
+  } else if (wi < kToxicStart) {
+    // heavy machine gun: thick shrouded barrel, big ammo box, tripod feet
+    final i = wi - kHmgStart;
+    c.drawRRect(rr(-2, -3, 10, 6, 2), fillP(dark));
+    c.drawRRect(rr(6, -4.4, 24, 8.8, 2.5), fillP(steel));
+    c.drawRRect(rr(28, -3.2, 20, 6.4, 2), fillP(0xFF2A2F3A));
+    c.drawRect(Rect.fromLTWH(46, -4.4, 4 + (i % 3) * 0.8, 8.8), fillP(0xFF14161A));
+    c.drawRect(const Rect.fromLTWH(28, -4.6, 2.4, 9.2), fillP(0xFFD4A94A));
+    c.drawRRect(rr(12, 4.4, 14, 9, 2), fillP(0xFF4A5A2A));
+    c.drawLine(const Offset(36, 3), const Offset(32, 12), strokeP(dark, 2));
+    c.drawLine(const Offset(36, 3), const Offset(41, 12), strokeP(dark, 2));
+    glow(c, 50, 0, 4 + i * 0.3, w.color, alpha: 0.35);
+  } else if (wi < kFlameStart) {
+    // toxic sprayer: nozzle, hose and one or two green tanks
+    final i = wi - kToxicStart;
+    c.drawRRect(rr(8, -2.6, 24, 5.2, 2), fillP(steel));
+    c.drawRect(const Rect.fromLTWH(30, -3.6, 4, 7.2), fillP(0xFF2A2F3A));
+    c.drawCircle(const Offset(8, 7), 5.5, fillP(0xFF5FA03A));
+    c.drawCircle(const Offset(8, 7), 2.4, fillP(0xFFB8F07A));
+    if (i >= 3) {
+      c.drawCircle(const Offset(8, -7), 5, fillP(0xFF4A8A30));
+      c.drawCircle(const Offset(8, -7), 2.2, fillP(0xFFB8F07A));
+    }
+    c.drawLine(const Offset(10, 6), const Offset(18, 1), strokeP(0xFF2A4A1A, 1.6));
+    glow(c, 35, 0, 5 + i * 0.5, w.color, alpha: 0.7);
+  } else {
+    // flamethrower: long nozzle, fuel tank(s), glowing tip
+    final i = wi - kFlameStart;
+    c.drawRRect(rr(8, -2.5, 28 + (i % 3) * 2, 5, 2), fillP(steel));
+    c.drawCircle(const Offset(6, 9), 6.5, fillP(0xFFB5342E));
+    c.drawCircle(const Offset(6, 9), 3, fillP(0xFFFFC08A));
+    if (i >= 3) {
+      c.drawCircle(const Offset(6, -9), 6, fillP(0xFF8A2A1E));
+      c.drawCircle(const Offset(6, -9), 2.6, fillP(0xFFFFC08A));
+    }
+    final tip = 36.0 + (i % 3) * 2;
+    c.drawRect(Rect.fromLTWH(tip - 2, -3.5, 5, 7), fillP(0xFFFF8A2A));
+    glow(c, tip + 5, 0, 7 + i * 0.5, w.color, alpha: 0.85);
+  }
+}
+
 void drawWeapon(Canvas c, int wi) {
+  if (wi >= kRound9Start) {
+    _drawWeapon9(c, wi);
+    return;
+  }
   final w = kWeapons[wi];
   const steel = 0xFF3A3F4A, wood = 0xFF6B4A2B, blade = 0xFFE8EEF4;
   switch (wi) {

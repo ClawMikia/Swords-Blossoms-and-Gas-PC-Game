@@ -1,4 +1,5 @@
 import 'data.dart';
+import 'round9_data.dart';
 import 'world.dart';
 
 class Fighter extends Body {
@@ -67,6 +68,17 @@ class Ally extends Fighter {
 
   int get weapon => weapons[cur];
   AvatarDef get def => kAvatars[avatar];
+}
+
+/// Round 9, Survival only: a turret the player places. It is a Fighter so zombies can target and bite it;
+/// `downed` means destroyed.
+class Sentry extends Fighter {
+  final int type; // index in kSentryDefs
+  int slot; // index into the five chosen sentry types (-1 for a copy mirrored on a guest)
+  double flash = 0, retarget = 0, scan = 0;
+  Zombie? target;
+  Sentry(double x, double y, this.type, this.slot, double hp) : super(x, y, 20, hp);
+  SentryDef get def => kSentryDefs[type];
 }
 
 class Zombie extends Body {

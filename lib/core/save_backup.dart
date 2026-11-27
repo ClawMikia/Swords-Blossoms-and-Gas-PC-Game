@@ -115,6 +115,7 @@ class SaveBackup {
     out.lockCursor = local.lockCursor;
     out.resW = local.resW;
     out.resH = local.resH;
+    out.sentryPick = [...local.sentryPick];
     out.gfxPreset = local.gfxPreset; // graphics belong to this device, not to the backup
     out.gfxAutoTier = local.gfxAutoTier;
     out.gfxBenched = local.gfxBenched;

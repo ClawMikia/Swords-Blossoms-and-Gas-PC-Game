@@ -168,6 +168,10 @@ class Gfx {
 
   static SaveData Function()? _saveGetter;
 
+  /// Picture.toImageSync (per-frame render scaling, texture-cached ground) is only used on Android. On Windows the GL context
+  /// was lost with it, so desktop always draws at native resolution and caches the ground as vector pictures instead.
+  static final bool textureTricks = Platform.isAndroid;
+
   /// The profile currently in force. Read this from painters and emitters.
   static GfxProfile p = profiles[GfxTier.medium.index];
   static GfxTier tier = GfxTier.medium;

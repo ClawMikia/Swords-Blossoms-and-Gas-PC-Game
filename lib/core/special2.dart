@@ -100,6 +100,17 @@ extension SpecialGame2 on Game {
   bool _upgradeAllowed(String id) {
     if (isWolf && (id == 'ally' || id == 'allyregen')) return false;
     final k = isSpecial ? this.sp!.kind : -1;
+    // round 9 blessings
+    if (id.startsWith('sn_')) return sentryEnabled;
+    if (id.startsWith('al_')) return !isWolf && k != 4;
+    if (id.startsWith('wc_')) {
+      if (k == 3) return false;
+      final fam = id.startsWith('wc_mg_') ? kFamMg : (id.startsWith('wc_fl_') ? kFamFlame : kFamToxic);
+      return ownsFamily(fam) || (stacks[id] ?? 0) > 0; // no dead picks: only offered once you carry that kind of weapon
+    }
+    if (id == 'ec_haggle' && isSpecial) return false;
+    if (k == 3 && const {'ec_purse', 'ec_wind', 'ec_steel', 'ec_focus', 'ec_critdmg', 'ec_drill', 'ec_lastbreath'}.contains(id)) return false;
+    if (k == 4 && const {'ec_purse', 'ec_wind'}.contains(id)) return false;
     if (id.startsWith('rt_')) return k == 3;
     if (id.startsWith('rd_')) return k == 4;
     if (k == 3 && const {'dmg', 'rate', 'reload', 'pierce', 'crit', 'coin', 'magnet'}.contains(id)) return false;
