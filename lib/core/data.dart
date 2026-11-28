@@ -202,6 +202,8 @@ class WeaponDef {
       this.range, this.mag, this.reload, this.pierce, this.blast, this.cost, this.style, this.color, this.size,
       {this.kind = 0, this.reach = 0, this.arc = 0, this.burn = 0, this.fuse = 0, this.knock = 0, this.special = 0, this.homing = 0, this.limited = false, this.playerOnly = false, this.family = 0});
   int get fam => family != 0 ? family : (style == 6 ? 2 : (style == 3 && kind == 0 ? 3 : 0));
+  /// Round 10 weapons and sentries play a long looping recording while the trigger is held (see audio_service.dart).
+  bool get sustainedSfx => sfx.startsWith('mgx') || sfx.startsWith('gtl') || sfx.startsWith('fts') || sfx.startsWith('snt');
   bool get isMelee => kind == 1;
   bool get isLob => kind == 3;
   bool get isFlame => style == 6;

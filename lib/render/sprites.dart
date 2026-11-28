@@ -73,7 +73,20 @@ void _drawWeapon9(Canvas c, int wi) {
   final w = kWeapons[wi];
   const steel = 0xFF3A3F4A, dark = 0xFF22252B, wood = 0xFF6B4A2B;
   RRect rr(double x, double y, double wd, double h, double r) => RRect.fromRectAndRadius(Rect.fromLTWH(x, y, wd, h), Radius.circular(r));
-  if (wi < kLmgStart) {
+  if (wi >= kGatlingStart) {
+    // gatling gun: a cluster of rotating barrels, a big drum and a cooling shroud
+    final i = wi - kGatlingStart;
+    c.drawRRect(rr(-4, -4, 12, 8, 2), fillP(dark));
+    c.drawRRect(rr(6, -5.5, 14, 11, 3), fillP(steel));
+    for (final y in [-4.0, 0.0, 4.0]) {
+      c.drawRect(Rect.fromLTWH(18, y - 1.4, 30 + (i % 3) * 2, 2.8), fillP(0xFF565C6A));
+    }
+    c.drawRect(const Rect.fromLTWH(30, -6, 3, 12), fillP(0xFFD4A94A));
+    c.drawRect(Rect.fromLTWH(46 + (i % 3) * 2, -5.4, 3.2, 10.8), fillP(0xFF14161A));
+    c.drawCircle(const Offset(12, 9), 7.5, fillP(0xFF4A5A2A));
+    c.drawCircle(const Offset(12, 9), 3.2, fillP(0xFF8A9A5A));
+    glow(c, 50, 0, 4 + i * 0.4, w.color, alpha: 0.35);
+  } else if (wi < kLmgStart) {
     // assault rifle: stock, receiver, barrel, curved magazine, accent stripe
     final i = wi - kMgStart;
     final len = 28.0 + (i % 5) * 2.0;

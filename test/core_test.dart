@@ -74,7 +74,7 @@ void main() {
   });
 
   test('30 weapons: every weapon fires headless without errors', () {
-    expect(kWeapons.length, equals(97)); // 37 + the 60 added in round 9
+    expect(kWeapons.length, equals(103)); // 37 + 60 added in round 9 + 6 gatlings in round 10
     for (var wi = 0; wi < kWeapons.length; wi++) {
       final g = Game(const GameConfig(1, 0, 0), SaveData(), seed: 40 + wi);
       g.player.weapons

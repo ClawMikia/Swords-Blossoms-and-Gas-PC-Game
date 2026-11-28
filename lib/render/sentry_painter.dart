@@ -111,6 +111,23 @@ void _drawSentry(Canvas c, Sentry s, double t) {
       c.drawRect(const Rect.fromLTWH(28, -7, 4, 14), fillP(0xFFD4A94A));
       c.drawCircle(const Offset(32, 0), 4.6, fillP(0xFFFF7A3A));
       break;
+    case 11: // rapid machine gun: slim barrel with a drum
+      c.drawRect(const Rect.fromLTWH(4, -2, 30, 4), fillP(steel));
+      c.drawRect(const Rect.fromLTWH(30, -3.4, 4, 6.8), fillP(dark));
+      c.drawCircle(const Offset(-2, 0), 7, fillP(0xFF4A5A2A));
+      break;
+    case 12: // heavy machine gun: thick shrouded barrel and an ammo box
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(0, -5, 34, 10), const Radius.circular(3)), fillP(steel));
+      c.drawRect(const Rect.fromLTWH(30, -6, 5, 12), fillP(dark));
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-8, -6, 12, 12), const Radius.circular(2)), fillP(0xFF4A5A2A));
+      break;
+    case 13: // twin machine guns
+      for (final y in [-5.0, 5.0]) {
+        c.drawRect(Rect.fromLTWH(2, y - 1.8, 30, 3.6), fillP(steel));
+        c.drawRect(Rect.fromLTWH(28, y - 3, 4, 6), fillP(dark));
+      }
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-6, -8, 10, 16), const Radius.circular(2)), fillP(0xFF4A5A2A));
+      break;
     default: // 6..9: three-tube salvo launcher; homing ones (8, 9) carry a little radar dish
       for (final y in [-7.0, 0.0, 7.0]) {
         c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, y - 3, 30, 6), const Radius.circular(2.5)), fillP(steel));

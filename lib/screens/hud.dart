@@ -608,11 +608,18 @@ class _LevelUpOverlayState extends State<_LevelUpOverlay> with SingleTickerProvi
                           ),
                           child: Column(children: [
                             Text('${i + 1}', style: jp(16, color: Pal.goldDim)),
-                            Text(u.kanji, style: jp(86, color: Pal.sakura)),
-                            Text(u.name, textAlign: TextAlign.center, style: jp(20, color: Pal.paper)),
-                            const SizedBox(height: 10),
-                            Text(u.desc, textAlign: TextAlign.center, style: jp(15, color: Pal.sakuraPale, weight: FontWeight.w500)),
-                            const Spacer(),
+                            Text(u.kanji, style: jp(72, color: Pal.sakura)),
+                            SizedBox(width: 188, child: FittedBox(fit: BoxFit.scaleDown, child: Text(u.name, textAlign: TextAlign.center, style: jp(20, color: Pal.paper)))),
+                            const SizedBox(height: 6),
+                            // long descriptions shrink to fit instead of overflowing the card
+                            Expanded(
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: SizedBox(width: 188, child: Text(u.desc, textAlign: TextAlign.center, style: jp(15, color: Pal.sakuraPale, weight: FontWeight.w500))),
+                                ),
+                              ),
+                            ),
                             Text('Rank $stack → ${stack + 1}', style: jp(13, color: Pal.gold)),
                           ]),
                         ),
@@ -656,6 +663,7 @@ class _ShopOverlay extends StatelessWidget {
     if (wi == kHmgStart) return 'Heavy machine guns';
     if (wi == kToxicStart) return 'Stronger toxic sprays';
     if (wi == kFlameStart) return 'Stronger flamethrowers';
+    if (wi == kGatlingStart) return 'Gatling guns';
     return null;
   }
 

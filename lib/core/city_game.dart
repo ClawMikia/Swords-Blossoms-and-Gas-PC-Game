@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'autoplay.dart';
 import 'city_data.dart';
 import 'data.dart';
 import 'math.dart';
@@ -624,6 +625,13 @@ class CityGame {
     if (choices.isEmpty) return;
     phase = CityPhase.levelUp;
     _snd('levelup', player.x, player.y, gap: 0);
+    if (AutoPlay.blessing) {
+      // Settings > Automation: pick one of the offered blessings at random
+      final k = rng.nextInt(choices.length);
+      final name = choices[k].name;
+      chooseUpgrade(k);
+      _text(player.x, player.y - 46, 'Random blessing: $name', 0xFFFFC2D1, size: 14, life: 1.6);
+    }
   }
 
   void chooseUpgrade(int i) {

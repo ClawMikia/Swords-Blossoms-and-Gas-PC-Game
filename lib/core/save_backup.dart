@@ -116,6 +116,9 @@ class SaveBackup {
     out.resW = local.resW;
     out.resH = local.resH;
     out.sentryPick = [...local.sentryPick];
+    out.autoBlessing = local.autoBlessing;
+    out.autoWeaponSwap = local.autoWeaponSwap;
+    out.autoSupplies = local.autoSupplies;
     out.gfxPreset = local.gfxPreset; // graphics belong to this device, not to the backup
     out.gfxAutoTier = local.gfxAutoTier;
     out.gfxBenched = local.gfxBenched;

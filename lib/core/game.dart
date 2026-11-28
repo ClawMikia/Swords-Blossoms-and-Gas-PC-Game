@@ -4,6 +4,7 @@ import 'campaign.dart';
 import 'data.dart';
 import 'dojo_extra.dart';
 import 'quests.dart';
+import 'autoplay.dart';
 import 'round9_data.dart';
 import 'special_data.dart';
 import 'special2_data.dart';
@@ -858,6 +859,7 @@ class Game {
     if (phase == Phase.stageClear) {
       phase = Phase.shop;
       _sfx('click');
+      if (AutoPlay.supplies) autoBuySupplies();
     }
   }
 
@@ -884,6 +886,7 @@ class Game {
     _toast('Wave $wave cleared', '+$bonus coins', '勝');
     _sfx('wave_clear', gap: 0.2);
     phase = Phase.shop;
+    if (AutoPlay.supplies) autoBuySupplies();
     needsSave = true;
   }
 
@@ -924,6 +927,13 @@ class Game {
     }
     phase = Phase.levelUp;
     _sfx('levelup', gap: 0.2);
+    if (AutoPlay.blessing) {
+      // Settings > Automation: pick one of the offered blessings at random
+      final pick = rng.nextInt(upgradeChoices.length);
+      final u = kUpgrades.firstWhere((x) => x.id == upgradeChoices[pick]);
+      chooseUpgrade(pick);
+      _toast('Random blessing: ${u.name}', u.desc, u.kanji.substring(0, 1), life: 2.4);
+    }
   }
 
   void chooseUpgrade(int slot) {
@@ -1732,7 +1742,7 @@ class Game {
     } else {
       particles.muzzle(sx, sy, ang, w.color);
     }
-    _sfx('shoot_${w.sfx}', x: f.x, y: f.y, gap: w.isFlame ? 0.32 : (player ? 0.03 : 0.06), vol: player ? 1 : 0.6);
+    _sfx('shoot_${w.sfx}', x: f.x, y: f.y, gap: (w.isFlame && !w.sustainedSfx) ? 0.32 : (player ? 0.03 : 0.06), vol: player ? 1 : 0.6);
   }
 
   /// Melee arc attack: damages every zombie inside the cone, knocks them back and swats away spit.
@@ -3111,6 +3121,11 @@ class Game {
         swapPrice = 0;
         input.fire = false;
         _sfx('pickup', gap: 0.05);
+        if (AutoPlay.weaponSwap) {
+          // Settings > Automation: replace a random weapon (never the one in your hands) instead of asking
+          final slots = [for (var i = 0; i < player.weapons.length; i++) if (i != player.cur) i];
+          if (slots.isNotEmpty) resolveSwap(slots[rng.nextInt(slots.length)]); // also removes the crate
+        }
         return false;
       }
     }

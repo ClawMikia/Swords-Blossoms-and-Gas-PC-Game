@@ -10,7 +10,8 @@ const int kLmgStart = kMgStart + 20; // 10 light machine guns
 const int kHmgStart = kLmgStart + 10; // 10 heavy machine guns
 const int kToxicStart = kHmgStart + 10; // 10 stronger toxic sprays
 const int kFlameStart = kToxicStart + 10; // 10 stronger flamethrowers
-const int kRound9End = kFlameStart + 10; // exclusive
+const int kGatlingStart = kFlameStart + 10; // 6 gatling guns, one per uploaded gatling recording
+const int kRound9End = kGatlingStart + 6; // exclusive
 
 /// Weapon family used by the weapon-class blessings and supplies: 0 none, 1 machine guns (all kinds), 2 flamethrowers, 3 toxic sprays.
 const int kFamMg = 1, kFamFlame = 2, kFamToxic = 3;
@@ -65,6 +66,15 @@ const List<(String, String, String)> _hmgNames = [
   ('Fudo Heavy MG', '不動', 'ZPU-1'),
 ];
 
+const List<(String, String)> _gatlingNames = [
+  ('Ikazuchi Gatling', '雷鳴'),
+  ('Arare Gatling', '霰'),
+  ('Shura Gatling', '修羅'),
+  ('Taiko Gatling', '太鼓'),
+  ('Kamunari Gatling', '神鳴'),
+  ('Tengoku Gatling', '天獄'),
+];
+
 const List<(String, String)> _toxicNames = [
   ('Doku-Kiri Mist', '毒霧'),
   ('Hebi-Iki Sprayer', '蛇息'),
@@ -100,33 +110,39 @@ List<WeaponDef> buildRound9Weapons() {
     final dmg = 10.0 + 0.9 * i;
     final rate = 8.0 + 4.0 * ((i * 7) % 10) / 10 + 0.08 * i;
     final mag = 30 + ((i * 3) % 5) * 6;
-    out.add(WeaponDef(n.$1, n.$2, '${n.$3}-pattern automatic rifle. Tier ${i + 1} machine gun.', i < 10 ? 'smg' : 'mg', dmg, rate, 1, 0.09 - 0.0025 * i, 1000.0 + i * 10,
+    out.add(WeaponDef(n.$1, n.$2, '${n.$3}-pattern automatic rifle. Tier ${i + 1} machine gun.', 'mgx${i % 6 + 1}_0', dmg, rate, 1, 0.09 - 0.0025 * i, 1000.0 + i * 10,
         640.0 + i * 8, mag, 1.9 + ((i * 2) % 5) * 0.15, i >= 18 ? 2 : (i >= 12 ? 1 : 0), 0, 750 + i * 140, 0, 0xFFE8D090 + (i % 4) * 0x00000500, 3.4, family: kFamMg));
   }
   // 10 light machine guns: bigger belts, steady fire
   for (var i = 0; i < 10; i++) {
     final n = _lmgNames[i];
-    out.add(WeaponDef(n.$1, n.$2, '${n.$3}-pattern light machine gun. Large belt, steady fire.', 'mg', 15.0 + 1.8 * i, 9.0 + 0.2 * i, 1, 0.075 - 0.002 * i, 1100.0 + i * 12, 760.0 + i * 10,
+    out.add(WeaponDef(n.$1, n.$2, '${n.$3}-pattern light machine gun. Large belt, steady fire.', 'mgx${(i + 2) % 6 + 1}_1', 15.0 + 1.8 * i, 9.0 + 0.2 * i, 1, 0.075 - 0.002 * i, 1100.0 + i * 12, 760.0 + i * 10,
         75 + 12 * i, 3.2 + 0.1 * i, 1 + (i >= 6 ? 1 : 0), 0, 1500 + i * 260, 0, 0xFFFFE8A0, 3.6, family: kFamMg));
   }
   // 10 heavy machine guns: slow, hard-hitting, piercing
   for (var i = 0; i < 10; i++) {
     final n = _hmgNames[i];
-    out.add(WeaponDef(n.$1, n.$2, '${n.$3}-pattern heavy machine gun. Slow, brutal rounds that punch through lines.', 'mg', 36.0 + 6.0 * i, 6.0 + 0.25 * i, 1, 0.05, 1250.0 + i * 10,
+    out.add(WeaponDef(n.$1, n.$2, '${n.$3}-pattern heavy machine gun. Slow, brutal rounds that punch through lines.', 'mgx${(i + 4) % 6 + 1}_2', 36.0 + 6.0 * i, 6.0 + 0.25 * i, 1, 0.05, 1250.0 + i * 10,
         900.0 + i * 12, 60 + 10 * i, 4.2 + 0.15 * i, 2 + i ~/ 3, 0, 2600 + i * 420, 0, 0xFFFFC870, 5.0 + i * 0.2, family: kFamMg));
   }
   // 10 stronger toxic sprays (the original Dokuen Sprayer is 5 damage x3 at 18/s, 270 range)
   for (var i = 0; i < 10; i++) {
     final n = _toxicNames[i];
-    out.add(WeaponDef(n.$1, n.$2, 'Stronger toxic spray. More pellets, longer reach, deeper poison fog.', 'gas', 7.0 + 1.4 * i, 18.0 + 0.6 * i, 3 + i ~/ 3, 0.26 + 0.01 * i, 540.0 + i * 8,
+    out.add(WeaponDef(n.$1, n.$2, 'Stronger toxic spray. More pellets, longer reach, deeper poison fog.', 'fts${(i + 2) % 4 + 1}_1', 7.0 + 1.4 * i, 18.0 + 0.6 * i, 3 + i ~/ 3, 0.26 + 0.01 * i, 540.0 + i * 8,
         300.0 + i * 14, 120 + 20 * i, 2.2, 3 + i ~/ 4, 0, 900 + i * 330, 3, 0xFF8AE04A - (i % 3) * 0x00101000, 6.0 + i * 0.4, family: kFamToxic));
   }
   // 10 stronger flamethrowers (Hi-no-Ryu is 6 damage, 22/s, 14 burn; Kagutsuchi Napalm is 9 damage, 26 burn)
   for (var i = 0; i < 10; i++) {
     final n = _flameNames[i];
-    out.add(WeaponDef(n.$1, n.$2, 'Stronger flamethrower. Hotter fire, longer jet${i >= 4 ? ', leaves burning ground' : ''}.', 'flame', 8.0 + 1.6 * i, 22.0 + 0.8 * i, 1 + (i >= 5 ? 1 : 0) + (i >= 8 ? 1 : 0),
+    out.add(WeaponDef(n.$1, n.$2, 'Stronger flamethrower. Hotter fire, longer jet${i >= 4 ? ', leaves burning ground' : ''}.', 'fts${i % 4 + 1}_0', 8.0 + 1.6 * i, 22.0 + 0.8 * i, 1 + (i >= 5 ? 1 : 0) + (i >= 8 ? 1 : 0),
         0.16 + 0.012 * i, 520.0 + i * 6, 360.0 + i * 16, 160 + 24 * i, 2.4, 99, 0, 1100 + i * 380, 6, 0xFFFF8A2A - (i % 3) * 0x00001500, 7.0 + i * 0.3,
         burn: 18.0 + 4.5 * i, reach: i >= 4 ? 40.0 + i * 3 : 0, family: kFamFlame));
+  }
+  // 6 gatling guns: very fast, huge drums; each one plays its own uploaded gatling recording
+  for (var i = 0; i < 6; i++) {
+    final n = _gatlingNames[i];
+    out.add(WeaponDef(n.$1, n.$2, 'Rotary gatling gun. Spins up into a continuous roar of fire.', 'gtl${i + 1}', 9.0 + 1.4 * i, 20.0 + 2.4 * i, 1, 0.1 - 0.004 * i, 1150.0 + i * 15,
+        700.0 + i * 20, 300 + 60 * i, 5.0 + 0.2 * i, 1 + i ~/ 3, 0, 3500 + i * 700, 0, 0xFFFFE8A0, 3.6 + i * 0.2, family: kFamMg));
   }
   return out;
 }
@@ -135,15 +151,16 @@ List<WeaponDef> buildRound9Weapons() {
 const Map<int, List<int>> kRound9AllyExtra = {
   0: [kMgStart + 2, kLmgStart + 1],
   1: [kMgStart + 5, kHmgStart],
-  2: [kMgStart + 9, kToxicStart + 1],
+  2: [kMgStart + 9, kToxicStart + 1, kGatlingStart],
   3: [kLmgStart + 4, kFlameStart],
-  4: [kMgStart + 14, kHmgStart + 3],
+  4: [kMgStart + 14, kHmgStart + 3, kGatlingStart + 2],
   5: [kToxicStart + 4, kMgStart + 11],
   6: [kLmgStart + 7, kFlameStart + 3],
-  7: [kMgStart + 17, kToxicStart + 2],
+  7: [kMgStart + 17, kToxicStart + 2, kGatlingStart + 4],
   8: [kHmgStart + 6, kMgStart + 7],
   9: [kFlameStart + 6, kLmgStart + 9],
 };
+
 
 // ───────────────────────── Blessings (50) ─────────────────────────
 // ids: wc_ weapon-class, sn_ sentry (Survival only), ec_ defense / survival / economy, al_ ally-focused.
@@ -275,7 +292,7 @@ class SentryDef {
 }
 
 const List<SentryDef> kSentryDefs = [
-  SentryDef('Gatling Sentry Gun', '連砲', 'Spins up a hail of rounds at anything in range.', 'smg', 260, 640, 15.0, 8.0, 1, 0.09, 1100, 0, 0, 0, 0xFFFFE08A, 3.2, 0.5, 35),
+  SentryDef('Gatling Sentry Gun', '連砲', 'Spins up a hail of rounds at anything in range.', 'gtl1', 260, 640, 15.0, 8.0, 1, 0.09, 1100, 0, 0, 0, 0xFFFFE08A, 3.2, 0.5, 35),
   SentryDef('Sentry Grenades', '榴弾', 'Lobs frag grenades that burst on the pack.', 'grenade', 300, 560, 0.8, 95, 1, 0.03, 480, 0, 8, 120, 0xFF9AD05A, 6.5, 0.6, 40, lob: true, fuse: 0.7),
   SentryDef('Sentry Flamethrower', '火炎', 'Short jet of fire that sets zombies ablaze.', 'flame', 320, 330, 22.0, 7.0, 1, 0.18, 520, 99, 6, 0, 0xFFFF8A2A, 7.0, 0.55, 35, burn: 16),
   SentryDef('Sentry Toxic Spray', '毒霧', 'Wide toxic fog that pierces through crowds.', 'gas', 280, 310, 18.0, 6.0, 3, 0.28, 540, 2, 3, 0, 0xFF8AE04A, 6.0, 0.5, 35),
@@ -286,6 +303,10 @@ const List<SentryDef> kSentryDefs = [
   SentryDef('Sentry Homing Rockets', '追箭', 'Salvo of three rockets that curve toward zombies.', 'rocket', 270, 900, 0.5, 90, 3, 0.3, 340, 0, 7, 105, 0xFFFFB05A, 6.0, 0.95, 55, homing: 1.8),
   SentryDef('Sentry Homing Missiles', '追弾', 'Salvo of three sharply homing missiles.', 'missile', 250, 1000, 0.6, 60, 3, 0.3, 780, 0, 11, 55, 0xFFB8F0FF, 4.5, 0.95, 55, homing: 6.5),
   SentryDef('Sentry Multi-Grenades', '群榴', 'Barrage of four lobbed grenades.', 'grenade', 310, 560, 0.45, 80, 4, 0.05, 480, 0, 8, 105, 0xFFBAE06A, 6.0, 0.9, 50, lob: true, fuse: 0.7),
+  // round 10: sentry machine guns, one per uploaded sentry machine gun recording (types 11-13)
+  SentryDef('Sentry Rapid Machine Gun', '連機', 'Fast, accurate bursts at long range.', 'snt1', 240, 600, 12.0, 9.0, 1, 0.08, 1100, 0, 0, 0, 0xFFFFE08A, 3.2, 0.45, 30),
+  SentryDef('Sentry Heavy Machine Gun', '重機', 'Slow, heavy rounds that pierce through the pack.', 'snt2', 340, 760, 6.0, 30, 1, 0.05, 1250, 2, 0, 0, 0xFFFFB05A, 4.6, 0.6, 40),
+  SentryDef('Sentry Twin Machine Gun', '双機', 'Two guns firing side by side.', 'snt3', 280, 620, 13.0, 7.0, 2, 0.14, 1100, 0, 0, 0, 0xFFFFD35A, 3.2, 0.55, 35),
 ];
 
 /// The sentry weapons as WeaponDef objects (built once, used by Game._fire).

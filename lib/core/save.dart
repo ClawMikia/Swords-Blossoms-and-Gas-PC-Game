@@ -21,6 +21,8 @@ class SaveData {
   Map<String, int> wolfBest = {}, wolfBestTime = {}, wolfWins = {};
   // display (Windows): fullscreen flag, saved window client size (0 = default), keep the mouse inside the window
   bool fullscreen = false, lockCursor = true;
+  // Settings > Automation (all game modes): random blessing, random weapon replace on a full inventory, random supplies
+  bool autoBlessing = false, autoWeaponSwap = false, autoSupplies = false;
   int resW = 0, resH = 0;
   // graphics: 0 = Auto-detect, 1 = Low, 2 = Medium, 3 = High, 4 = Ultra; Auto-detect uses the first-launch benchmark result
   int gfxPreset = 0;
@@ -86,6 +88,9 @@ class SaveData {
         'bellKills': bellKills,
         'fullscreen': fullscreen,
         'lockCursor': lockCursor,
+        'autoBlessing': autoBlessing,
+        'autoWeaponSwap': autoWeaponSwap,
+        'autoSupplies': autoSupplies,
         'resW': resW,
         'resH': resH,
         'gfxPreset': gfxPreset,
@@ -146,6 +151,9 @@ class SaveData {
       s.bellKills = (j['bellKills'] ?? 0) as int;
       s.fullscreen = (j['fullscreen'] ?? false) as bool;
       s.lockCursor = (j['lockCursor'] ?? true) as bool;
+      s.autoBlessing = (j['autoBlessing'] ?? false) as bool;
+      s.autoWeaponSwap = (j['autoWeaponSwap'] ?? false) as bool;
+      s.autoSupplies = (j['autoSupplies'] ?? false) as bool;
       s.resW = (j['resW'] ?? 0) as int;
       s.resH = (j['resH'] ?? 0) as int;
       s.gfxPreset = ((j['gfxPreset'] ?? 0) as num).toInt().clamp(0, 4).toInt();

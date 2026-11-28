@@ -209,6 +209,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _autoSwitch(String label, String kanji, bool on, String help, void Function(bool) set) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SamuraiButton(
+        label: '$label: ${on ? 'ON' : 'OFF'}',
+        kanji: kanji,
+        width: 460,
+        height: 42,
+        fontSize: 15,
+        primary: on,
+        onTap: () => setState(() {
+          set(!on);
+          App.persist();
+        }),
+      ),
+      const SizedBox(height: 2),
+      Text(help, style: jp(11, color: Pal.goldDim, weight: FontWeight.w500)),
+      const SizedBox(height: 10),
+    ]);
+  }
+
+  Widget _autoPanel() {
+    final s = App.save;
+    return SamuraiPanel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SectionTitle('自', 'Automation'),
+        const SizedBox(height: 8),
+        Text('Three separate switches. They apply in every game mode and are saved on this device.', style: jp(13, color: Pal.paper, weight: FontWeight.w500)),
+        const SizedBox(height: 10),
+        _autoSwitch('Random blessing', '祝', s.autoBlessing, 'On level-up the game picks one of the three offered blessings at random, so the choice screen never opens.', (v) => s.autoBlessing = v),
+        _autoSwitch('Random weapon replace', '替', s.autoWeaponSwap, 'When all weapon slots are full and you pick up a weapon crate, a random weapon (never the one in your hands) is replaced instead of asking you.', (v) => s.autoWeaponSwap = v),
+        _autoSwitch('Random supplies', '品', s.autoSupplies, 'When the supply shop opens, random affordable supplies are bought until your coins run out. Weapons are never bought automatically.', (v) => s.autoSupplies = v),
+      ]),
+    );
+  }
+
   Widget _backupPanel() {
     return SamuraiPanel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -362,6 +397,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const SizedBox(height: 16),
                         _graphicsPanel(),
+                        const SizedBox(height: 16),
+                        _autoPanel(),
                         const SizedBox(height: 16),
                         _backupPanel(),
                         const SizedBox(height: 16),

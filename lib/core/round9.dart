@@ -165,6 +165,20 @@ extension Round9Game on Game {
     }
   }
 
+  /// Settings > Automation > random supplies: as soon as the shop opens, keep buying random affordable supplies until
+  /// no supply is affordable. Weapons are never bought automatically.
+  void autoBuySupplies() {
+    final start = coins;
+    var n = 0;
+    for (var guard = 0; guard < 600; guard++) {
+      final opts = [for (final it in shopItems) if (canBuy(it.id)) it.id];
+      if (opts.isEmpty) break;
+      if (!buy(opts[rng.nextInt(opts.length)])) break;
+      n++;
+    }
+    if (n > 0) _toast('Random supplies', 'Bought $n for ${start - coins} coins', '品', life: 3.0);
+  }
+
   // ───────────── supply list cursor (Left/Right + V on the keyboard) ─────────────
   void supplyMove(int d) {
     final n = shopItems.length;

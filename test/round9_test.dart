@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:swords_blossoms_gas/core/autoplay.dart';
 import 'package:swords_blossoms_gas/core/data.dart';
+import 'package:swords_blossoms_gas/core/entities.dart';
 import 'package:swords_blossoms_gas/core/game.dart';
 import 'package:swords_blossoms_gas/core/round9_data.dart';
 import 'package:swords_blossoms_gas/core/save.dart';
@@ -15,8 +17,20 @@ void main() {
     expect(kHmgStart - kLmgStart, equals(10));
     expect(kToxicStart - kHmgStart, equals(10));
     expect(kFlameStart - kToxicStart, equals(10));
-    expect(kRound9End - kFlameStart, equals(10));
-    expect(kSentryDefs.length, equals(11));
+    expect(kGatlingStart - kFlameStart, equals(10));
+    expect(kRound9End - kGatlingStart, equals(6));
+    expect(kSentryDefs.length, equals(14)); // 11 + 3 sentry machine guns
+    // every round 10 recording-backed weapon and sentry plays a looping sustained sound
+    for (var wi = kMgStart; wi < kRound9End; wi++) {
+      final w = kWeapons[wi];
+      expect(w.sustainedSfx || w.sfx == 'smg' || w.sfx == 'mg', isTrue, reason: w.name);
+    }
+    for (var wi = kGatlingStart; wi < kRound9End; wi++) {
+      expect(kWeapons[wi].sfx, equals('gtl${wi - kGatlingStart + 1}'));
+    }
+    for (var i = 11; i < 14; i++) {
+      expect(kSentryDefs[i].sfx, equals('snt${i - 10}'));
+    }
     expect({for (final u in kUpgrades) u.id}.length, equals(kUpgrades.length));
     expect({for (final s in kShopItems) s.id}.length, equals(kShopItems.length));
   });
@@ -49,6 +63,54 @@ void main() {
     expect(g.priceOf('s_whet'), equals(base));
     expect(g.buy('s_whet'), isTrue);
     expect(g.priceOf('s_whet'), equals((base * 1.1).round()));
+  });
+
+  test('Automation switches: random blessing, random weapon replace, random supplies', () {
+    final save = SaveData();
+    AutoPlay.init(() => save);
+    // blessing
+    save.autoBlessing = true;
+    var g = Game(const GameConfig(1, 0, 3), save, seed: 11);
+    g.pendingLevel = 3;
+    g.update(1 / 60);
+    expect(g.phase, equals(Phase.playing));
+    expect(g.pendingLevel, equals(0));
+    save.autoBlessing = false;
+    g = Game(const GameConfig(1, 0, 3), save, seed: 11);
+    g.pendingLevel = 1;
+    g.update(1 / 60);
+    expect(g.phase, equals(Phase.levelUp));
+    // weapon crate with full slots
+    save.autoWeaponSwap = true;
+    g = Game(const GameConfig(1, 0, 3), save, seed: 12);
+    final p = g.player;
+    for (var wi = 0; wi < 40 && p.weapons.length < Game.kMaxWeapons; wi++) {
+      if (!g.ownsWeapon(wi) && g.weaponAllowed(wi)) {
+        p.weapons.add(wi);
+        p.mag[wi] = kWeapons[wi].mag;
+      }
+    }
+    p.cur = 2;
+    final held = p.weapons[p.cur];
+    g.pickups.add(Pickup(6, p.x + 5, p.y, 0, 30, 0));
+    g.update(1 / 60);
+    expect(g.swapOpen, isFalse);
+    expect(p.weapons.length, equals(Game.kMaxWeapons));
+    expect(p.weapons.contains(held), isTrue);
+    save.autoWeaponSwap = false;
+    // supplies
+    save.autoSupplies = true;
+    g = Game(const GameConfig(1, 0, 3), save, seed: 13);
+    g.coins = 5000;
+    g.phase = Phase.stageClear;
+    g.openStageShop();
+    expect(g.coins, lessThan(5000));
+    save.autoSupplies = false;
+    g = Game(const GameConfig(1, 0, 3), save, seed: 13);
+    g.coins = 5000;
+    g.phase = Phase.stageClear;
+    g.openStageShop();
+    expect(g.coins, equals(5000));
   });
 
   test('sentries: place, shoot, get destroyed, cooldown, LAN snapshot', () {

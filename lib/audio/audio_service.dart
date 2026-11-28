@@ -20,6 +20,14 @@ class _FileSfx {
   const _FileSfx(this.files, this.vol, this.rate, {this.sustain = false});
 }
 
+class _Loop {
+  final AudioPlayer player;
+  String? name; // null while idle
+  int heard = 0;
+  double vol = -1;
+  _Loop(this.player);
+}
+
 /// Uploaded recordings that are not .wav files.
 const Map<String, String> _fileExt = {'m60': 'mp3'};
 String _extOf(String f) => _fileExt[f] ?? 'wav';
@@ -28,7 +36,7 @@ const List<String> _pistol = ['pistol_1', 'pistol_2', 'pistol_3'];
 const List<String> _mg = ['machine_gun_1', 'machine_gun_2', 'machine_gun_3', 'machine_gun_4'];
 const List<String> _boom = ['explosion_1', 'explosion_3', 'explosion_4', 'explosion_5'];
 
-const Map<String, _FileSfx> _fileMap = {
+const Map<String, _FileSfx> _baseFileMap = {
   'shoot_pistol': _FileSfx(_pistol, 1.0, 1.0),
   'shoot_rifle': _FileSfx(_pistol, 1.0, 0.82), // no rifle file: deeper pistol
   'shoot_bow': _FileSfx(['pistol_1', 'pistol_2'], 0.7, 1.4),
@@ -51,6 +59,37 @@ const Map<String, _FileSfx> _fileMap = {
   // campaign horde alert: samurai slash (reuses the melee slash recordings)
   'horde_slash': _FileSfx(['melee_1', 'melee_2', 'melee_3', 'melee_4'], 1.0, 0.92),
 };
+
+/// Round 10 recordings (assets/sounds/*.wav): long continuous-fire loops, played while the trigger is held.
+/// mgx_1..6 machine guns (pitched per class: machine gun, light MG, heavy MG), gtl_1..6 gatlings,
+/// fts_1..4 flame and toxic sprays (flame a little lower, toxic a little higher), snt_1..3 sentry machine guns.
+const List<String> _round10Sounds = [
+  'mgx_1', 'mgx_2', 'mgx_3', 'mgx_4', 'mgx_5', 'mgx_6',
+  'gtl_1', 'gtl_2', 'gtl_3', 'gtl_4', 'gtl_5', 'gtl_6',
+  'fts_1', 'fts_2', 'fts_3', 'fts_4',
+  'snt_1', 'snt_2', 'snt_3',
+];
+
+Map<String, _FileSfx> _round10Files() {
+  final m = <String, _FileSfx>{};
+  const mgRate = [1.05, 0.97, 0.84], mgVol = [0.85, 0.9, 1.0];
+  for (var f = 1; f <= 6; f++) {
+    for (var c = 0; c < 3; c++) {
+      m['shoot_mgx${f}_$c'] = _FileSfx(['mgx_$f'], mgVol[c], mgRate[c], sustain: true);
+    }
+    m['shoot_gtl$f'] = _FileSfx(['gtl_$f'], 1.0, 1.0, sustain: true);
+  }
+  for (var f = 1; f <= 4; f++) {
+    m['shoot_fts${f}_0'] = _FileSfx(['fts_$f'], 0.9, 0.95, sustain: true);
+    m['shoot_fts${f}_1'] = _FileSfx(['fts_$f'], 0.85, 1.12, sustain: true);
+  }
+  for (var f = 1; f <= 3; f++) {
+    m['shoot_snt$f'] = _FileSfx(['snt_$f'], 0.9, 1.0, sustain: true);
+  }
+  return m;
+}
+
+final Map<String, _FileSfx> _fileMap = {..._baseFileMap, ..._round10Files()};
 
 /// Plays procedurally synthesised sounds. All audio is generated in code (see core/synth.dart),
 /// written once to the temp folder and played through audioplayers. Failures never crash the game.
@@ -98,7 +137,7 @@ class AudioService {
       final have = <String, String>{};
       final sdir = Directory('${dir.path}${Platform.pathSeparator}files');
       await sdir.create(recursive: true);
-      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'shotgun_new_1', 'shotgun_new_2', 'shotgun_new_3', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun'}) {
+      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'shotgun_new_1', 'shotgun_new_2', 'shotgun_new_3', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun', ..._round10Sounds}) {
         try {
           final bytes = await rootBundle.load('assets/sounds/$f.${_extOf(f)}');
           final file = File('${sdir.path}${Platform.pathSeparator}$f.${_extOf(f)}');
@@ -150,6 +189,14 @@ class AudioService {
 
   final math.Random _rnd = math.Random();
 
+  /// If a round 10 recording could not be loaded, play the matching synthesised weapon sound instead.
+  static String _synthFallback(String name) {
+    if (name.startsWith('shoot_mgx') || name.startsWith('shoot_snt')) return 'shoot_smg';
+    if (name.startsWith('shoot_gtl')) return 'shoot_minigun';
+    if (name.startsWith('shoot_fts')) return name.endsWith('_1') ? 'shoot_gas' : 'shoot_flame';
+    return name;
+  }
+
   void sfx(String name, {double vol = 1}) {
     if (!ready) return;
     String? path;
@@ -161,13 +208,13 @@ class AudioService {
       gain = m.vol;
       rate = m.rate;
     } else {
-      path = _paths['sfx:$name'];
+      path = _paths['sfx:$name'] ?? _paths['sfx:${_synthFallback(name)}'];
     }
     if (path == null) return;
     final vv = (vol * gain * sfxVol).clamp(0.0, 1.0);
     if (vv < 0.02) return;
     if (v != null && _fileMap[name]!.sustain) {
-      _sustain(path, name, vv);
+      _sustain(path, name, vv, rate);
       return;
     }
     // throttle: fewer simultaneous native playbacks means fewer native->Flutter events (the plugin sends them off the platform thread)
@@ -191,41 +238,66 @@ class AudioService {
     } catch (_) {}
   }
 
-  // sustained weapon loop (minigun): starts with the first shot, restarts nothing while shots keep coming,
-  // and stops by itself shortly after the last shot
-  AudioPlayer? _loop;
-  String? _loopName;
+  // sustained weapon loops (minigun, gatlings, the round 10 machine guns, flame/toxic sprays, sentry machine guns):
+  // one looping player per sound name, started with the first shot, kept alive while shots keep coming and stopped
+  // by itself shortly after the last shot. Up to six different loops can play at once.
+  final List<_Loop> _loops = [];
   Timer? _loopTimer;
-  int _loopHeardMs = 0;
-  double _loopVol = -1;
 
-  void _sustain(String path, String name, double vol) {
-    _loopHeardMs = _clock.elapsedMilliseconds;
+  void _sustain(String path, String name, double vol, double rate) {
     if (!_ensureFile(path)) return;
-    var p = _loop;
-    if (p == null) {
-      p = AudioPlayer();
-      _loop = p;
-      p.setReleaseMode(ReleaseMode.loop).catchError((Object _) {});
-    }
-    try {
-      if (_loopName != name) {
-        _loopName = name;
-        _loopVol = vol;
-        p.play(DeviceFileSource(path), volume: vol).catchError((Object _) {});
-      } else if ((vol - _loopVol).abs() > 0.03) {
-        _loopVol = vol;
-        p.setVolume(vol).catchError((Object _) {});
+    final now = _clock.elapsedMilliseconds;
+    _Loop? l;
+    for (final x in _loops) {
+      if (x.name == name) {
+        l = x;
+        break;
       }
-    } catch (_) {}
+    }
+    if (l == null) {
+      for (final x in _loops) {
+        if (x.name == null) {
+          l = x;
+          break;
+        }
+      }
+      if (l == null && _loops.length < 6) {
+        final pl = AudioPlayer();
+        pl.setReleaseMode(ReleaseMode.loop).catchError((Object _) {});
+        l = _Loop(pl);
+        _loops.add(l);
+      }
+      if (l == null) return; // every loop slot is busy
+      l.name = name;
+      l.vol = vol;
+      try {
+        l.player.setPlaybackRate(rate).catchError((Object _) {});
+        l.player.play(DeviceFileSource(path), volume: vol).catchError((Object _) {});
+      } catch (_) {}
+    } else if ((vol - l.vol).abs() > 0.03) {
+      l.vol = vol;
+      try {
+        l.player.setVolume(vol).catchError((Object _) {});
+      } catch (_) {}
+    }
+    l.heard = now;
     _loopTimer ??= Timer.periodic(const Duration(milliseconds: 60), (_) {
-      if (_clock.elapsedMilliseconds - _loopHeardMs > 170) {
+      final t = _clock.elapsedMilliseconds;
+      var any = false;
+      for (final x in _loops) {
+        if (x.name == null) continue;
+        if (t - x.heard > 260) {
+          x.name = null;
+          try {
+            x.player.stop().catchError((Object _) {});
+          } catch (_) {}
+        } else {
+          any = true;
+        }
+      }
+      if (!any) {
         _loopTimer?.cancel();
         _loopTimer = null;
-        _loopName = null;
-        try {
-          _loop?.stop().catchError((Object _) {});
-        } catch (_) {}
       }
     });
   }
