@@ -135,7 +135,7 @@ extension ArsenalGame on Game {
       final a = ang + (rng.nextDouble() - 0.5) * 0.9;
       particles.gasBurst(z.x + math.cos(a) * 22, z.y + math.sin(a) * 22, a, 0.35, 4, speed: 260 + rng.nextDouble() * 160);
     }
-    _sfx('gas_burst', x: z.x, y: z.y, gap: 0.1, vol: 0.9);
+    _sfx('melee', x: z.x, y: z.y, gap: 0.1, vol: 0.9);
     final hit = <Fighter>[];
     for (final f in <Fighter>[player, ...allies]) {
       if (f.downed) continue;
