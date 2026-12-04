@@ -536,6 +536,42 @@ class _WaveBanner extends StatelessWidget {
   }
 }
 
+class _WeaponPreview extends StatelessWidget {
+  final int wi;
+  const _WeaponPreview({required this.wi});
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 48,
+      height: 28,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: ClipRect(
+          child: CustomPaint(
+            size: const Size(44, 24),
+            painter: _WeaponPreviewPainter(wi: wi),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeaponPreviewPainter extends CustomPainter {
+  final int wi;
+  _WeaponPreviewPainter({required this.wi});
+  @override
+  void paint(Canvas c, Size size) {
+    c.save();
+    c.translate(size.width / 2, size.height / 2);
+    drawWeapon(c, wi);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WeaponPreviewPainter old) => old.wi != wi;
+}
+
 // ───────────────────────── overlays ─────────────────────────
 class _Dim extends StatelessWidget {
   final Widget child;
@@ -784,29 +820,32 @@ class _ShopOverlay extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.only(left: 6, right: 8, top: 8, bottom: 8),
         decoration: BoxDecoration(color: equipped ? const Color(0x553A1A24) : const Color(0x33000000), borderRadius: BorderRadius.circular(6), border: Border.all(color: g.shopCursor == wi ? Pal.gold : (equipped ? Pal.sakura : Pal.goldDim), width: g.shopCursor == wi ? 3 : 1)),
         child: Row(children: [
-          Text(w.kanji, style: jp(30, color: Color(w.color))),
-          const SizedBox(width: 10),
+          _WeaponPreview(wi: wi),
+          Container(width: 1, height: 28, color: Pal.goldDim),
+          const SizedBox(width: 20),
+          Text(w.kanji, style: jp(24, color: Color(w.color))),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(w.name, style: jp(15, color: Pal.paper)),
-              Text(w.desc, style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500)),
+              SizedBox(width: double.infinity, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(w.name, style: jp(13, color: Pal.paper)))),
+              Text(w.desc, style: jp(10, color: Pal.sakuraPale, weight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(
                   w.limited
-                      ? 'Limited ammo · stock ${p.mag[wi] ?? 0}/${w.limitedCap} · refill +${w.mag} for ${w.refillCost}'
+                      ? 'Limited · stock ${p.mag[wi] ?? 0}/${w.limitedCap} · refill +${w.mag} for ${w.refillCost}'
                       : 'DMG ${w.damage.round()}${w.pellets > 1 ? '×${w.pellets}' : ''} · ${w.rate.toStringAsFixed(1)}/s · mag ${w.mag}${w.homing > 0 ? ' · homing' : ''}',
-                  style: jp(11, color: Pal.gold, weight: FontWeight.w500)),
+                  style: jp(10, color: Pal.gold, weight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
-          if (owned && w.limited)
-            Column(mainAxisSize: MainAxisSize.min, children: [
+          if (owned && w.limited) ...[
+            Row(mainAxisSize: MainAxisSize.min, children: [
               SamuraiButton(
                 label: g.canRefill(wi) ? 'Refill ${w.refillCost}' : 'Full',
                 kanji: g.canRefill(wi) ? '補' : '',
                 hint: g.shopCursor == wi ? 'B' : null,
-                width: g.shopCursor == wi ? 160 : 134,
+                width: g.shopCursor == wi ? 130 : 110,
                 height: 34,
                 fontSize: 13,
                 onTap: g.canRefill(wi) && g.coins >= w.refillCost
@@ -816,10 +855,14 @@ class _ShopOverlay extends StatelessWidget {
                       }
                     : null,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(width: 6),
+              _soundButton(wi),
+            ]),
+            const SizedBox(height: 4),
+            Row(mainAxisSize: MainAxisSize.min, children: [
               SamuraiButton(
                 label: equipped ? 'Equipped' : 'Equip',
-                width: g.shopCursor == wi ? 160 : 134,
+                width: g.shopCursor == wi ? 130 : 110,
                 height: 34,
                 fontSize: 13,
                 onTap: equipped
@@ -829,33 +872,49 @@ class _ShopOverlay extends StatelessWidget {
                         refresh();
                       },
               ),
-            ])
-          else
-          SamuraiButton(
-            label: owned ? (equipped ? 'Equipped' : 'Equip') : '${w.cost}',
-            kanji: owned ? '' : '両',
-            hint: g.shopCursor == wi ? 'B' : null,
-            width: g.shopCursor == wi ? 150 : 124,
-            height: 38,
-            fontSize: 14,
-            onTap: equipped
-                ? null
-                : owned
-                    ? () {
-                        g.selectWeapon(p.weapons.indexOf(wi));
-                        refresh();
-                      }
-                    : (g.coins >= w.cost
+              const SizedBox(width: 6),
+              _soundButton(wi),
+            ]),
+          ] else ...[
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              SamuraiButton(
+                label: owned ? (equipped ? 'Equipped' : 'Equip') : '${w.cost}',
+                kanji: owned ? '' : '両',
+                hint: g.shopCursor == wi ? 'B' : null,
+                width: g.shopCursor == wi ? 124 : 102,
+                height: 38,
+                fontSize: 14,
+                onTap: equipped
+                    ? null
+                    : owned
                         ? () {
-                            g.buyWeapon(wi);
+                            g.selectWeapon(p.weapons.indexOf(wi));
                             refresh();
                           }
-                        : null),
-          ),
+                        : (g.coins >= w.cost
+                            ? () {
+                                g.buyWeapon(wi);
+                                refresh();
+                              }
+                            : null),
+              ),
+              const SizedBox(width: 6),
+              _soundButton(wi),
+            ]),
+          ],
         ]),
       ),
     );
   }
+
+  Widget _soundButton(int wi) => SamuraiButton(
+        label: '♪',
+        kanji: '',
+        width: 48,
+        height: 34,
+        fontSize: 13,
+        onTap: () => App.audio.sfx('shoot_${kWeapons[wi].sfx}'),
+      );
 
   Widget _itemRow(ShopItem it, int index) {
     final times = g.bought[it.id] ?? 0;
