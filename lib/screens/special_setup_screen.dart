@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../core/data.dart';
 import '../core/game.dart';
+import '../core/save.dart';
 import '../core/special_data.dart';
 import '../core/special2_data.dart';
 import '../core/world.dart';
@@ -37,22 +36,51 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
   int mode = _SpecPrefs.mode, map = _SpecPrefs.map, diff = _SpecPrefs.diff, avatar = 0, loadout = _SpecPrefs.loadout, gun = _SpecPrefs.gun;
   bool airCpu = _SpecPrefs.airCpu;
   final Map<int, World> _previews = {};
+  bool _locked = false;
 
   @override
   void initState() {
     super.initState();
-    final only = widget.onlyMode;
-    if (only != null) {
-      mode = only;
-      map = _SpecPrefs.mmap;
-      loadout = _SpecPrefs.mloadout;
-    } else if (mode == _kMechaMode) {
-      mode = 0;
-      map = 0;
-      loadout = 0;
+    _checkUnlock();
+    if (!_locked) {
+      final only = widget.onlyMode;
+      if (only != null) {
+        mode = only;
+        map = _SpecPrefs.mmap;
+        loadout = _SpecPrefs.mloadout;
+      } else if (mode == _kMechaMode) {
+        mode = 0;
+        map = 0;
+        loadout = 0;
+      }
+      final s = App.save;
+      avatar = s.avatars.contains(_SpecPrefs.avatar) ? _SpecPrefs.avatar : (s.avatars.contains(s.lastAvatar) ? s.lastAvatar : 0);
     }
-    final s = App.save;
-    avatar = s.avatars.contains(_SpecPrefs.avatar) ? _SpecPrefs.avatar : (s.avatars.contains(s.lastAvatar) ? s.lastAvatar : 0);
+  }
+
+  void _checkUnlock() {
+    final only = widget.onlyMode;
+    String? modeId;
+    if (only != null && only == _kMechaMode) {
+      modeId = SaveData.modeMechaOnslaught;
+    } else if (only == null) {
+      modeId = SaveData.modeBlossomTrials;
+    }
+    if (modeId != null && !App.save.isModeUnlocked(modeId)) {
+      _locked = true;
+      final req = App.save.getUnlockRequirement(modeId);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          App.audio.sfx('hurt', vol: 0.5);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: Pal.crimson,
+            content: Text('Locked — $req', style: jp(15)),
+            duration: const Duration(seconds: 3),
+          ));
+          Navigator.of(context).pop();
+        }
+      });
+    }
   }
 
   @override
@@ -75,6 +103,7 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
   }
 
   void _begin() {
+    if (_locked) return;
     if (widget.onlyMode == null) {
       _SpecPrefs.mode = mode;
       _SpecPrefs.map = map;

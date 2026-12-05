@@ -410,6 +410,41 @@ class Game {
     _sfx('achievement', gap: 0.5);
   }
 
+  void _unlockNotification(String modeId) {
+    String title, desc, kanji;
+    switch (modeId) {
+      case SaveData.modeSurvival:
+        title = 'New Mode Unlocked!';
+        desc = 'Survival Waves — endless zombie hordes';
+        kanji = '出陣';
+        break;
+      case SaveData.modeZombieCity:
+        title = 'New Mode Unlocked!';
+        desc = 'Zombie City — play as the zombie';
+        kanji = '屍街';
+        break;
+      case SaveData.modeLoneWolf:
+        title = 'New Mode Unlocked!';
+        desc = 'Lone Wolf — solo survival challenges';
+        kanji = '独狼';
+        break;
+      case SaveData.modeBlossomTrials:
+        title = 'New Mode Unlocked!';
+        desc = 'Blossom Trials — special missions';
+        kanji = '試';
+        break;
+      case SaveData.modeMechaOnslaught:
+        title = 'New Mode Unlocked!';
+        desc = 'Mecha Onslaught — defeat the colossal mecha';
+        kanji = '巨神';
+        break;
+      default:
+        return;
+    }
+    _toast(title, desc, kanji, life: 5);
+    _sfx('achievement', gap: 0.5);
+  }
+
   // ───────────────────────── waves ─────────────────────────
   void startWave(int n) {
     wave = n;
@@ -843,6 +878,10 @@ class Game {
         if (!save.campaignDone(i)) all = false;
       }
       if (all) _ach('camp_all');
+      final newlyUnlocked = save.checkAndUnlockModes();
+      for (final modeId in newlyUnlocked) {
+        _unlockNotification(modeId);
+      }
     }
     summary = RunSummary(s + 1, kills, score, honor, coinsCollected, false);
     phase = fin ? Phase.victory : Phase.stageClear;

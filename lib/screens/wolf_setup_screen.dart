@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app.dart';
 import '../core/data.dart';
 import '../core/game.dart';
+import '../core/save.dart';
 import '../core/wolf_data.dart';
 import '../render/minimap.dart';
 import '../ui/backdrop.dart';
@@ -38,13 +39,34 @@ class WolfSetupScreen extends StatefulWidget {
 class _WolfSetupScreenState extends State<WolfSetupScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
   int mode = 0, avatar = 0;
+  bool _locked = false;
 
   @override
   void initState() {
     super.initState();
-    final s = App.save;
-    mode = s.lastWolf.clamp(0, kWolfModes.length - 1);
-    avatar = s.avatars.contains(s.lastAvatar) ? s.lastAvatar : 0;
+    _checkUnlock();
+    if (!_locked) {
+      final s = App.save;
+      mode = s.lastWolf.clamp(0, kWolfModes.length - 1);
+      avatar = s.avatars.contains(s.lastAvatar) ? s.lastAvatar : 0;
+    }
+  }
+
+  void _checkUnlock() {
+    if (!App.save.isModeUnlocked(SaveData.modeLoneWolf)) {
+      _locked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          App.audio.sfx('hurt', vol: 0.5);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: Pal.crimson,
+            content: Text('Locked — ${App.save.getUnlockRequirement(SaveData.modeLoneWolf)}', style: jp(15)),
+            duration: const Duration(seconds: 3),
+          ));
+          Navigator.of(context).pop();
+        }
+      });
+    }
   }
 
   @override

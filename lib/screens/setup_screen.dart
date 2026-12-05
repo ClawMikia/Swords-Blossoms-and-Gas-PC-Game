@@ -5,6 +5,7 @@ import '../app.dart';
 import '../core/data.dart';
 import '../core/game.dart';
 import '../core/round9_data.dart';
+import '../core/save.dart';
 import '../render/minimap.dart';
 import '../render/sprites.dart';
 import '../ui/backdrop.dart';
@@ -32,14 +33,35 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat();
   int diff = 0, avatar = 0, map = 0;
   late final List<int> _sentryPick = [...App.save.sentryPick]; // exactly 5 sentry types go into a Survival run
+  bool _locked = false;
 
   @override
   void initState() {
     super.initState();
-    final s = App.save;
-    diff = s.lastDiff.clamp(0, 2);
-    avatar = s.avatars.contains(s.lastAvatar) ? s.lastAvatar : 0;
-    map = s.mapUnlocked(s.lastMap) ? s.lastMap : 0;
+    _checkUnlock();
+    if (!_locked) {
+      final s = App.save;
+      diff = s.lastDiff.clamp(0, 2);
+      avatar = s.avatars.contains(s.lastAvatar) ? s.lastAvatar : 0;
+      map = s.mapUnlocked(s.lastMap) ? s.lastMap : 0;
+    }
+  }
+
+  void _checkUnlock() {
+    if (!App.save.isModeUnlocked(SaveData.modeSurvival)) {
+      _locked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          App.audio.sfx('hurt', vol: 0.5);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: Pal.crimson,
+            content: Text('Locked — ${App.save.getUnlockRequirement(SaveData.modeSurvival)}', style: jp(15)),
+            duration: const Duration(seconds: 3),
+          ));
+          Navigator.of(context).pop();
+        }
+      });
+    }
   }
 
   @override
@@ -75,6 +97,7 @@ class _SetupScreenState extends State<SetupScreen> with SingleTickerProviderStat
   }
 
   void _begin() {
+    if (_locked) return;
     final s = App.save;
     s.lastDiff = diff;
     s.lastAvatar = avatar;

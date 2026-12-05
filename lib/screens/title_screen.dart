@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../app.dart';
 import '../core/gfx.dart';
+import '../core/save.dart';
 import '../core/special_data.dart';
 import '../platform/display.dart';
 import '../ui/backdrop.dart';
@@ -38,6 +39,50 @@ class _TitleScreenState extends State<TitleScreen>
 
   static const String _title = 'S.A.O';
   bool _confirmingLeave = false;
+
+  // Game mode IDs for unlock checking
+  static const String _modeSurvival = SaveData.modeSurvival;
+  static const String _modeZombieCity = SaveData.modeZombieCity;
+  static const String _modeLoneWolf = SaveData.modeLoneWolf;
+  static const String _modeBlossomTrials = SaveData.modeBlossomTrials;
+  static const String _modeMechaOnslaught = SaveData.modeMechaOnslaught;
+
+  bool _isModeUnlocked(String modeId) => App.save.isModeUnlocked(modeId);
+  String _getUnlockReq(String modeId) => App.save.getUnlockRequirement(modeId);
+
+  Widget _modeButton({
+    required String label,
+    required String kanji,
+    required String modeId,
+    required VoidCallback onTap,
+    LogicalKeyboardKey? hotkey,
+    bool primary = false,
+  }) {
+    final unlocked = _isModeUnlocked(modeId);
+    final req = unlocked ? null : _getUnlockReq(modeId);
+    return Appear(
+      delayMs: 1000,
+      child: SamuraiButton(
+        label: unlocked ? label : '$label (Locked)',
+        kanji: unlocked ? kanji : '鎖',
+        primary: primary && unlocked,
+        width: 300,
+        height: 64,
+        fontSize: 19,
+        hotkey: hotkey,
+        onTap: unlocked
+            ? onTap
+            : () {
+                App.audio.sfx('hurt', vol: 0.5);
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  backgroundColor: Pal.crimson,
+                  content: Text('Locked — $req', style: jp(15)),
+                  duration: const Duration(seconds: 3),
+                ));
+              },
+      ),
+    );
+  }
 
   bool get _hasDesktopWindow =>
       Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -231,56 +276,41 @@ class _TitleScreenState extends State<TitleScreen>
                             fontSize: 19,
                             hotkey: LogicalKeyboardKey.digit1,
                             onTap: () => _go(const CampaignScreen()))),
-                    Appear(
-                        delayMs: 1075,
-                        child: SamuraiButton(
-                            label: 'Survival Waves',
-                            kanji: '出陣',
-                            width: 300,
-                            height: 64,
-                            fontSize: 19,
-                            hotkey: LogicalKeyboardKey.digit2,
-                            onTap: () => _go(const SetupScreen()))),
-                    Appear(
-                        delayMs: 1112,
-                        child: SamuraiButton(
-                            label: 'Zombie City',
-                            kanji: '屍街',
-                            width: 300,
-                            height: 64,
-                            fontSize: 19,
-                            hotkey: LogicalKeyboardKey.digit3,
-                            onTap: () => _go(const CitySetupScreen()))),
-                    Appear(
-                        delayMs: 1131,
-                        child: SamuraiButton(
-                            label: 'Lone Wolf',
-                            kanji: '独狼',
-                            width: 300,
-                            height: 64,
-                            fontSize: 19,
-                            hotkey: LogicalKeyboardKey.digit4,
-                            onTap: () => _go(const WolfSetupScreen()))),
-                    Appear(
-                        delayMs: 1120,
-                        child: SamuraiButton(
-                            label: 'Blossom Trials',
-                            kanji: '試',
-                            width: 300,
-                            height: 64,
-                            fontSize: 19,
-                            hotkey: LogicalKeyboardKey.keyP,
-                            onTap: () => _go(const SpecialSetupScreen()))),
-                    Appear(
-                        delayMs: 1125,
-                        child: SamuraiButton(
-                            label: 'Mecha Onslaught',
-                            kanji: '巨神',
-                            width: 300,
-                            height: 64,
-                            fontSize: 19,
-                            hotkey: LogicalKeyboardKey.keyO,
-                            onTap: () => _go(SpecialSetupScreen(onlyMode: SpecialKind.mecha.index)))),
+                    _modeButton(
+                      label: 'Survival Waves',
+                      kanji: '出陣',
+                      modeId: _modeSurvival,
+                      onTap: () => _go(const SetupScreen()),
+                      hotkey: LogicalKeyboardKey.digit2,
+                    ),
+                    _modeButton(
+                      label: 'Zombie City',
+                      kanji: '屍街',
+                      modeId: _modeZombieCity,
+                      onTap: () => _go(const CitySetupScreen()),
+                      hotkey: LogicalKeyboardKey.digit3,
+                    ),
+                    _modeButton(
+                      label: 'Lone Wolf',
+                      kanji: '独狼',
+                      modeId: _modeLoneWolf,
+                      onTap: () => _go(const WolfSetupScreen()),
+                      hotkey: LogicalKeyboardKey.digit4,
+                    ),
+                    _modeButton(
+                      label: 'Blossom Trials',
+                      kanji: '試',
+                      modeId: _modeBlossomTrials,
+                      onTap: () => _go(const SpecialSetupScreen()),
+                      hotkey: LogicalKeyboardKey.keyP,
+                    ),
+                    _modeButton(
+                      label: 'Mecha Onslaught',
+                      kanji: '巨神',
+                      modeId: _modeMechaOnslaught,
+                      onTap: () => _go(SpecialSetupScreen(onlyMode: SpecialKind.mecha.index)),
+                      hotkey: LogicalKeyboardKey.keyO,
+                    ),
                     Appear(
                         delayMs: 1140,
                         child: SamuraiButton(

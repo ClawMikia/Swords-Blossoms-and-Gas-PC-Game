@@ -17,6 +17,7 @@ class SaveData {
   Map<String, int> dojo = {};
   Set<String> ach = {};
   int lastAvatar = 0, lastMap = 0, lastDiff = 0;
+  Set<String> unlockedModes = {}; // game mode IDs that have been unlocked
   // Lone Wolf, new blades, Zombie City retaliation
   Map<String, int> wolfBest = {}, wolfBestTime = {}, wolfWins = {};
   // display (Windows): fullscreen flag, saved window client size (0 = default), keep the mouse inside the window
@@ -68,6 +69,71 @@ class SaveData {
   bool campaignDone(int c) => campCleared[c] >= kCampaigns[c].stageCount;
   bool stageUnlocked(int c, int s) => campaignUnlocked(c) && s <= campCleared[c];
 
+  // ───────────────────────── Game Mode Unlocks ─────────────────────────
+  /// Game mode IDs
+  static const String modeSurvival = 'survival';
+  static const String modeZombieCity = 'zombie_city';
+  static const String modeLoneWolf = 'lone_wolf';
+  static const String modeBlossomTrials = 'blossom_trials';
+  static const String modeMechaOnslaught = 'mecha_onslaught';
+
+  /// Check if a game mode is unlocked
+  bool isModeUnlocked(String modeId) {
+    if (modeId == modeSurvival) return _checkSurvivalUnlock();
+    if (modeId == modeZombieCity) return _checkZombieCityUnlock();
+    if (modeId == modeLoneWolf) return _checkLoneWolfUnlock();
+    if (modeId == modeBlossomTrials) return _checkBlossomTrialsUnlock();
+    if (modeId == modeMechaOnslaught) return _checkMechaOnslaughtUnlock();
+    return true;
+  }
+
+  /// Survival unlocks after completing the first stage of Campaign 1 (The Blossom Road)
+  bool _checkSurvivalUnlock() => campCleared[0] >= 1;
+
+  /// Zombie City unlocks after completing Campaign 1 (The Blossom Road)
+  bool _checkZombieCityUnlock() => campaignDone(0);
+
+  /// Lone Wolf unlocks after completing Campaign 2 (Moonshadow Bamboo)
+  bool _checkLoneWolfUnlock() => campaignDone(1);
+
+  /// Blossom Trials unlocks after completing Campaign 3 (Snow Lantern Pilgrimage)
+  bool _checkBlossomTrialsUnlock() => campaignDone(2);
+
+  /// Mecha Onslaught unlocks after completing Campaign 6 (Torii of Yomi)
+  bool _checkMechaOnslaughtUnlock() => campaignDone(5);
+
+  /// Get unlock requirement description for a mode
+  String getUnlockRequirement(String modeId) {
+    if (modeId == modeSurvival) return 'Clear Stage 1 of "${kCampaigns[0].name}"';
+    if (modeId == modeZombieCity) return 'Complete "${kCampaigns[0].name}"';
+    if (modeId == modeLoneWolf) return 'Complete "${kCampaigns[1].name}"';
+    if (modeId == modeBlossomTrials) return 'Complete "${kCampaigns[2].name}"';
+    if (modeId == modeMechaOnslaught) return 'Complete "${kCampaigns[5].name}"';
+    return '';
+  }
+
+  /// Try to unlock modes based on current progress (call after campaign completion)
+  /// Returns a list of newly unlocked mode IDs
+  List<String> checkAndUnlockModes() {
+    final newlyUnlocked = <String>[];
+    if (_checkSurvivalUnlock() && unlockedModes.add(modeSurvival)) {
+      newlyUnlocked.add(modeSurvival);
+    }
+    if (_checkZombieCityUnlock() && unlockedModes.add(modeZombieCity)) {
+      newlyUnlocked.add(modeZombieCity);
+    }
+    if (_checkLoneWolfUnlock() && unlockedModes.add(modeLoneWolf)) {
+      newlyUnlocked.add(modeLoneWolf);
+    }
+    if (_checkBlossomTrialsUnlock() && unlockedModes.add(modeBlossomTrials)) {
+      newlyUnlocked.add(modeBlossomTrials);
+    }
+    if (_checkMechaOnslaughtUnlock() && unlockedModes.add(modeMechaOnslaught)) {
+      newlyUnlocked.add(modeMechaOnslaught);
+    }
+    return newlyUnlocked;
+  }
+
   Map<String, dynamic> toJson() => {
         'meleeKills': meleeKills,
         'burnKills': burnKills,
@@ -115,6 +181,7 @@ class SaveData {
         'qp': questProg,
         'qc': questClaimed.toList(),
         'qs': questStamp,
+        'unlockedModes': unlockedModes.toList(),
       };
 
   String encode() => const JsonEncoder.withIndent(' ').convert(toJson());
@@ -185,7 +252,9 @@ class SaveData {
       s.questClaimed = ((j['qc'] as List?) ?? []).map((e) => e as String).toSet();
       s.questStamp = ((j['qs'] as Map?) ?? {}).map((a, b) => MapEntry(a as String, b as String));
       final ks = j['keys'] as Map?;
-      if (ks != null) s.keys = ks.map((k, v) => MapEntry(k as String, (v as num).toInt()));
+      if (ks != null)       s.keys = ks.map((k, v) => MapEntry(k as String, (v as num).toInt()));
+      final um = (j['unlockedModes'] as List?)?.map((e) => e as String).toSet();
+      if (um != null) s.unlockedModes = um;
     } catch (_) {
       return SaveData();
     }

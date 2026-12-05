@@ -7,6 +7,7 @@ import '../app.dart';
 import '../core/city_data.dart';
 import '../core/city_game.dart';
 import '../core/data.dart';
+import '../core/save.dart';
 import '../render/city_painter.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
@@ -25,8 +26,33 @@ class CitySetupScreen extends StatefulWidget {
 
 class _CitySetupScreenState extends State<CitySetupScreen> {
   int zombie = _CityPrefs.zombie, allies = _CityPrefs.allies, city = _CityPrefs.city, diff = _CityPrefs.diff;
+  bool _locked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkUnlock();
+  }
+
+  void _checkUnlock() {
+    if (!App.save.isModeUnlocked(SaveData.modeZombieCity)) {
+      _locked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          App.audio.sfx('hurt', vol: 0.5);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: Pal.crimson,
+            content: Text('Locked — ${App.save.getUnlockRequirement(SaveData.modeZombieCity)}', style: jp(15)),
+            duration: const Duration(seconds: 3),
+          ));
+          Navigator.of(context).pop();
+        }
+      });
+    }
+  }
 
   void _begin() {
+    if (_locked) return;
     _CityPrefs.zombie = zombie;
     _CityPrefs.allies = allies;
     _CityPrefs.city = city;
