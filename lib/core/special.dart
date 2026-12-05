@@ -53,9 +53,9 @@ class TankSt {
 }
 
 class SpecialState {
-  final int kind; // 0 siege, 1 turret, 2 air, 3 riot, 4 road, 5 mech, 6 tank
+  final int kind; // 0 siege, 1 turret, 2 air, 3 riot, 4 road, 5 mech, 6 tank, 7 escort, 8 mecha
   final bool airCpu;
-  final int loadout; // shield / vehicle / suit / tank chosen on the setup screen
+  final int loadout; // shield / vehicle / suit / tank / mecha loadout chosen on the setup screen
   // round 8 state
   double shieldHp = 0, shieldMax = 0, shieldBroken = 0; // Riot Wall (the player's shield)
   double vDist = 0, vX = 0, vY = 0, vAng = 0, vHp = 0, vMax = 0, timeLeft = 0, explodeT = -1, vHit = 0, rSpawn = 2; // Road Rage
@@ -78,10 +78,19 @@ class SpecialState {
   double t = 0, spawnAcc = 0, alarmT = 0, finalHold = 0, scale = 1, cpuT = 4, gapT = 0, msgT = 0, flashT = 0;
   int crowd = 0, sel = 0, doctrine = 1, turretKills = 0, airKills = 0, strikesCalled = 0, friendly = 0, kills = 0;
   String msg = '';
+  // Mecha Onslaught state
+  Zombie? mechaBoss;
+  int mechaPhase = 0; // 0=inferno, 1=frost, 2=toxic, 3=volt, 4=plasma
+  double mechaBreathCd = 0;
+  double mechaRoarT = 0;
+  double mechaScale = 1.0;
+  List<int> mechaBreathOrder = [];
+  int mechaBreathIndex = 0;
+  double mechaStageStartHp = 0;
   SpecialState(this.kind, {this.airCpu = false, this.loadout = 0}) {
     if (kind == 2 && airCpu) doctrine = 1;
   }
-  bool get endless => kind == 1 || kind == 2 || kind == 5;
+  bool get endless => kind == 1 || kind == 2 || kind == 5 || kind == 8;
   int get activated {
     var n = 0;
     for (final p in panels) {
@@ -124,7 +133,11 @@ extension SpecialGame on Game {
       }
       _sfx('wave_start', gap: 0.2);
     } else if (s.kind >= 3) {
-      _initSpecial2();
+      if (s.kind == 8) {
+        _initMecha();
+      } else {
+        _initSpecial2();
+      }
     } else {
       if (s.kind == 1) {
         var wi = 0, ei = 0;
@@ -155,6 +168,8 @@ extension SpecialGame on Game {
       bannerSub = bossWave ? 'BOSS WAVE $n  ·  AIR SUPPORT' : 'WAVE $n  ·  AIR SUPPORT';
     } else if (s.kind == 5) {
       bannerSub = bossWave ? 'BOSS WAVE $n  ·  MECH RAMPAGE' : 'WAVE $n  ·  MECH RAMPAGE';
+    } else if (s.kind == 8) {
+      bannerSub = bossWave ? 'BOSS WAVE $n  ·  MECHA ONSLAUGHT' : 'WAVE $n  ·  MECHA ONSLAUGHT';
     }
   }
 
@@ -186,6 +201,9 @@ extension SpecialGame on Game {
         break;
       case 2:
         _updateAir(dt);
+        break;
+      case 8:
+        _updateMecha(dt);
         break;
       default:
         _updateSpecial2(dt);

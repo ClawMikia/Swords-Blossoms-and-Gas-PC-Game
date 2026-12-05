@@ -110,7 +110,7 @@ class _S {
     }
   }
 
-  /// Oscillator with frequency sweep. wave: 0 sine, 1 saw, 2 square.
+/// Oscillator with frequency sweep. wave: 0 sine, 1 saw, 2 square.
   void sweep(_Buf b, double t0, double dur, double f0, double f1, double amp, {double decay = 10, int wave = 0, double vib = 0}) {
     final s0 = (t0 * kRate).round();
     final len = (dur * kRate).round();
@@ -552,8 +552,8 @@ Map<String, Uint8List> _buildSfx(_S s) {
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0, 96.0][kind];
-  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0, 96.0, 88.0][kind];
+  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 48][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
@@ -795,6 +795,59 @@ Uint8List _music(_S s, int kind) {
       s.flute(b, t0, _yo[8 + rng.nextInt(3)], spb * 2.5, 0.35);
       s.flute(b, t0 + spb * 3, _yo[7], spb * 3, 0.3);
     }
+  } else if (kind == 13) {
+    // Mecha Onslaught: colossal, terrifying. Massive taiko, sub-bass drones, screaming synth leads,
+    // metallic impacts, horror choir, phase-shifting textures that evolve through 5 elemental phases
+    final scale = _in;
+    final phaseNotes = [
+      [0, 1, 3, 1, 5, 3, 1, 0], // Inferno: chromatic descent
+      [0, 2, 4, 2, 7, 4, 2, 0], // Frost: hollow fourths
+      [0, 3, 5, 3, 8, 5, 3, 0], // Toxic: tritone-heavy
+      [0, 4, 6, 4, 9, 6, 4, 0], // Volt: augmented
+      [0, 5, 7, 5, 10, 7, 5, 0], // Plasma: wide intervals
+    ];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      final phase = (i ~/ 9).clamp(0, 4);
+      // Colossal taiko - slow, earth-shaking
+      if (i % 6 == 0) s.taiko(b, t, 1.4, pitch: 0.4);
+      if (i % 6 == 3) s.taiko(b, t + spb * 0.3, 0.8, pitch: 0.6);
+      // Sub-bass drone that shifts with phases
+      final droneBase = [55.0, 51.9, 49.0, 55.0, 46.3][phase];
+      s.sweep(b, t, spb * 5.8, droneBase, droneBase * 1.005, 0.25, decay: 0.15, wave: 1, vib: 0.02);
+      // Metallic impacts (mecha footsteps)
+      if (i % 3 == 1) {
+        s.bell(b, t, 1046.5 * (phase == 4 ? 1.5 : 1.0), 0.18, dur: 0.4);
+        s.burst(b, t, 0.1, 0.3, decay: 20, smooth: 0.4);
+      }
+      // Horror choir swells
+      if (i % 12 == 4) {
+        s.sweep(b, t, spb * 3, 220.0 * (phase + 1) * 0.5, 440.0 * (phase + 1) * 0.5, 0.12, decay: 0.8, wave: 0, vib: 0.03);
+      }
+      // Screaming synth leads - phase-specific melodies
+      if (i % 4 == 0) {
+        final deg = phaseNotes[phase][(i ~/ 4) % 8];
+        final note = scale[deg.clamp(0, scale.length - 1)] * 2.0;
+        s.sweep(b, t, spb * 1.8, note, note * 1.002, 0.2, decay: 1.5, wave: 1, vib: 0.05);
+      }
+      // Phase transition markers
+      if (i % 24 == 23) {
+        s.gong(b, t, 0.5, base: [49.0, 43.7, 41.2, 49.0, 36.7][phase], dur: 4.0);
+        // Elemental texture sweep
+        s.sweep(b, t, spb * 6, [480.0, 420.0, 380.0, 520.0, 600.0][phase], [840.0, 380.0, 420.0, 900.0, 1200.0][phase], 0.15, decay: 0.6, wave: 2, vib: 0.02);
+      }
+      // Hi-hat / percussive texture
+      for (var h = 0; h < 3; h++) {
+        s.tick(b, t + h * spb / 3, h == 1 ? 0.15 : 0.08, freq: 6000, k: 200);
+      }
+    }
+    // Extended atmospheric sections for each phase
+    for (var p = 0; p < 5; p++) {
+      final t0 = (p * 9 + 8) * spb;
+      s.flute(b, t0, _yo[p % 3 + 5], 4 * spb, 0.15); // shakuhachi-like cries
+      s.sweep(b, t0, spb * 9, [55.0, 52.0, 49.0, 55.0, 46.0][p], [56.0, 53.0, 50.0, 56.0, 47.0][p], 0.18, decay: 0.12, wave: 1, vib: 0.03);
+    }
+    s.gong(b, 0, 0.6, base: 41.2, dur: 5.0);
   } else {
     final scale = _in;
     final heavy = kind == 2;
@@ -827,7 +880,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 13; i++) {
+  for (var i = 0; i < 14; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;

@@ -581,8 +581,88 @@ class World {
       _airLayout(rng, v); // open arena for the mech suits (same shapes, different look)
       spawnX = cx;
       spawnY = cy;
+    } else if (code >= 36) {
+      // Mecha Onslaught maps 5..9: 36 = Volcanic Forge, 37..42 = the six large arenas
+      if (code == 36) {
+        _forgeLayout(rng);
+      } else {
+        _mechaBigLayout(rng, code - 36);
+      }
     } else {
       _longLayout(rng, v, true);
+    }
+  }
+
+  /// Volcanic Forge (Mecha Onslaught): slag blocks hang from the walls and anvil pillars stand in the lane; a clear route always stays open.
+  void _forgeLayout(math.Random rng) {
+    spawnX = 320;
+    spawnY = h / 2;
+    goalX = w - 340;
+    goalY = h / 2;
+    hasGoal = true;
+    _reserveAround(spawnX, spawnY, 300);
+    _reserveAround(goalX, goalY, 340);
+    var x = 1000.0;
+    var top = true;
+    while (x < w - 1300) {
+      final len = 300 + rng.nextDouble() * 300;
+      final th = h * 0.18 + rng.nextDouble() * h * 0.14;
+      _block(x, top ? wt : h - wt - th, len, th);
+      walls.add(WallSeg(x + len * 0.5 + 380, h / 2 - 70 + (rng.nextDouble() - 0.5) * h * 0.34, 140, 140));
+      top = !top;
+      x += len + 700 + rng.nextDouble() * 400;
+    }
+  }
+
+  /// Mecha Onslaught large arenas (k 1 frozen citadel, 2 spore cathedral, 3 storm plateau, 4 abyssal throne, 5 orbital dockyard, 6 maneki shrine): the middle stays open for the colossal boss.
+  void _mechaBigLayout(math.Random rng, int k) {
+    spawnX = 320;
+    spawnY = h / 2;
+    goalX = w - 340;
+    goalY = h / 2;
+    hasGoal = true;
+    _reserveAround(spawnX, spawnY, 300);
+    _reserveAround(goalX, goalY, 340);
+    _reserveAround(cx, cy, 900);
+    var x = 900.0;
+    var top = true;
+    while (x < w - 1200) {
+      final len = 260 + rng.nextDouble() * 360;
+      if ((x + len / 2 - cx).abs() < 1100) {
+        x += 600;
+        continue;
+      }
+      final th = h * 0.14 + rng.nextDouble() * h * 0.12;
+      switch (k) {
+        case 1: // ice walls hanging from both edges
+          _block(x, wt, len, th * 0.9);
+          _block(x + len * 0.4, h - wt - th * 0.9, len, th * 0.9);
+          break;
+        case 2: // hanging blocks plus tall pillars
+          _block(x, top ? wt : h - wt - th, len * 0.7, th);
+          walls.add(WallSeg(x + len * 0.4, h / 2 - 90 + (rng.nextDouble() - 0.5) * h * 0.4, 180, 180));
+          break;
+        case 3: // scattered rock pillars
+          for (var i = 0; i < 3; i++) {
+            walls.add(WallSeg(x + rng.nextDouble() * len, wt + 200 + rng.nextDouble() * (h - 2 * wt - 520), 150 + rng.nextDouble() * 80, 150 + rng.nextDouble() * 80));
+          }
+          break;
+        case 5: // dockyard: cargo containers and gantry blocks
+          _block(x, top ? wt : h - wt - th * 0.8, len * 0.8, th * 0.8);
+          walls.add(WallSeg(x + len * 0.3, h / 2 - 60 + (rng.nextDouble() - 0.5) * h * 0.3, 220, 110));
+          break;
+        case 6: // shrine courtyard: stone lantern pillars in pairs
+          walls.add(WallSeg(x, h * 0.34, 110, 110));
+          walls.add(WallSeg(x, h * 0.66 - 110, 110, 110));
+          walls.add(WallSeg(x + len * 0.6, wt + 120 + rng.nextDouble() * (h - 2 * wt - 360), 130, 130));
+          break;
+        default: // broken throne columns
+          walls.add(WallSeg(x, h * 0.28, 120, 260));
+          walls.add(WallSeg(x + len * 0.5, h * 0.72 - 260, 120, 260));
+          break;
+      }
+      top = !top;
+      x += len + 650 + rng.nextDouble() * 450;
     }
   }
 

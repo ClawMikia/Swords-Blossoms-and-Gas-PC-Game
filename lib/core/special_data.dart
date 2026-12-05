@@ -2,7 +2,7 @@
 // Pure Dart (no Flutter imports).
 import 'data.dart';
 
-enum SpecialKind { siege, turret, air, riot, road, mech, tank, escort }
+enum SpecialKind { siege, turret, air, riot, road, mech, tank, escort, mecha }
 
 class SpecialModeDef {
   final SpecialKind kind;
@@ -94,6 +94,16 @@ const List<SpecialModeDef> kSpecialModes = [
           'It stops if you leave it behind. Defend it at all costs: if the tank is destroyed the mission is lost, and when it reaches the destination you win.',
       false,
       360),
+  SpecialModeDef(
+      SpecialKind.mecha,
+      'mecha',
+      'Mecha Onslaught',
+      '巨神',
+      'Defeat the colossal mecha before it destroys everything.',
+      'A titanic combat mecha towers over the battlefield, unleashing waves of fire, toxic gas, lightning, frost, and plasma breath. '
+          'Choose your loadout: fight on foot as a survivor, or pilot a combat mech. No endless waves — defeat the mecha to win.',
+      false,
+      500),
 ];
 
 // ───────────────────────── maps ─────────────────────────
@@ -150,6 +160,19 @@ const List<List<_SM>> _specialSeeds = [
     ('Canyon Pass', '峡谷の関', 7, 0xFF7A5E44, 0xFF6C5238, 0xFFFF9A2A, 0xFFFFC2D1, 0.1, 6, 10800, 3000),
     ('Salt Flat Route', '塩原の道', 6, 0xFFD4D0C0, 0xFFC6C2B2, 0xFF3A8AD0, 0xFFFFFFFF, 0.0, 17, 10800, 3000),
   ],
+  [
+    ('Mecha Crater', '巨神火口', 8, 0xFF2A1A2E, 0xFF1E1424, 0xFFFF4A8A, 0xFFFFC2D1, 0.7, 19, 7200, 5000),
+    ('Scrap Titan Yard', '巨兵屑場', 7, 0xFF4A3A44, 0xFF3A2E36, 0xFFE0402A, 0xFFFFE0A0, 0.5, 10, 6800, 4800),
+    ('Furnace Core', '熔核', 8, 0xFF5A1A1A, 0xFF3A0E0E, 0xFFFF7A2A, 0xFFFFB0A0, 0.8, 19, 6000, 6000),
+    ('Neon Colossus Plaza', '巨像広場', 3, 0xFF2E1A3A, 0xFF1E142A, 0xFFFF4AC8, 0xFFFFD0F0, 0.6, 14, 7000, 5200),
+    ('Volcanic Forge', '火山鍛冶場', 8, 0xFF3A1A12, 0xFF2A100C, 0xFFFF6A1A, 0xFFFFB060, 0.75, 19, 7600, 5200),
+    ('Frostbound Citadel', '氷結城塞', 3, 0xFFB8D8EE, 0xFFA8CCE4, 0xFF6AE0FF, 0xFFE8F8FF, 0.25, 17, 10200, 7000),
+    ('Spore Cathedral', '胞子大聖堂', 5, 0xFF3C4A34, 0xFF323E2C, 0xFFB0FF4A, 0xFFD8FFB0, 0.55, 19, 10200, 7000),
+    ('Stormcaller Plateau', '雷神高原', 7, 0xFF424A5C, 0xFF384050, 0xFFFFE04A, 0xFFFFF4B0, 0.4, 6, 10400, 7000),
+    ('Abyssal Throne', '深淵玉座', 8, 0xFF20143A, 0xFF160E2C, 0xFFB06AFF, 0xFFE0C8FF, 0.85, 19, 10800, 7200),
+    ('Orbital Dockyard', '軌道造船所', 8, 0xFF2A3448, 0xFF202A3C, 0xFF4AA8FF, 0xFFCCE4FF, 0.55, 15, 10400, 7000),
+    ('Maneki Shrine Courtyard', '招き猫の境内', 6, 0xFFD8C0B0, 0xFFCAB2A2, 0xFFFFC857, 0xFFFFC2D1, 0.2, 17, 10400, 7000),
+  ],
 ];
 
 List<List<MapDef>> _buildSpecialMaps() {
@@ -170,7 +193,10 @@ List<List<MapDef>> _buildSpecialMaps() {
 
 final List<List<MapDef>> kSpecialMaps = _buildSpecialMaps();
 
-MapDef specialMap(int mode, int variant) => kSpecialMaps[mode.clamp(0, kSpecialModes.length - 1).toInt()][variant.clamp(0, 3).toInt()];
+MapDef specialMap(int mode, int variant) {
+  final row = kSpecialMaps[mode.clamp(0, kSpecialModes.length - 1).toInt()];
+  return row[variant.clamp(0, row.length - 1).toInt()];
+}
 
 // ───────────────────────── turrets (Turret Zone) ─────────────────────────
 class TurretDef {

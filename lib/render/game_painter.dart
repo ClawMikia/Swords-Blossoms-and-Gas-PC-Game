@@ -18,6 +18,8 @@ import 'sentry_painter.dart';
 import 'special_painter.dart';
 import 'special2_painter.dart';
 import 'sprites.dart';
+import 'mecha_art.dart';
+import '../core/special2_data.dart';
 
 final Map<String, TextPainter> _tpCache = {};
 
@@ -133,20 +135,34 @@ class GamePainter extends CustomPainter {
 
     // zombies
     for (final z in g.zombies) {
-      if (!view.contains(Offset(z.x, z.y))) continue;
+      if (!(z.d.boss ? view.inflate(600) : view).contains(Offset(z.x, z.y))) continue; // colossal bosses stay drawn while partly on screen
       canvas.save();
       canvas.translate(z.x, z.y);
-      drawZombie(canvas, z.d,
-          angle: z.face,
-          walk: z.walkT,
-          flash: z.hitFlash,
-          swing: z.swing,
-          rise: z.spawnT > 0 ? z.spawnT / 0.7 : 0,
-          charge: z.chargeTele > 0 ? 1 : 0,
-          t: g.clock,
-          burning: z.burnT > 0,
-          asleep: !z.awake,
-          size: z.scale);
+      if (z.d.boss && z.d.acc >= 27 && z.d.acc <= 37) {
+        // Mecha Onslaught boss mechs (acc 27..37 = map 0..10)
+        drawMechaBossArt(canvas, z.d.acc - 27,
+            angle: z.face,
+            walk: z.walkT,
+            flash: z.hitFlash,
+            t: g.clock,
+            burning: z.burnT > 0,
+            rise: z.spawnT > 0 ? z.spawnT / 0.7 : 0,
+            size: z.scale,
+            radius: z.d.radius,
+            hp: z.maxHp > 0 ? z.hp / z.maxHp : 1.0);
+      } else {
+        drawZombie(canvas, z.d,
+            angle: z.face,
+            walk: z.walkT,
+            flash: z.hitFlash,
+            swing: z.swing,
+            rise: z.spawnT > 0 ? z.spawnT / 0.7 : 0,
+            charge: z.chargeTele > 0 ? 1 : 0,
+            t: g.clock,
+            burning: z.burnT > 0,
+            asleep: !z.awake,
+            size: z.scale);
+      }
       canvas.restore();
       if (z.hp < z.maxHp && z.spawnT <= 0) {
         final bw = z.r * 2.4;
@@ -158,7 +174,7 @@ class GamePainter extends CustomPainter {
     }
 
     if (g.isSpecial) drawSpecialUnits(canvas, g, view);
-    final hideBodies = g.isSpecial && g.sp != null && g.sp!.kind == 6;
+    final hideBodies = g.isSpecial && g.sp != null && (g.sp!.kind == 6 || (g.sp!.kind == 8 && kMechaLoadouts[g.sp!.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()].isMech));
 
     // allies
     for (final a in g.allies) {

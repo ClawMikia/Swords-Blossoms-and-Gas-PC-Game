@@ -508,6 +508,10 @@ void drawAvatar(Canvas c, AvatarDef a,
 // ───────────────────────── Zombies ─────────────────────────
 void drawZombie(Canvas c, ZombieDef d,
     {double angle = 0, double walk = 0, double flash = 0, double swing = 0, double rise = 0, double charge = 0, double t = 0, bool burning = false, bool asleep = false, double size = 1}) {
+  if (d.acc >= 27) {
+    drawMechaBoss(c, d, angle: angle, walk: walk, flash: flash, t: t, burning: burning, rise: rise, size: size);
+    return;
+  }
   if (d.acc >= 20) {
     drawRaider(c, d, angle: angle, walk: walk, flash: flash, t: t, burning: burning, rise: rise);
     return;
@@ -1072,11 +1076,61 @@ void drawBullet(Canvas c, int style, int color, double size, double vx, double v
       c.drawLine(Offset(px, py), Offset(x, y), strokeP(withAlpha(color, 0.6), size * 0.8));
       glow(c, x, y, size * 2.2, color);
       c.drawCircle(Offset(x, y), size * 0.5, fillP(0xFFFFFFFF));
-  }
 }
+  }
+
+  // ───────────────────────── Mecha Onslaught boss ─────────────────────────
+  void drawMechaBoss(Canvas c, ZombieDef d,
+      {double angle = 0, double walk = 0, double flash = 0, double t = 0, bool burning = false, double rise = 0, double size = 1}) {
+    c.save();
+    c.rotate(angle);
+    final u = d.radius * size * 2.0 * (1 - 0.3 * rise);
+    c.drawOval(Rect.fromCenter(center: Offset(0, u * 0.1), width: u * 2.0, height: u * 1.6), fillP(0x44000000));
+    final body = d.cloth;
+    final metal = d.body;
+    final accent = 0xFF4AFF4A; // All mecha bosses use toxic green
+    // Torso - massive mech chassis
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -u * 0.15), width: u * 1.6, height: u * 1.0), Radius.circular(u * 0.1)), fillP(metal));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -u * 0.15), width: u * 1.3, height: u * 0.7), Radius.circular(u * 0.08)), fillP(mixColor(body, metal, 0.3)));
+    // Core glow
+    c.drawCircle(Offset(0, -u * 0.15), u * 0.2, fillP(accent));
+    c.drawCircle(Offset(0, -u * 0.15), u * 0.35, strokeP(accent, 3));
+    // Shoulders
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.9, -u * 0.3), width: u * 0.6, height: u * 0.5), Radius.circular(u * 0.08)), fillP(metal));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(u * 0.9, -u * 0.3), width: u * 0.6, height: u * 0.5), Radius.circular(u * 0.08)), fillP(metal));
+    // Shoulder cannons
+    c.drawRect(Rect.fromCenter(center: Offset(-u * 1.1, -u * 0.3), width: u * 0.3, height: u * 0.2), fillP(accent));
+    c.drawRect(Rect.fromCenter(center: Offset(u * 1.1, -u * 0.3), width: u * 0.3, height: u * 0.2), fillP(accent));
+    // Arms
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 1.3, u * 0.2), width: u * 0.35, height: u * 0.8), Radius.circular(u * 0.08)), fillP(metal));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(u * 1.3, u * 0.2), width: u * 0.35, height: u * 0.8), Radius.circular(u * 0.08)), fillP(metal));
+    // Hands/claws
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 1.3, u * 0.65), width: u * 0.45, height: u * 0.25), Radius.circular(u * 0.05)), fillP(mixColor(metal, accent, 0.5)));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(u * 1.3, u * 0.65), width: u * 0.45, height: u * 0.25), Radius.circular(u * 0.05)), fillP(mixColor(metal, accent, 0.5)));
+    // Legs - heavy mech legs
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.45, u * 0.7), width: u * 0.5, height: u * 1.0), Radius.circular(u * 0.1)), fillP(metal));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(u * 0.45, u * 0.7), width: u * 0.5, height: u * 1.0), Radius.circular(u * 0.1)), fillP(metal));
+    // Feet
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(-u * 0.45, u * 1.2), width: u * 0.6, height: u * 0.25), Radius.circular(u * 0.05)), fillP(mixColor(metal, 0xFF000000, 0.3)));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(u * 0.45, u * 1.2), width: u * 0.6, height: u * 0.25), Radius.circular(u * 0.05)), fillP(mixColor(metal, 0xFF000000, 0.3)));
+    // Back thrusters
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, u * 0.5), width: u * 0.8, height: u * 0.3), Radius.circular(u * 0.08)), fillP(metal));
+    glow(c, -u * 0.2, u * 0.5, u * 0.4, accent, alpha: 0.8 + 0.2 * math.sin(t * 8));
+    glow(c, u * 0.2, u * 0.5, u * 0.4, accent, alpha: 0.8 + 0.2 * math.sin(t * 8 + 1));
+    // Head/sensor array
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -u * 0.55), width: u * 0.7, height: u * 0.35), Radius.circular(u * 0.08)), fillP(metal));
+    c.drawRect(Rect.fromCenter(center: Offset(0, -u * 0.55), width: u * 0.5, height: u * 0.12), fillP(accent));
+    // Boss glow
+    glow(c, 0, -u * 0.15, u * 1.2, accent, alpha: 0.5 + 0.3 * math.sin(t * 4));
+    if (burning) {
+      glow(c, 0, 0, u * 1.5 + math.sin(t * 18) * 3, 0xFFFF8A2A, alpha: 0.9);
+    }
+    if (flash > 0) c.drawCircle(Offset.zero, u * 1.2, fillP(withAlpha(0xFFFFFFFF, flash * 3)));
+    c.restore();
+  }
 
 
-// ───────────────────────── Road Rage raiders: zombies on vehicles (acc 20-26), drawn facing +x ─────────────────────────
+  // ───────────────────────── Road Rage raiders: zombies on vehicles (acc 20-26), drawn facing +x ─────────────────────────
 void _wheel(Canvas c, double x, double y, double r, int tyre, double spin, {bool knobby = false}) {
   c.drawCircle(Offset(x, y), r, fillP(tyre));
   c.drawCircle(Offset(x, y), r * 0.5, fillP(0xFF8A8F98));

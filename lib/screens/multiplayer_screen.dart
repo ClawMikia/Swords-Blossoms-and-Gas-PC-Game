@@ -321,10 +321,10 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
     } else if (mode >= NetMode.panel) {
       final sm = mode - NetMode.panel;
       w.add(_cycle('Map', specialMap(sm, smap).name, () => setState(() {
-            smap = (smap + 3) % 4;
+            smap = (smap + kSpecialMaps[sm].length - 1) % kSpecialMaps[sm].length;
             _pushSetup();
           }), () => setState(() {
-            smap = (smap + 1) % 4;
+            smap = (smap + 1) % kSpecialMaps[sm].length;
             _pushSetup();
           })));
       if (mode >= NetMode.riot) {

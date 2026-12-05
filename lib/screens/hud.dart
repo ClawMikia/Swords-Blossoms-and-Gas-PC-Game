@@ -732,6 +732,7 @@ class _ShopOverlay extends StatelessWidget {
     final p = g.player;
     final shownWeapons = [for (var wi = 0; wi < kWeapons.length; wi++) if (g.weaponAllowed(wi)) wi];
     final supplies = g.shopItems;
+    final mecha = g.isSpecial && g.sp?.kind == 8; // Mecha Onslaught: mechs carry one fixed weapon, so only supplies are sold
     _followCursors(shownWeapons, supplies);
     return _Dim(
       child: ConstrainedBox(
@@ -742,24 +743,26 @@ class _ShopOverlay extends StatelessWidget {
             Row(children: [
               Text('勝', style: jp(40, color: Pal.gold)),
               const SizedBox(width: 12),
-              Text(g.stageDone ? 'Stage cleared — Supply Cache' : 'Wave ${g.wave} cleared — Merchant of Calm', style: jp(24, color: Pal.sakura)),
+              Text(mecha ? 'Mecha Onslaught — Supply Cache' : (g.stageDone ? 'Stage cleared — Supply Cache' : 'Wave ${g.wave} cleared — Merchant of Calm'), style: jp(24, color: Pal.sakura)),
               const Spacer(),
               Text('両 ${g.coins}', style: jp(26, color: Pal.gold)),
             ]),
             const SizedBox(height: 10),
             Expanded(
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: ListView(controller: _wScroll, children: [
-                    const SectionTitle('武', 'Arsenal'),
-                    const SizedBox(height: 6),
-                    for (final wi in shownWeapons) ...[
-                      if (_weaponGroup(wi) != null) _groupTitle(_weaponGroup(wi)!),
-                      _weaponRow(wi, p),
-                    ],
-                  ]),
-                ),
-                const SizedBox(width: 16),
+                if (!mecha) ...[
+                  Expanded(
+                    child: ListView(controller: _wScroll, children: [
+                      const SectionTitle('武', 'Arsenal'),
+                      const SizedBox(height: 6),
+                      for (final wi in shownWeapons) ...[
+                        if (_weaponGroup(wi) != null) _groupTitle(_weaponGroup(wi)!),
+                        _weaponRow(wi, p),
+                      ],
+                    ]),
+                  ),
+                  const SizedBox(width: 16),
+                ],
                 Expanded(
                   child: ListView(controller: _sScroll, children: [
                     const SectionTitle('品', 'Supplies (50 levels each)'),
@@ -788,13 +791,13 @@ class _ShopOverlay extends StatelessWidget {
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
               Text(
                 Platform.isAndroid
-                    ? 'Tap weapons or supplies to buy and equip'
-                    : '↑/↓ pick weapon  ·  B buy / equip  ·  ←/→ pick supply  ·  V buy supply  ·  1-9 first supplies  ·  Enter next wave',
+                    ? (mecha ? 'Tap supplies to buy' : 'Tap weapons or supplies to buy and equip')
+                    : (mecha ? '←/→ pick supply  ·  V buy supply  ·  1-9 first supplies  ·  Enter start battle' : '↑/↓ pick weapon  ·  B buy / equip  ·  ←/→ pick supply  ·  V buy supply  ·  1-9 first supplies  ·  Enter next wave'),
                 style: jp(12, color: Pal.paper, weight: FontWeight.w500),
               ),
               const SizedBox(width: 14),
               SamuraiButton(
-                label: g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}',
+                label: mecha ? 'Start Battle' : (g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}'),
                 kanji: '進',
                 primary: true,
                 hint: 'Enter',

@@ -44,7 +44,7 @@ const List<AvatarDef> kAvatars = [
 ];
 
 // ───────────────────────── Zombies ─────────────────────────
-enum Ability { none, spit, charge, explode, summon, ring, bell }
+enum Ability { none, spit, charge, explode, summon, ring, bell, mechaBreath }
 
 // acc: 0 none, 1 kabuto, 2 kasa, 3 oni mask, 4 long hair, 5 straw mino, 6 topknot ronin, 7 hachimaki,
 //      8 tengu nose, 9 monk beads, 10 kanzashi geisha, 11 plague beak, 12 crown/horns (boss), 13 skull helm
@@ -91,11 +91,40 @@ const List<ZombieDef> kZombies = [
   ZombieDef('Tricycle Raider', '三輪', 120, 340, 12, 18, Ability.none, 0xFF8FA37A, 0xFFC8A040, 24, 99, 99, 9),
   ZombieDef('Chopper Biker', 'チョッパー', 140, 410, 15, 16, Ability.none, 0xFF8FA37A, 0xFF2A2A30, 25, 99, 99, 12),
   ZombieDef('Dirty Biker', '汚バイク', 95, 445, 11, 14, Ability.none, 0xFF8FA37A, 0xFF7A5A3A, 26, 99, 99, 8),
+  // Mecha Onslaught: the giant zombie mecha boss and its massive minions (indices after kRaiderBase+7 = 28)
+  ZombieDef('Kurenai Shogun', '紅将軍', 12000, 35, 50, 48, Ability.mechaBreath, 0xFFB8264E, 0xFF2A1A2E, 27, 99, 99, 1000, boss: true),
+  ZombieDef('Tetsu Golem', '鉄塊', 11000, 32, 48, 48, Ability.mechaBreath, 0xFF7A4A34, 0xFF2A1A1A, 28, 99, 99, 1000, boss: true),
+  ZombieDef('Hi-no-Kami Reactor', '火神炉', 11500, 34, 45, 48, Ability.mechaBreath, 0xFFFF7A2A, 0xFF3A0E0E, 29, 99, 99, 1000, boss: true),
+  ZombieDef('Neon Colossus', '電脳巨像', 10500, 38, 52, 48, Ability.mechaBreath, 0xFF4AF0FF, 0xFF1E1230, 30, 99, 99, 1000, boss: true),
+  ZombieDef('Magma Forge Colossus', '溶岩鍛冶神', 13000, 30, 55, 48, Ability.mechaBreath, 0xFFFF6A1A, 0xFF1A1214, 31, 99, 99, 1200, boss: true),
+  // Massive zombie minions for Mecha Onslaught
+  ZombieDef('Colossal Shambler', '巨人村人', 800, 40, 25, 28, Ability.none, 0xFF8FA37A, 0xFF7B6A4F, 0, 99, 99, 50),
+  ZombieDef('Titan Footman', '巨人足軽', 1100, 45, 30, 30, Ability.none, 0xFF86996F, 0xFF4A5A3A, 1, 99, 99, 60),
+  ZombieDef('Monstrous Bomber', '巨人爆人', 1000, 38, 80, 36, Ability.explode, 0xFFA9BC5A, 0xFFB04A3A, 7, 99, 99, 80),
+  ZombieDef('Gargantuan Monk', '巨人僧', 1200, 42, 35, 30, Ability.spit, 0xFF93A685, 0xFF8B4A2B, 9, 99, 99, 70),
+  ZombieDef('Behemoth Ronin', '巨人浪人', 1400, 50, 45, 32, Ability.charge, 0xFF8AA07A, 0xFF3A3F55, 6, 99, 99, 100),
+  ZombieDef('Leviathan Oni', '巨人鬼面', 2600, 55, 55, 38, Ability.charge, 0xFF8AA07A, 0xFF5A1F2A, 3, 99, 99, 150),
+  ZombieDef('World-Eater Kabuto', '巨人鎧武者', 6400, 35, 60, 42, Ability.none, 0xFF7A8F68, 0xFF3A3A48, 1, 99, 99, 200),
+  // Mecha Onslaught colossal bosses (indices 40..45, acc 32..37 = maps 5..10): twice the size of the first five
+  ZombieDef('Glacier Sovereign', '氷帝', 18000, 28, 60, 48, Ability.mechaBreath, 0xFF9ADCF4, 0xFF2A5A8A, 32, 99, 99, 1500, boss: true),
+  ZombieDef('Doku-Mori Spore Titan', '毒森巨神', 19000, 26, 58, 48, Ability.mechaBreath, 0xFF6A7A3A, 0xFF7A3A8A, 33, 99, 99, 1500, boss: true),
+  ZombieDef('Raijin Storm Walker', '雷神', 17000, 32, 66, 48, Ability.mechaBreath, 0xFF3A4668, 0xFF1E2438, 34, 99, 99, 1500, boss: true),
+  ZombieDef('Tenkai Void Emperor', '天海虚帝', 22000, 24, 72, 48, Ability.mechaBreath, 0xFF140A28, 0xFFB06AFF, 35, 99, 99, 2000, boss: true),
+  ZombieDef('Ares Prime', '軍神', 20000, 30, 68, 48, Ability.mechaBreath, 0xFFF2F4FA, 0xFF2A5AC8, 36, 99, 99, 1800, boss: true),
+  ZombieDef('Maneki Neko-Tetsu', '招鉄猫', 19000, 36, 62, 48, Ability.mechaBreath, 0xFFE6E8F0, 0xFFFFC857, 37, 99, 99, 1800, boss: true),
 ];
 
 const int kFirstBoss = 16;
 const int kBellDef = 20;
 const int kRaiderBase = 21; // 21..27
+// Mecha Onslaught boss indices (29-33)
+const int kMechaInfernoCore = 29;
+const int kMechaFrostCore = 30;
+const int kMechaToxicCore = 31;
+const int kMechaVoltCore = 32;
+const int kMechaPlasmaCore = 33;
+// Mecha Onslaught massive minion indices (34-40)
+const int kMechaMassiveBase = 34; // 34..40
 
 // ───────────────────────── Obstacles (40) ─────────────────────────
 class ObstacleDef {

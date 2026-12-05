@@ -8,6 +8,7 @@ import '../core/math.dart';
 import '../core/special2_data.dart';
 import '../core/special_data.dart';
 import 'game_painter.dart' show cachedText;
+import 'mecha_art.dart';
 import 'sprites.dart';
 
 final Map<Fighter, double> _bodyAngle = {};
@@ -176,6 +177,15 @@ void drawSpecialUnits(Canvas canvas, Game g, Rect view) {
         break;
       case 6:
         _drawTank(canvas, g, s, f);
+        break;
+      case 8:
+        final loadoutIdx = mechaSuitIndexFor(g, f);
+        final loadout = kMechaLoadouts[loadoutIdx.clamp(0, kMechaLoadouts.length - 1).toInt()];
+        // a CPU ally that would land on foot is shown in the first mech so no pilot ever vanishes
+        final pilotIdx = loadout.isMech ? loadoutIdx.clamp(0, kMechaLoadouts.length - 1).toInt() : (kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()].isMech ? 1 : -1);
+        if (pilotIdx > 0) {
+          drawMechaPilot(canvas, f, pilotIdx, kMechaLoadouts[pilotIdx], g.clock, f is Ally && f.pid < 0);
+        }
         break;
     }
   }

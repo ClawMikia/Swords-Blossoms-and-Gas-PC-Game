@@ -141,7 +141,7 @@ class Game {
   WolfModeDef? get wolfDef => isWolf ? kWolfModes[cfg.wolf] : null;
   List<ShopItem> get shopItems => [
         for (final s in kShopItems)
-          if (!(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled)) s
+          if (!(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled) && !(s.id == 's_offering' && isSpecial && sp?.kind == 8)) s
       ];
   bool get finalStand => isCampaign && isFinalStage(cfg.campaign, cfg.stage);
   CampaignDef? get campDef => isCampaign ? kCampaigns[cfg.campaign] : null;
@@ -910,6 +910,7 @@ class Game {
 
   // ───────────────────────── XP / upgrades ─────────────────────────
   void _gainXp(double v) {
+    if (isSpecial && sp?.kind == 8) return; // Mecha Onslaught has no level-ups, so no blessing choices
     xp += (v * player.xpMul).round();
     while (xp >= xpNeed) {
       xp -= xpNeed;
@@ -919,6 +920,10 @@ class Game {
   }
 
   void _openLevelUp() {
+    if (isSpecial && sp?.kind == 8) {
+      pendingLevel = 0; // Mecha Onslaught has no blessing choices
+      return;
+    }
     final opts = [for (final u in kUpgrades) if ((stacks[u.id] ?? 0) < u.max && _upgradeAllowed(u.id)) u.id]..shuffle(rng);
     upgradeChoices = opts.take(3).toList();
     if (upgradeChoices.isEmpty) {

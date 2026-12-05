@@ -5,9 +5,9 @@ import 'net_link.dart';
 
 /// Multiplayer modes. Lone Wolf is deliberately NOT here: it stays a solo-only experience.
 class NetMode {
-  static const int campaign = 0, survival = 1, city = 2, panel = 3, turret = 4, air = 5, riot = 6, road = 7, mech = 8, tank = 9, escort = 10;
-  static const List<String> names = ['Campaign', 'Survival Waves', 'Zombie City', 'Panel Siege', 'Turret Zone', 'Air Support', 'Riot Wall', 'Road Rage Escape', 'Mech Rampage', 'Tank Escort', 'Iron Escort'];
-  static const List<String> kanji = ['戦役', '出陣', '屍街', '制御盤', '銃塔地帯', '航空支援', '盾壁', '走行防衛', '機甲', '戦車', '護送'];
+  static const int campaign = 0, survival = 1, city = 2, panel = 3, turret = 4, air = 5, riot = 6, road = 7, mech = 8, tank = 9, escort = 10, mecha = 11;
+  static const List<String> names = ['Campaign', 'Survival Waves', 'Zombie City', 'Panel Siege', 'Turret Zone', 'Air Support', 'Riot Wall', 'Road Rage Escape', 'Mech Rampage', 'Tank Escort', 'Iron Escort', 'Mecha Onslaught'];
+  static const List<String> kanji = ['戦役', '出陣', '屍街', '制御盤', '銃塔地帯', '航空支援', '盾壁', '走行防衛', '機甲', '戦車', '護送', '巨神'];
   static const List<String> rules = [
     'Co-op: fight the campaign together',
     'Co-op: survive the waves together',
@@ -20,6 +20,7 @@ class NetMode {
     'Co-op: combat suits against endless waves',
     'Co-op: escort your tanks to the final point',
     'Co-op: guard one huge tank on foot until it reaches the destination',
+    'Co-op: survive the giant mecha\'s breath onslaught',
   ];
   static bool isCoop(int m) => m != city;
 }
@@ -80,7 +81,7 @@ class NetSession {
   // ───────────────────────── creating / joining ─────────────────────────
 
   static Future<NetSession> host({required bool online, required int mode, required String name, required int pick, required Msg setup}) async {
-    if (mode < 0 || mode > NetMode.escort) throw ArgumentError('Lone Wolf has no multiplayer');
+    if (mode < 0 || mode > NetMode.mecha) throw ArgumentError('Lone Wolf has no multiplayer');
     final link = online ? FirebaseLink() as NetLink : LanLink();
     final s = NetSession._(link, true, online, mode, name, pick);
     s.setup = setup;

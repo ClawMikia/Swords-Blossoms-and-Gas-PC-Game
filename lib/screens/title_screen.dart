@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../app.dart';
 import '../core/gfx.dart';
+import '../core/special_data.dart';
 import '../platform/display.dart';
 import '../ui/backdrop.dart';
 import '../ui/kit.dart';
@@ -270,6 +271,16 @@ class _TitleScreenState extends State<TitleScreen>
                             fontSize: 19,
                             hotkey: LogicalKeyboardKey.keyP,
                             onTap: () => _go(const SpecialSetupScreen()))),
+                    Appear(
+                        delayMs: 1125,
+                        child: SamuraiButton(
+                            label: 'Mecha Onslaught',
+                            kanji: '巨神',
+                            width: 300,
+                            height: 64,
+                            fontSize: 19,
+                            hotkey: LogicalKeyboardKey.keyO,
+                            onTap: () => _go(SpecialSetupScreen(onlyMode: SpecialKind.mecha.index)))),
                     Appear(
                         delayMs: 1140,
                         child: SamuraiButton(

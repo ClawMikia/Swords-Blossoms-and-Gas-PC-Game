@@ -18,6 +18,18 @@ int suitIndexFor(Game g, Fighter f) {
   return base.clamp(0, kSuits.length - 1).toInt();
 }
 
+/// Suit used by a fighter in Mecha Onslaught (humans use the chosen suit, CPU allies cycle through other mechs).
+int mechaSuitIndexFor(Game g, Fighter f) {
+  final s = g.sp;
+  final base = s?.loadout ?? 0;
+  if (f is Ally && f.pid < 0) {
+    final at = g.allies.indexOf(f);
+    final idx = at < 0 ? 0 : at;
+    return (base + 1 + idx) % kMechaLoadouts.length;
+  }
+  return base.clamp(0, kMechaLoadouts.length - 1).toInt();
+}
+
 /// Tank used by a fighter in Tank Escort.
 int tankIndexFor(Game g, Fighter f) {
   final s = g.sp;
@@ -876,5 +888,402 @@ extension SpecialGame2 on Game {
     }
     shake = 1;
     _sfx('veh_explode', gap: 0);
+  }
+
+  // ───────────────────────── Mecha Onslaught ─────────────────────────
+void _initMecha() {
+    final s = sp!;
+    final md = specialDef!;
+    bannerBoss = true;
+    bannerT = 4.0;
+    bannerTitle = md.kanji;
+    final loadout = kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()];
+    final bd = cfg.smap.clamp(0, kMechaBossNames.length - 1).toInt();
+    bannerTitle = kMechaBossKanji[bd];
+    bannerSub = '${kMechaBossNames[bd].toUpperCase()} — ${loadout.isMech ? 'PILOT MODE' : 'SURVIVOR MODE'}';
+    _ensureMechaCrew();
+    // Spawn the giant mecha boss at the center of the map
+    final cx = world.w / 2, cy = world.h / 2;
+    s.mechaBoss = _spawnMechaBoss(cx, cy - 400);
+    s.mechaPhase = 0;
+    s.mechaBreathCd = 3.0; // initial delay before first breath
+    s.say(loadout.isMech
+        ? '${kMechaBossNames[bd]} awakens! Pilot your machine and destroy its core!'
+        : '${kMechaBossNames[bd]} awakens! Fight on foot and target its weak points!', 6);
+    _sfx('boss', gap: 0.2);
+  }
+
+  void _ensureMechaCrew() {
+    final s = sp!;
+    final crew = _crewList();
+    for (var i = 0; i < crew.length; i++) {
+      final f = crew[i];
+      if (s.ready.contains(f)) continue;
+      s.ready.add(f);
+      final human = f is Player || (f is Ally && f.pid >= 0);
+      final loadout = kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()];
+      final w = human ? loadout.weapon : loadout.allyWeapon;
+      final List<int> wlist = f is Player ? f.weapons : (f as Ally).weapons;
+      wlist
+        ..clear()
+        ..add(w);
+      if (f is Player) f.cur = 0;
+      if (loadout.isMech && human) {
+        // Mech pilot stats (human player)
+        if (f is Player) {
+          f.maxHp = f.maxHp - kAvatars[f.avatar].hp + loadout.hp;
+          f.hp = f.maxHp;
+          f.r = 11 * loadout.scale;
+          f.speedMul *= loadout.speed;
+          f.armor = math.min(0.7, f.armor + loadout.armor);
+          f.mag[w] = kWeapons[w].mag;
+        }
+      } else if (loadout.isMech && !human) {
+        // CPU allies get different mech suits like in Mech Rampage
+        final at = f is Ally ? allies.indexOf(f) : i;
+        final allyIdx = (s.loadout + 1 + at) % kMechaLoadouts.length;
+        final allySuit = kMechaLoadouts[allyIdx].isMech ? kMechaLoadouts[allyIdx] : kMechaLoadouts[1];
+        if (f is Ally) {
+          f.maxHp = allySuit.hp * 0.85;
+          f.hp = f.maxHp;
+          f.r = 11 * allySuit.scale * 0.9;
+          f.mag[w] = kWeapons[w].mag;
+        }
+      } else {
+        // On foot (campaign style) - keep normal stats but with loadout weapon
+        if (f is Player) {
+          f.mag[w] = kWeapons[w].mag;
+          if (loadout.armor > 0) f.armor = math.min(0.7, f.armor + loadout.armor);
+        } else if (f is Ally) {
+          f.mag[w] = kWeapons[w].mag;
+        }
+      }
+    }
+  }
+
+  Zombie _spawnMechaBoss(double x, double y) {
+    // Use a dedicated mecha boss definition - not a scaled zombie
+    final design = cfg.smap.clamp(0, kMechaBossNames.length - 1).toInt();
+    final def = kMechaBossDefs[design]; // every map has its own boss mech
+    final big = design >= kMechaColossalFrom;
+    final zd = kZombies[def];
+    final z = Zombie(nextZid++, def, x, y, zd.hp * diff.hp, zd.speed * diff.speed, zd.dmg * diff.dmg, zd.radius * (big ? 3.0 : 1.5));
+    z.maxHp = z.hp;
+    z.scale = big ? 4.0 : 2.0; // the colossal bosses of maps 5+ are twice the size
+    z.massive = true;
+    z.active = true;
+    z.awake = true;
+    z.horde = false;
+    zombies.add(z);
+    particles.explosion(x, y, 300);
+    _sfx('boss_roar', x: x, y: y, gap: 0);
+    return z;
+  }
+
+  void _spawnMechaMinion({Body? center}) {
+    final c = center ?? player;
+    final base = world.goalX - c.x >= 0 ? 0.0 : kPi;
+    for (var i = 0; i < 12; i++) {
+      final back = rng.nextDouble() < 0.15;
+      final a = base + (back ? kPi : 0.0) + (rng.nextDouble() - 0.5) * 2.0;
+      final d = 500 + rng.nextDouble() * 800;
+      final x = c.x + math.cos(a) * d, y = c.y + math.sin(a) * d;
+      if (x < 100 || y < 100 || x > world.w - 100 || y > world.h - 100) continue;
+      if (world.circleBlocked(x, y, 30) || !world.reachableFromCenter(x, y)) continue;
+      final def = kMechaMassiveBase + rng.nextInt(6);
+      _spawnZombie(def, x: x, y: y, massive: true);
+      return;
+    }
+  }
+
+  void _updateMecha(double dt) {
+    final s = sp!;
+    _ensureMechaCrew();
+    final boss = s.mechaBoss;
+    if (boss == null || boss.dead) {
+      _specialFinish(true);
+      return;
+    }
+
+    // Mecha boss behavior
+    s.t += dt;
+
+    // Phase transitions based on boss HP
+    final hpRatio = boss.hp / boss.maxHp;
+    int newPhase;
+    if (hpRatio > 0.8) newPhase = 0; // Inferno
+    else if (hpRatio > 0.6) newPhase = 1; // Frost
+    else if (hpRatio > 0.4) newPhase = 2; // Toxic
+    else if (hpRatio > 0.2) newPhase = 3; // Volt
+    else newPhase = 4; // Plasma
+
+    if (newPhase != s.mechaPhase) {
+      s.mechaPhase = newPhase;
+      final phaseNames = ['INFERNO', 'FROST', 'TOXIC', 'VOLT', 'PLASMA'];
+      final phaseColors = [0xFF4AFF4A, 0xFF4AFF4A, 0xFF4AFF4A, 0xFF4AFF4A, 0xFF4AFF4A];
+      s.say('MECHA PHASE ${newPhase + 1}: ${phaseNames[newPhase]} CORE ACTIVE!', 4);
+      _text(boss.x, boss.y - 100, 'PHASE ${newPhase + 1}: ${phaseNames[newPhase]}', phaseColors[newPhase], size: 24, life: 3);
+      shake = 1.5;
+      _sfx('boss_roar', x: boss.x, y: boss.y, gap: 0);
+    }
+
+    // Mecha breath attacks
+    s.mechaBreathCd -= dt;
+    if (s.mechaBreathCd <= 0 && !boss.dead) {
+      _mechaBreathAttack();
+      // Cooldown based on phase and difficulty
+      final baseCd = [4.0, 3.5, 3.0, 2.5, 2.0][s.mechaPhase];
+      s.mechaBreathCd = baseCd / (1 + cfg.diff * 0.3);
+    }
+
+    // Mecha roar (periodic screen shake and fear)
+    s.mechaRoarT -= dt;
+    if (s.mechaRoarT <= 0) {
+      s.mechaRoarT = 8 + rng.nextDouble() * 6;
+      if (!boss.dead) {
+        _sfx('horde_siren', x: boss.x, y: boss.y, gap: 0, vol: 0.6);
+        shake = math.max(shake, 0.5);
+        _text(boss.x, boss.y - 150, 'GROAAAR!', 0xFFFF6A6A, size: 20, life: 1.5);
+        // Fear effect: increase cooldowns (hesitation)
+        for (final f in _crewList()) {
+          if (!f.downed && distD(f.x, f.y, boss.x, boss.y) < 800) {
+            if (f is Player) {
+              f.dashCd = math.max(f.dashCd, 1.5);
+              f.fireCd = math.max(f.fireCd, 1.0);
+            }
+          }
+        }
+      }
+    }
+
+    // Update mecha boss position (slowly orbits center)
+    if (!boss.dead) {
+      final cx = world.w / 2, cy = world.h / 2;
+      final orbitR = 300.0;
+      final orbitSpeed = 0.03;
+      final targetX = cx + math.cos(s.t * orbitSpeed) * orbitR;
+      final targetY = cy + math.sin(s.t * orbitSpeed) * orbitR * 0.7;
+      final dx = targetX - boss.x, dy = targetY - boss.y;
+      final dist = math.sqrt(dx * dx + dy * dy);
+      if (dist > 20) {
+        boss.vx = dx / dist * 60;
+        boss.vy = dy / dist * 60;
+      } else {
+        boss.vx = 0;
+        boss.vy = 0;
+      }
+    }
+
+    // Check victory condition (boss defeated)
+    if (boss.dead) {
+      _specialFinish(true);
+    }
+
+    // Infinite ammo for mech pilots (like Mech Rampage)
+    final loadout = kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()];
+    if (loadout.isMech) {
+      for (final f in _crewList()) {
+        if (f.downed) continue;
+        if (f is Player) {
+          final wi = f.weapons[0];
+          f.mag[wi] = kWeapons[wi].mag;
+          f.reloadT = 0;
+        } else if (f is Ally && f.pid >= 0) {
+          final wi = f.weapons[0];
+          f.mag[wi] = kWeapons[wi].mag;
+          f.reloadT = 0;
+        }
+        _crush(f, 120, dt);
+      }
+    }
+  }
+
+  void _mechaBreathAttack() {
+    final s = sp!;
+    final boss = s.mechaBoss!;
+    if (boss.dead) return;
+
+    // Cycle through breath types based on phase and order
+    final breathTypes = [
+      // Inferno: fire breath + napalm
+      () => _mechaFireBreath(boss),
+      // Frost: ice breath + freeze
+      () => _mechaFrostBreath(boss),
+      // Toxic: toxic breath + poison
+      () => _mechaToxicBreath(boss),
+      // Volt: lightning breath + stun
+      () => _mechaVoltBreath(boss),
+      // Plasma: plasma breath + high damage + burn
+      () => _mechaPlasmaBreath(boss),
+    ];
+
+    // Use phase-specific breath, but also mix in others at higher phases
+    final attacks = <void Function()>[];
+    attacks.add(breathTypes[s.mechaPhase]);
+    if (s.mechaPhase >= 1) attacks.add(breathTypes[0]); // always some fire
+    if (s.mechaPhase >= 2) attacks.add(breathTypes[1]); // always some frost
+    if (s.mechaPhase >= 3) attacks.add(breathTypes[2]); // always some toxic
+    if (s.mechaPhase >= 4) attacks.add(breathTypes[3]); // always some volt
+
+    // Pick a random attack from available ones for this phase
+    final attack = attacks[rng.nextInt(attacks.length)];
+    attack();
+  }
+
+  void _mechaFireBreath(Zombie boss) {
+    _sfx('shoot_flame', x: boss.x, y: boss.y, gap: 0, vol: 1.0);
+    _text(boss.x, boss.y - 80, 'TOXIC BREATH!', 0xFF4AFF4A, size: 20, life: 2);
+    // Cone of toxic gas in front of boss
+    final baseAng = math.atan2(player.y - boss.y, player.x - boss.x);
+    for (var i = 0; i < 5; i++) {
+      final ang = baseAng + (rng.nextDouble() - 0.5) * 1.2;
+      for (var d = 50.0; d < 900; d += 60) {
+        final x = boss.x + math.cos(ang) * d;
+        final y = boss.y + math.sin(ang) * d;
+        particles.gasBurst(x, y, ang, 0.5, 3, speed: 80);
+        if (rng.nextDouble() < 0.3) {
+          _explode(x, y, 80, zDmg: 120 * (1 + 0.08 * (scaleWave - 1)) * diff.dmg, sDmg: 30 * diff.dmg, byPlayer: false);
+        }
+      }
+    }
+    // Toxic zone at player position
+    clouds.add(GasCloud(player.x, player.y, 180, 6, 40 + scaleWave * 5));
+  }
+
+  void _mechaFrostBreath(Zombie boss) {
+    _sfx('shoot_gas', x: boss.x, y: boss.y, gap: 0, vol: 1.0);
+    _text(boss.x, boss.y - 80, 'TOXIC BREATH!', 0xFF4AFF4A, size: 20, life: 2);
+    // Cone of toxic shards
+    final baseAng = math.atan2(player.y - boss.y, player.x - boss.x);
+    for (var i = 0; i < 8; i++) {
+      final ang = baseAng + (rng.nextDouble() - 0.5) * 1.0;
+      final speed = 600 + rng.nextDouble() * 200;
+      final b = Bullet(boss.x, boss.y, math.cos(ang) * speed, math.sin(ang) * speed,
+          40 * diff.dmg, 2.0, 1, 60, true, 3, 0xFF4AFF4A, 5, false, false);
+      b.homing = 1.5;
+      b.lock = _findNearestZombieTarget(boss.x, boss.y);
+      bullets.add(b);
+    }
+    // Toxic zone: chill survivors - increase cooldowns
+    for (final f in _crewList()) {
+      if (!f.downed && distD(f.x, f.y, boss.x, boss.y) < 600) {
+        if (f is Player) {
+          f.dashCd = math.max(f.dashCd, 2.0);
+          f.fireCd = math.max(f.fireCd, 1.5);
+        }
+      }
+    }
+    particles.gasBurst(boss.x, boss.y, 0, kTau, 20, speed: 100);
+  }
+
+  void _mechaToxicBreath(Zombie boss) {
+    _sfx('shoot_gas', x: boss.x, y: boss.y, gap: 0, vol: 1.0);
+    _text(boss.x, boss.y - 80, 'TOXIC BREATH!', 0xFF4AFF4A, size: 20, life: 2);
+    // Large toxic cloud at player
+    final tx = player.x + (rng.nextDouble() - 0.5) * 200;
+    final ty = player.y + (rng.nextDouble() - 0.5) * 200;
+    clouds.add(GasCloud(tx, ty, 220, 8, 35 * diff.dmg));
+    // Toxic projectiles in spiral
+    for (var i = 0; i < 12; i++) {
+      final ang = (i / 12) * kTau + (sp?.t ?? 0) * 2;
+      final speed = 400;
+      final b = Bullet(boss.x, boss.y, math.cos(ang) * speed, math.sin(ang) * speed,
+          25 * diff.dmg, 3.0, 2, 0, true, 3, 0xFF4AFF4A, 4, false, false);
+      b.burn = 15; // poison DPS
+      bullets.add(b);
+    }
+    particles.gasBurst(boss.x, boss.y, 0, kTau, 30, speed: 80);
+  }
+
+  void _mechaVoltBreath(Zombie boss) {
+    _sfx('shoot_rail', x: boss.x, y: boss.y, gap: 0, vol: 1.0);
+    _text(boss.x, boss.y - 80, 'TOXIC BREATH!', 0xFF4AFF4A, size: 20, life: 2);
+    // Chain toxic arcs between survivors
+    final targets = <Fighter>[];
+    for (final f in _crewList()) {
+      if (!f.downed) targets.add(f);
+    }
+    if (targets.isNotEmpty) {
+      var current = targets[rng.nextInt(targets.length)];
+      for (var chain = 0; chain < 4 && targets.length > 1; chain++) {
+        final nextTargets = targets.where((t) => !identical(t, current)).toList();
+        if (nextTargets.isEmpty) break;
+        final next = nextTargets[rng.nextInt(nextTargets.length)];
+        _explode(current.x, current.y, 60, zDmg: 0, sDmg: 80 * diff.dmg, byPlayer: false);
+        _lightningArc(current.x, current.y, next.x, next.y, 0xFF4AFF4A);
+        current = next;
+      }
+    }
+    // Toxic bolts from sky
+    for (var i = 0; i < 6; i++) {
+      final x = boss.x + (rng.nextDouble() - 0.5) * 800;
+      final y = boss.y + (rng.nextDouble() - 0.5) * 800;
+      _explode(x, y, 100, zDmg: 150 * diff.dmg, sDmg: 40 * diff.dmg, byPlayer: false);
+      _lightningArc(x, y - 300, x, y, 0xFF4AFF4A);
+    }
+    // Toxic stun: massively increase cooldowns
+    for (final f in _crewList()) {
+      if (!f.downed && distD(f.x, f.y, boss.x, boss.y) < 500) {
+        if (f is Player) {
+          f.dashCd = math.max(f.dashCd, 3.0);
+          f.fireCd = math.max(f.fireCd, 2.0);
+        }
+      }
+    }
+  }
+
+  void _mechaPlasmaBreath(Zombie boss) {
+    _sfx('air_boom', x: boss.x, y: boss.y, gap: 0, vol: 1.0);
+    _text(boss.x, boss.y - 80, 'TOXIC BREATH!', 0xFF4AFF4A, size: 22, life: 2.5);
+    // Massive toxic explosion at boss position
+    _explode(boss.x, boss.y, 400, zDmg: 500 * (1 + 0.1 * (scaleWave - 1)) * diff.dmg, sDmg: 120 * diff.dmg, byPlayer: false);
+    shake = math.max(shake, 1.0);
+    // Toxic orbs that track survivors
+    for (final f in _crewList()) {
+      if (f.downed) continue;
+      final ang = math.atan2(f.y - boss.y, f.x - boss.x);
+      final b = Bullet(boss.x, boss.y, math.cos(ang) * 300, math.sin(ang) * 300,
+          200 * diff.dmg, 4.0, 3, 150, true, 5, 0xFF4AFF4A, 8, false, false);
+      b.homing = 3.0;
+      b.lock = _findNearestZombieTarget(f.x, f.y);
+      b.burn = 30;
+      bullets.add(b);
+    }
+    // Toxic field around boss
+    for (var i = 0; i < 16; i++) {
+      final ang = (i / 16) * kTau;
+      final x = boss.x + math.cos(ang) * 200;
+      final y = boss.y + math.sin(ang) * 200;
+      clouds.add(GasCloud(x, y, 100, 3, 60 * diff.dmg));
+    }
+    particles.explosion(boss.x, boss.y, 500);
+  }
+
+  void _lightningArc(double x1, double y1, double x2, double y2, int color) {
+    final dx = x2 - x1, dy = y2 - y1;
+    final dist = math.sqrt(dx * dx + dy * dy);
+    final segs = (dist / 40).clamp(3, 20).toInt();
+    for (var i = 0; i < segs; i++) {
+      final t = i / segs;
+      final jitter = 30.0;
+      final sx = x1 + dx * t + (rng.nextDouble() - 0.5) * jitter * (1 - t * 0.5);
+      final sy = y1 + dy * t + (rng.nextDouble() - 0.5) * jitter * (1 - t * 0.5);
+      particles.add(2, sx, sy, 0, 0, 0.15, 8, 1, color, 0x00FFFFFF, drag: 8, rot: rng.nextDouble() * kTau);
+      particles.add(0, sx, sy, 0, 0, 0.1, 4, 0.5, color, 0x00FFFFFF);
+    }
+  }
+
+  Zombie? _findNearestZombieTarget(double x, double y) {
+    Zombie? best;
+    var bestD = double.infinity;
+    for (final z in zombies) {
+      if (z.dead || z.spawnT > 0) continue;
+      final d2 = dist2(z.x, z.y, x, y);
+      if (d2 < bestD) {
+        bestD = d2;
+        best = z;
+      }
+    }
+    return best;
   }
 }
