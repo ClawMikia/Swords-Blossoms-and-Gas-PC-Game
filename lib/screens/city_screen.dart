@@ -158,7 +158,8 @@ class _CityScreenState extends State<CityScreen>
       n.onSnap = (m) {
         game.netApplySnapshot(m, n.myPid);
         for (final e in n.newEvents(m)) {
-          game.sfx.add(CSfx(e[1] as String, (e[2] as num).toDouble(), (e[3] as num).toDouble(), (e[4] as num).toDouble() / 100));
+          game.sfx.add(CSfx(e[1] as String, (e[2] as num).toDouble(),
+              (e[3] as num).toDouble(), (e[4] as num).toDouble() / 100));
         }
       };
       n.onStart = _netRestart;
@@ -218,12 +219,20 @@ class _CityScreenState extends State<CityScreen>
       for (final r in board) {
         if (r.pid == p.pid) frags = r.frags;
       }
-      entries.add(RosterEntry(p.name, z == null || z.maxHp <= 0 ? -1 : z.hp / z.maxHp, z?.downed ?? false, extra: '$frags'));
+      entries.add(RosterEntry(p.name,
+          z == null || z.maxHp <= 0 ? -1 : z.hp / z.maxHp, z?.downed ?? false,
+          extra: '$frags'));
     }
     String? title, body;
     var showBoard = false;
     final actions = <Widget>[];
-    Widget leave() => SamuraiButton(label: 'Leave game', kanji: '退', width: 210, height: 46, fontSize: 16, onTap: _quit);
+    Widget leave() => SamuraiButton(
+        label: 'Leave game',
+        kanji: '退',
+        width: 210,
+        height: 46,
+        fontSize: 16,
+        onTap: _quit);
     if (_netClosed != null) {
       title = 'Connection ended';
       body = _netClosed;
@@ -231,16 +240,33 @@ class _CityScreenState extends State<CityScreen>
     } else if (n.isGuest && _guestMenu) {
       title = 'Menu';
       body = 'The match keeps running for the others.';
-      actions.add(SamuraiButton(label: 'Resume', kanji: '続', width: 180, height: 46, fontSize: 16, onTap: () => setState(() => _guestMenu = false)));
+      actions.add(SamuraiButton(
+          label: 'Resume',
+          kanji: '続',
+          width: 180,
+          height: 46,
+          fontSize: 16,
+          onTap: () => setState(() => _guestMenu = false)));
       actions.add(leave());
-    } else if (game.phase == CityPhase.gameOver && (n.isGuest || game.peers.isNotEmpty)) {
+    } else if (game.phase == CityPhase.gameOver &&
+        (n.isGuest || game.peers.isNotEmpty)) {
       title = 'Match over';
-      body = board.isEmpty ? 'The city is quiet again.' : '${board.first.name} leads the city!';
+      body = board.isEmpty
+          ? 'The city is quiet again.'
+          : '${board.first.name} leads the city!';
       showBoard = true;
       if (n.isHost) {
-        actions.add(SamuraiButton(label: 'Play again', kanji: '再', primary: true, width: 210, height: 46, fontSize: 16, onTap: _retry));
+        actions.add(SamuraiButton(
+            label: 'Play again',
+            kanji: '再',
+            primary: true,
+            width: 210,
+            height: 46,
+            fontSize: 16,
+            onTap: _retry));
       } else {
-        actions.add(Text('Waiting for the host…', style: jp(13, color: Pal.goldDim, weight: FontWeight.w500)));
+        actions.add(Text('Waiting for the host…',
+            style: jp(13, color: Pal.goldDim, weight: FontWeight.w500)));
       }
       actions.add(leave());
     } else if (n.isGuest && game.phase == CityPhase.levelUp) {
@@ -252,11 +278,18 @@ class _CityScreenState extends State<CityScreen>
       body = 'The host paused the game.';
       actions.add(leave());
     }
-    final timer = (n.isHost ? game.peers.isNotEmpty : game.matchT > 0) ? _mmss(game.matchT) : null;
+    final timer = (n.isHost ? game.peers.isNotEmpty : game.matchT > 0)
+        ? _mmss(game.matchT)
+        : null;
     return Positioned.fill(
       child: Stack(children: [
         NetRoster(entries: entries, timer: timer),
-        if (title != null) NetModal(title: title, body: body ?? '', board: showBoard ? board : null, actions: actions),
+        if (title != null)
+          NetModal(
+              title: title,
+              body: body ?? '',
+              board: showBoard ? board : null,
+              actions: actions),
       ]),
     );
   }
@@ -278,7 +311,8 @@ class _CityScreenState extends State<CityScreen>
     App.persist();
     final n = widget.net;
     if (n != null && n.isHost) n.hostStart(netCfgOfCity(widget.cfg));
-    Navigator.of(context).pushReplacement(shojiRoute(CityScreen(widget.cfg, net: n)));
+    Navigator.of(context)
+        .pushReplacement(shojiRoute(CityScreen(widget.cfg, net: n)));
   }
 
   static const _digits = [
@@ -306,7 +340,9 @@ class _CityScreenState extends State<CityScreen>
       return _isBound(k) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.tab) return KeyEventResult.handled;
     if (_netClosed != null) {
-      if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.backspace) _quit();
+      if (k == LogicalKeyboardKey.enter ||
+          k == LogicalKeyboardKey.escape ||
+          k == LogicalKeyboardKey.backspace) _quit();
       return KeyEventResult.handled;
     }
     if (_isGuest) {
@@ -314,13 +350,16 @@ class _CityScreenState extends State<CityScreen>
       if (_guestMenu) {
         if (pk || k == LogicalKeyboardKey.enter) {
           setState(() => _guestMenu = false);
-        } else if (k == LogicalKeyboardKey.keyT || k == LogicalKeyboardKey.backspace) {
+        } else if (k == LogicalKeyboardKey.keyT ||
+            k == LogicalKeyboardKey.backspace) {
           _quit();
         }
         return KeyEventResult.handled;
       }
       if (game.phase != CityPhase.playing) {
-        if (pk || k == LogicalKeyboardKey.keyT || k == LogicalKeyboardKey.backspace) _quit();
+        if (pk ||
+            k == LogicalKeyboardKey.keyT ||
+            k == LogicalKeyboardKey.backspace) _quit();
         return KeyEventResult.handled;
       }
       if (pk) {
@@ -328,7 +367,9 @@ class _CityScreenState extends State<CityScreen>
         _firing = false;
         return KeyEventResult.handled;
       }
-    } else if (widget.net != null && game.phase == CityPhase.gameOver && game.peers.isNotEmpty) {
+    } else if (widget.net != null &&
+        game.phase == CityPhase.gameOver &&
+        game.peers.isNotEmpty) {
       // multiplayer results: R plays again, T / Esc leaves (handled below by the normal game-over keys)
     }
     final phase = game.phase;
@@ -433,7 +474,8 @@ class _CityScreenState extends State<CityScreen>
               ),
             ),
             if (widget.net != null)
-              AnimatedBuilder(animation: _hud, builder: (_, __) => _netOverlay()),
+              AnimatedBuilder(
+                  animation: _hud, builder: (_, __) => _netOverlay()),
             if (Platform.isAndroid && game.phase == CityPhase.playing)
               Positioned.fill(
                 child: AndroidTouchControls(

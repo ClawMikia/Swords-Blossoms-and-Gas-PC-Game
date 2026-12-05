@@ -916,7 +916,8 @@ class _ShopOverlay extends StatelessWidget {
         width: 48,
         height: 34,
         fontSize: 13,
-        onTap: () => App.audio.sfx('shoot_${kWeapons[wi].sfx}'),
+        onTap: () =>
+            App.audio.sfx('shoot_${kWeapons[wi].sfx}', repeatOnce: true),
       );
 
   Widget _itemRow(ShopItem it, int index) {

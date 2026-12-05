@@ -98,6 +98,9 @@ class AudioService {
   final Map<String, List<String>> _variants = {};
   final List<double> _rates = [];
   final List<AudioPlayer> _pool = [];
+  final List<String?> _repeatPaths = [];
+  final List<double> _repeatVolumes = [];
+  final List<bool> _repeatPending = [];
   final Map<String, Uint8List> _src = {}; // path -> bytes, so a missing temp file can be rewritten on demand
   final Map<String, int> _lastPlayMs = {};
   final Stopwatch _clock = Stopwatch()..start();
@@ -154,8 +157,20 @@ class AudioService {
         if (list.isNotEmpty) _variants[name] = list;
       });
       for (var i = 0; i < 10; i++) {
-        _pool.add(AudioPlayer());
+        final player = AudioPlayer();
+        final idx = _pool.length;
+        _pool.add(player);
         _rates.add(1.0);
+        _repeatPaths.add(null);
+        _repeatVolumes.add(1.0);
+        _repeatPending.add(false);
+        player.onPlayerComplete.listen((_) {
+          final path = _repeatPaths[idx];
+          if (!_repeatPending[idx] || path == null) return;
+          _repeatPending[idx] = false;
+          player.play(DeviceFileSource(path), volume: _repeatVolumes[idx])
+              .catchError((Object _) {});
+        });
       }
       final m = AudioPlayer();
       await m.setReleaseMode(ReleaseMode.loop);
@@ -167,6 +182,9 @@ class AudioService {
       ready = false;
       _pool.clear();
       _rates.clear();
+      _repeatPaths.clear();
+      _repeatVolumes.clear();
+      _repeatPending.clear();
     } finally {
       _initRunning = false;
     }
@@ -197,23 +215,25 @@ class AudioService {
     return name;
   }
 
-  void sfx(String name, {double vol = 1}) {
+  void sfx(String name,
+      {double vol = 1, double? rate, bool repeatOnce = false}) {
     if (!ready) return;
     String? path;
-    var gain = 1.0, rate = 1.0;
+    var gain = 1.0;
     final v = _variants[name];
     if (v != null) {
       path = v[_rnd.nextInt(v.length)];
       final m = _fileMap[name]!;
       gain = m.vol;
-      rate = m.rate;
+      rate ??= m.rate;
     } else {
       path = _paths['sfx:$name'] ?? _paths['sfx:${_synthFallback(name)}'];
     }
     if (path == null) return;
+    rate ??= 1.0;
     final vv = (vol * gain * sfxVol).clamp(0.0, 1.0);
     if (vv < 0.02) return;
-    if (v != null && _fileMap[name]!.sustain) {
+    if (v != null && _fileMap[name]!.sustain && !repeatOnce) {
       _sustain(path, name, vv, rate);
       return;
     }
@@ -230,6 +250,9 @@ class AudioService {
     final p = _pool[idx];
     _next = (_next + 1) % _pool.length;
     try {
+      _repeatPaths[idx] = repeatOnce ? path : null;
+      _repeatVolumes[idx] = vv;
+      _repeatPending[idx] = repeatOnce;
       if (_rates[idx] != rate) {
         _rates[idx] = rate;
         p.setPlaybackRate(rate).catchError((Object _) {});
