@@ -94,6 +94,10 @@ Desktop.ini
 desktop.ini
 $RECYCLE.BIN/
 
+# ── Stray Flutter screenshots / debug images ─────────────────
+flutter_*.png
+screenshot*.png
+
 # ── Logs, temp, crash output ─────────────────────────────────
 *.log
 *.tmp

@@ -41,7 +41,7 @@ launcher icons are images), most audio is synthesised in code, and a recording p
 | Art | Procedural Canvas art; PNG app icon and platform launcher icons |
 | Audio | Synthesised music/SFX + optional `assets/sounds/` recordings |
 | Save format | JSON under the per-user application data directory |
-| Version | 1.0.0+1 (`pubspec.yaml`) |
+| Version | 1.0.0+3 (`pubspec.yaml`) |
 
 The tone is deliberately stylised: cherry blossoms, torii gates, paper lanterns and ink-brush UI sit next to
 machine guns, flamethrowers, tanks and mechs. The zombie apocalypse is caused by **gas** — clouds of foul breath
