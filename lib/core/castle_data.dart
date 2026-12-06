@@ -1,4 +1,5 @@
 import 'data.dart';
+import 'round11_data.dart';
 
 // ───────────────────────── Castle Defense data ─────────────────────────
 // Map list of the mode (kSpecialMaps[9]): 0..9 = 20-wave defense, 10..14 = endless defense, 15 = endless defense in mechs.
@@ -68,4 +69,4 @@ const List<ShopItem> kCastleShop = [
   ShopItem('c_garrison', 'Garrison Tower', '塔', 'Build one more tower on the castle wall (up to 8).', 520, 4, fx: 'special=castle_garrison', cat: 6),
 ];
 
-final List<ShopItem> kAllShopItems = [...kShopItems, ...kCastleShop];
+final List<ShopItem> kAllShopItems = [...kShopItems, ...kCastleShop, ...kMechShop];

@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import '../core/data.dart';
 import '../core/gfx.dart';
 import '../core/round9_data.dart';
+import '../core/round11_data.dart';
 import '../core/math.dart';
 import '../core/world.dart';
 
@@ -158,6 +159,10 @@ void _drawWeapon9(Canvas c, int wi) {
 }
 
 void drawWeapon(Canvas c, int wi) {
+  if (wi >= kRound11Start) {
+    _drawWeapon11(c, wi);
+    return;
+  }
   if (wi >= kRound9Start) {
     _drawWeapon9(c, wi);
     return;
@@ -1225,5 +1230,143 @@ void drawRaider(Canvas c, ZombieDef d, {double angle = 0, double walk = 0, doubl
   }
   if (flash > 0) c.drawOval(Rect.fromCenter(center: Offset.zero, width: u * 2.6, height: u * 1.6), fillP(withAlpha(0xFFFFFFFF, 0.6 * flash)));
   if (burning) glow(c, 0, 0, u * 1.2, 0xFFFF7A2A, alpha: 0.7);
+  c.restore();
+}
+
+/// Round 11 heavy melee weapons: nunchaku, samurai swords, ninja swords, torches and pitchforks. All point along +x.
+void _drawWeapon11(Canvas c, int wi) {
+  final w = kWeapons[wi];
+  const wood = 0xFF6B4A2B, dark = 0xFF22252B, steel = 0xFFB8C0D0, gold = 0xFFD4A94A;
+  final i = (wi - kRound11Start) % 3;
+  final group = (wi - kRound11Start) ~/ 3;
+  switch (group) {
+    case 0: // nunchaku: two sticks joined by a chain
+      final cap = w.color;
+      c.drawLine(const Offset(2, -6), const Offset(24, -9), strokeP(i == 0 ? dark : wood, 4.4));
+      c.drawLine(const Offset(2, -6), const Offset(6, -6.6), strokeP(cap, 4.8));
+      c.drawLine(const Offset(24, -9), const Offset(21, -8.7), strokeP(cap, 4.8));
+      for (var k = 0; k < 4; k++) {
+        final t = k / 3.0;
+        c.drawCircle(Offset(25 + 7 * t, -8 + 12 * t + 3 * math.sin(t * kPi)), 1.5, fillP(steel));
+      }
+      c.drawLine(const Offset(33, 5), const Offset(56, 8), strokeP(i == 0 ? dark : wood, 4.4));
+      c.drawLine(const Offset(56, 8), const Offset(52.6, 7.6), strokeP(cap, 4.8));
+      c.drawLine(const Offset(33, 5), const Offset(36, 5.3), strokeP(cap, 4.8));
+      if (i == 2) glow(c, 56, 8, 7, cap, alpha: 0.45);
+      break;
+    case 1: // samurai swords: long curved blade, gold tsuba
+      final len = 66.0 + i * 8;
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-2, -2.4, 18, 4.8), const Radius.circular(2)), fillP(0xFF1B1B26));
+      for (var k = 0; k < 4; k++) {
+        c.drawLine(Offset(1.0 + k * 4, -2.4), Offset(3.0 + k * 4, 2.4), strokeP(gold, 1));
+      }
+      c.drawCircle(const Offset(18, 0), 4.2, fillP(gold));
+      c.drawCircle(const Offset(18, 0), 2, fillP(0xFF1B1B26));
+      final blade = Path()
+        ..moveTo(20, -2)
+        ..quadraticBezierTo(20 + len * 0.55, -4.4, 20 + len, -0.6)
+        ..lineTo(20 + len - 4, 1.4)
+        ..quadraticBezierTo(20 + len * 0.55, -0.4, 20, 2)
+        ..close();
+      c.drawPath(blade, fillP(0xFFE8EEF4));
+      c.drawLine(Offset(24, -0.4), Offset(14 + len, -1.8), strokeP(w.color, 1.1));
+      if (i >= 1) glow(c, 20 + len * 0.6, -2, 6 + i * 2.0, w.color, alpha: 0.35);
+      break;
+    case 2: // ninja swords: short straight blade, square guard, cord tail
+      final nl = 40.0 + i * 5;
+      c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-4, -2, 14, 4), const Radius.circular(1.5)), fillP(dark));
+      c.drawLine(const Offset(-4, 0), Offset(-12, 5 + 2.0 * i), strokeP(w.color, 1.6));
+      c.drawRect(const Rect.fromLTWH(10, -5, 3, 10), fillP(0xFF3A3F4A));
+      c.drawRect(Rect.fromLTWH(13, -1.8, nl, 3.6), fillP(0xFFD8DCE8));
+      c.drawLine(Offset(14, 0), Offset(11 + nl, 0), strokeP(w.color, 1.2));
+      c.drawPath(
+          Path()
+            ..moveTo(13 + nl, -1.8)
+            ..lineTo(19 + nl, 0)
+            ..lineTo(13 + nl, 1.8)
+            ..close(),
+          fillP(0xFFD8DCE8));
+      if (i == 2) glow(c, 14 + nl, 0, 6, w.color, alpha: 0.4);
+      break;
+    case 3: // torches: wooden handle with a burning head
+      c.drawLine(const Offset(-2, 0), const Offset(44, 0), strokeP(wood, 4.4));
+      c.drawLine(const Offset(30, 0), const Offset(46, 0), strokeP(0xFF2A2A30, 5.6));
+      c.drawCircle(const Offset(46, 0), 5.2, fillP(0xFF3A2A22));
+      final f = 1.0 + i * 0.35;
+      glow(c, 52, 0, 12 * f, w.color, alpha: 0.55);
+      c.drawPath(
+          Path()
+            ..moveTo(46, -5)
+            ..quadraticBezierTo(60 * f, -6 * f, 62 * f, 0)
+            ..quadraticBezierTo(60 * f, 6 * f, 46, 5)
+            ..close(),
+          fillP(w.color));
+      c.drawPath(
+          Path()
+            ..moveTo(46, -3)
+            ..quadraticBezierTo(54 * f, -3.4, 56 * f, 0)
+            ..quadraticBezierTo(54 * f, 3.4, 46, 3)
+            ..close(),
+          fillP(0xFFFFE08A));
+      break;
+    default: // pitchforks: long handle, crossbar and three prongs
+      c.drawLine(const Offset(-8, 0), const Offset(72, 0), strokeP(wood, 3.6));
+      c.drawCircle(const Offset(-8, 0), 2.4, fillP(gold));
+      final m = i == 0 ? 0xFF9A9AA4 : (i == 1 ? 0xFFB8C0D0 : 0xFFFF7A5A);
+      c.drawLine(const Offset(72, -8), const Offset(72, 8), strokeP(m, 3));
+      for (final y in [-8.0, 0.0, 8.0]) {
+        c.drawLine(Offset(72, y), Offset(98 + i * 4, y), strokeP(m, 2.6));
+        c.drawPath(
+            Path()
+              ..moveTo(98 + i * 4, y - 2.2)
+              ..lineTo(106 + i * 4, y)
+              ..lineTo(98 + i * 4, y + 2.2)
+              ..close(),
+            fillP(m));
+      }
+      if (i == 2) glow(c, 98, 0, 14, w.color, alpha: 0.4);
+      break;
+  }
+}
+
+/// The floating metal mech the survivor flies in for 60 seconds (see core/mech_supply.dart). Drawn under the survivor, in player space.
+void drawMechSuit(Canvas c, {required double angle, required double t, required bool rocket, double fade = 1}) {
+  final main = rocket ? 0xFFFF8A4A : 0xFF9FE8FF;
+  final bob = math.sin(t * 3.2) * 2.2;
+  c.save();
+  // ground shadow (the mech hovers)
+  c.drawOval(Rect.fromCenter(center: const Offset(0, 22), width: 70, height: 26), fillP(0x33000000));
+  c.translate(0, -6 + bob);
+  // thruster glow underneath
+  glow(c, 0, 10, 30, main, alpha: 0.35 * fade);
+  for (final a in [0.0, kPi / 2, kPi, 3 * kPi / 2]) {
+    final px = math.cos(a + t * 5) * 30, py = math.sin(a + t * 5) * 20;
+    glow(c, px, py + 8, 6, 0xFFFFE08A, alpha: 0.55 * fade);
+  }
+  // hull: layered metallic discs
+  c.drawOval(Rect.fromCenter(center: const Offset(0, 6), width: 64, height: 40), fillP(0xFF3A3F4A));
+  c.drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 38), fillP(0xFF7A8294));
+  c.drawOval(Rect.fromCenter(center: const Offset(0, -2), width: 46, height: 28), fillP(0xFFB8C0D0));
+  c.drawOval(Rect.fromCenter(center: Offset.zero, width: 60, height: 38), strokeP(0xFF1B1F2E, 2));
+  c.drawArc(Rect.fromCenter(center: Offset.zero, width: 52, height: 32), -2.6, 1.4, false, strokeP(0x88FFFFFF, 2));
+  // pods that swing toward the aim direction
+  c.save();
+  c.rotate(angle);
+  for (final y in [-18.0, 18.0]) {
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(8, y - 5, 26, 10), const Radius.circular(3)), fillP(0xFF2A2F3A));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(8, y - 5, 26, 10), const Radius.circular(3)), strokeP(0xFF8A92A4, 1.2));
+    for (var k = 0; k < (rocket ? 3 : 4); k++) {
+      c.drawCircle(Offset(30 - k * 5.5, y), 1.9, fillP(main));
+    }
+  }
+  c.restore();
+  // cockpit ring and canopy glow
+  c.drawOval(Rect.fromCenter(center: const Offset(0, -1), width: 34, height: 24), strokeP(main, 2));
+  glow(c, 0, -1, 15, main, alpha: 0.3 * fade);
+  // spinning rotor blades
+  for (var k = 0; k < 3; k++) {
+    final a = t * 14 + k * kTau / 3;
+    c.drawLine(Offset(math.cos(a) * 8, -15 + math.sin(a) * 3), Offset(math.cos(a) * 26, -15 + math.sin(a) * 9), strokeP(0x55FFFFFF, 1.6));
+  }
   c.restore();
 }

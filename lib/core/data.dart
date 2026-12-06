@@ -1,5 +1,6 @@
 // All static game content. Pure Dart (no Flutter imports) so it can be unit tested headless.
 import 'round9_data.dart';
+import 'round11_data.dart';
 
 // ───────────────────────── Difficulty ─────────────────────────
 class DiffDef {
@@ -298,7 +299,7 @@ const List<WeaponDef> _kBaseWeapons = [
 const int kShotgunA = 30, kShotgunB = 31, kShotgunC = 32, kRiotWeapon = 33, kMechToxic = 34, kMechNapalm = 35, kTankCannon = 36;
 
 /// Every weapon: the original 37 followed by the 60 added in round 9 (see round9_data.dart).
-final List<WeaponDef> kWeapons = [..._kBaseWeapons, ...buildRound9Weapons()];
+final List<WeaponDef> kWeapons = [..._kBaseWeapons, ...buildRound9Weapons(), ...buildRound11Weapons()];
 
 /// Weapon indices CPU allies may carry, by avatar (first = preferred signature weapon).
 const Map<int, List<int>> _kBaseAllyPool = {
@@ -435,7 +436,7 @@ const List<AchDef> _baseAchievements = [
   AchDef('swordsman', 'Hundred Slashes', '刀', 'Defeat 100 zombies with melee weapons'),
   AchDef('horde1', 'Tide Breaker', '波', 'Survive a campaign horde'),
   AchDef('camp1', 'Road Opened', '道', 'Complete your first campaign'),
-  AchDef('camp_all', 'Blossom Legend', '伝', 'Complete all 7 campaigns'),
+  AchDef('camp_all', 'Blossom Legend', '伝', 'Complete all 14 campaigns'),
   AchDef('maps10', 'Wanderer', '旅', 'Unlock 10 maps'),
 ];
 
@@ -477,10 +478,16 @@ List<AchDef> _buildNewAchievements() {
   fam('runs', [25, 50, 100], ['Dedicated', 'Relentless', 'Centurion'], ['志', '倦', '百'], (n) => 'Complete $n runs');
   fam('honor_total', [500, 2000, 10000, 50000], ['Honorable', 'Esteemed', 'Revered', 'Daimyo of Honor'], ['誉', '尊', '崇', '大'], (n) => 'Earn ${_fmt(n)} honor in total');
   fam('stages_total', [5, 10, 20, 30], ['Road Walker', 'Trail Blazer', 'Pathfinder', 'Master of the Road'], ['歩', '拓', '導', '極'], (n) => 'Clear $n campaign stages in total');
-  for (var c = 0; c < 7; c++) {
-    const names = ['Blossom Road Victor', 'Moonshadow Victor', 'Snow Pilgrim Victor', 'Crimson Castle Victor', 'Harbor Victor', 'Yomi Gate Victor', 'Heaven Finale Victor'];
-    const kj = ['桜', '月', '雪', '紅', '潮', '黄', '天'];
-    const cn = ['The Blossom Road', 'Moonshadow Bamboo', 'Snow Lantern Pilgrimage', 'Crimson Castle', 'Tide-Song Harbor', 'Torii of Yomi', "Heaven's Cherry Finale"];
+  for (var c = 0; c < 14; c++) {
+    const names = [
+      'Blossom Road Victor', 'Moonshadow Victor', 'Snow Pilgrim Victor', 'Crimson Castle Victor', 'Harbor Victor', 'Yomi Gate Victor', 'Heaven Finale Victor',
+      'Maple Pass Victor', 'Hot Spring Victor', 'Battlefield Victor', 'Wisteria Victor', 'Tea Hills Victor', 'Zen Requiem Victor', 'Festival Victor'
+    ];
+    const kj = ['桜', '月', '雪', '紅', '潮', '黄', '天', '楓', '湯', '戦', '藤', '茶', '禅', '祭'];
+    const cn = [
+      'The Blossom Road', 'Moonshadow Bamboo', 'Snow Lantern Pilgrimage', 'Crimson Castle', 'Tide-Song Harbor', 'Torii of Yomi', "Heaven's Cherry Finale",
+      'Autumn Maple Pass', 'Hot Spring Mist', 'Ghost Battlefield', 'Wisteria Dreamway', 'Tea Hills Uprising', 'Zen Garden Requiem', 'Night Festival Inferno'
+    ];
     out.add(AchDef('camp_done_$c', names[c], kj[c], 'Complete the campaign "${cn[c]}"', kind: 'camp_done', n: c, d: c));
   }
   out.add(const AchDef('camp_ri', 'Shogun of Ri', '将', 'Complete a campaign on Ri difficulty', kind: 'camp_ri'));

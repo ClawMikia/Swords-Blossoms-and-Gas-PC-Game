@@ -127,6 +127,8 @@ class Bullet {
   int weaponId = -1;
   double homing = 0; // turn rate (rad/s) toward the locked zombie
   Zombie? lock;
+  // seek: flying mech missiles. They always re-lock the nearest zombie and fly over obstacles, so they never miss.
+  bool seek = false;
   Bullet(this.x, this.y, this.vx, this.vy, this.dmg, this.life, this.pierce, this.blast, this.hostile, this.style,
       this.color, this.size, this.crit, this.fromPlayer)
       : px = x,

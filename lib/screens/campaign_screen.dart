@@ -11,7 +11,7 @@ import '../ui/kit.dart';
 import 'game_screen.dart';
 import 'setup_screen.dart';
 
-/// Campaign mode: 7 campaigns of 4-6 huge stages each. Reach the safe room; the last stage is a 3-wave final stand.
+/// Campaign mode: 14 campaigns of 4-8 huge stages each. Reach the safe room; the last stage is a 3-wave final stand.
 class CampaignScreen extends StatefulWidget {
   const CampaignScreen({super.key});
   @override

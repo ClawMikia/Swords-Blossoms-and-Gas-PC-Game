@@ -160,6 +160,7 @@ class AboutScreen extends StatelessWidget {
         'Spec Ops game modes from some Call of Duty games',
         'Grand Theft Auto games',
         'Resident Evil 5',
+        'Devil May Cry 4',
       ], kanji: '源'),
     ]);
   }

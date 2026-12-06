@@ -8,6 +8,7 @@ import '../core/data.dart';
 import '../core/entities.dart';
 import '../core/game.dart';
 import '../core/round9_data.dart';
+import '../core/round11_data.dart';
 import '../render/minimap.dart';
 import '../render/sprites.dart';
 import '../ui/kit.dart';
@@ -75,6 +76,7 @@ class GameHud extends StatelessWidget {
                   onExpand: toggleMap)),
         if (!Platform.isAndroid)
           Positioned(right: 12, bottom: 12, child: _HintBox(wolf: g.isWolf, special: g.isSpecial ? g.cfg.special : -1, sentries: g.sentryEnabled)),
+        if (g.mechT > 0) Positioned(top: 62, left: 0, right: 0, child: IgnorePointer(child: Center(child: _MechBar(g: g)))),
         Positioned(right: 12, top: 118, child: _Toasts(g: g)),
         if (g.isSpecial) Positioned.fill(child: SpecialHud(g: g, screen: screen, zoom: zoom)),
         if (g.bannerT > 0) Positioned.fill(child: IgnorePointer(child: _WaveBanner(g: g))),
@@ -686,7 +688,7 @@ class _ShopOverlay extends StatelessWidget {
   static final ScrollController _wScroll = ScrollController();
   static final ScrollController _sScroll = ScrollController();
   static int _lastW = -2, _lastS = -2;
-  static const List<String> _supplyGroups = ['Core', 'Player', 'Weapon class', 'Allies', 'Sentries (Survival)', 'Utility', 'Castle'];
+  static const List<String> _supplyGroups = ['Core', 'Player', 'Weapon class', 'Allies', 'Sentries (Survival)', 'Utility', 'Castle', 'Sky Mechs (endless modes, 60 s)'];
 
   Widget _groupTitle(String t) => Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 2),
@@ -701,6 +703,11 @@ class _ShopOverlay extends StatelessWidget {
     if (wi == kToxicStart) return 'Stronger toxic sprays';
     if (wi == kFlameStart) return 'Stronger flamethrowers';
     if (wi == kGatlingStart) return 'Gatling guns';
+    if (wi == kNunchakuStart) return 'Nunchaku (heavy melee)';
+    if (wi == kSamuraiStart) return 'Samurai swords';
+    if (wi == kNinjaStart) return 'Ninja swords';
+    if (wi == kTorchStart) return 'Burning torches';
+    if (wi == kPitchforkStart) return 'Pitchforks';
     return null;
   }
 
@@ -939,7 +946,7 @@ class _ShopOverlay extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${it.name}  Lv $times/${it.max}', style: jp(15, color: Pal.paper)),
+              Text(it.cat == 7 ? '${it.name}  ×$times used' : '${it.name}  Lv $times/${it.max}', style: jp(15, color: Pal.paper)),
               Text(it.desc, style: jp(11, color: Pal.sakuraPale, weight: FontWeight.w500)),
             ]),
           ),
@@ -1395,5 +1402,33 @@ class _SentryBar extends StatelessWidget {
         _btn(repairCost > 0 ? 'REPAIR\n$repairCost coins' : 'REPAIR', repairCost > 0 ? const Color(0xFF9CFFB0) : Pal.goldDim, () => g.sentryRepair(g.sentrySel)),
       ]),
     ]);
+  }
+}
+
+/// Flight time and salvo readiness of the Sky Mech supply.
+class _MechBar extends StatelessWidget {
+  final Game g;
+  const _MechBar({required this.g});
+  @override
+  Widget build(BuildContext context) {
+    final rocket = g.mechKind == 1;
+    final ready = g.mechCd <= 0;
+    final col = rocket ? const Color(0xFFFF9A5A) : const Color(0xFF9FE8FF);
+    return Container(
+      width: 320,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: const Color(0xAA0A0508), borderRadius: BorderRadius.circular(8), border: Border.all(color: col, width: 1.5)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Text(rocket ? '翔 Rocket Mech' : '空 Missile Mech', style: jp(13, color: col)),
+          const Spacer(),
+          Text('${g.mechT.ceil()}s', style: jp(15, color: g.mechT < 10 ? const Color(0xFFFF8A8A) : Pal.gold)),
+        ]),
+        const SizedBox(height: 3),
+        ClipRRect(borderRadius: BorderRadius.circular(3), child: LinearProgressIndicator(value: (g.mechT / kMechSeconds).clamp(0.0, 1.0).toDouble(), minHeight: 6, backgroundColor: const Color(0x55000000), color: col)),
+        const SizedBox(height: 3),
+        Text(ready ? 'FIRE: ${rocket ? '15 homing rockets' : '20 homing missiles'} ready' : 'Reloading…  ${g.mechCd.toStringAsFixed(1)}s', style: jp(11, color: ready ? Pal.jade : Pal.paper, weight: FontWeight.w500)),
+      ]),
+    );
   }
 }

@@ -203,6 +203,7 @@ class GamePainter extends CustomPainter {
     if (!hideBodies) {
       canvas.save();
       canvas.translate(p.x, p.y);
+      if (g.mechT > 0) drawMechSuit(canvas, angle: p.face, t: g.clock, rocket: g.mechKind == 1, fade: g.mechT < 5 ? (g.clock * 8 % 1.0 < 0.5 ? 1.0 : 0.4) : 1.0);
       drawAvatar(canvas, p.def,
           angle: p.face, walk: p.walkT, weapon: p.weaponId, flash: p.hitFlash, shield: p.shieldT > 0, swing: p.swingT / 0.22, swingDir: p.swingDir);
       canvas.restore();

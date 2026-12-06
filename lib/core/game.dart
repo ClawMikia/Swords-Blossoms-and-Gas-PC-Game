@@ -7,6 +7,7 @@ import 'dojo_extra.dart';
 import 'quests.dart';
 import 'autoplay.dart';
 import 'round9_data.dart';
+import 'round11_data.dart';
 import 'special_data.dart';
 import 'special2_data.dart';
 import 'entities.dart';
@@ -23,6 +24,7 @@ part 'round9.dart';
 part 'special.dart';
 part 'special2.dart';
 part 'castle.dart';
+part 'mech_supply.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
@@ -105,6 +107,9 @@ class Game {
   double allyHpMul = 1, allyRegen = 0.6;
   int bossKillsRun = 0, shopCursor = 0, _slashLeft = 0;
   bool allyFellThisStage = false;
+  // Sky Mech supply (see mech_supply.dart): seconds of flight left, salvo cooldown, 0 = missile mech / 1 = rocket mech
+  double mechT = 0, mechCd = 0;
+  int mechKind = 0, mechSalvos = 0;
   double _achT = 0, _slashT = 0;
   RunSummary? summary;
   // banner shown by the HUD
@@ -143,7 +148,7 @@ class Game {
   WolfModeDef? get wolfDef => isWolf ? kWolfModes[cfg.wolf] : null;
   List<ShopItem> get shopItems => [
         for (final s in kAllShopItems)
-          if (!(s.cat == 6 && !(isSpecial && sp?.kind == 9)) && !(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled) && !(s.id == 's_offering' && isSpecial && sp?.kind == 8 && !mechaOnFoot)) s
+          if (!(s.cat == 6 && !(isSpecial && sp?.kind == 9)) && !(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled) && !(s.id == 's_offering' && isSpecial && sp?.kind == 8 && !mechaOnFoot) && !(s.cat == 7 && !mechSupplyAllowed)) s
       ];
   bool get finalStand => isCampaign && isFinalStage(cfg.campaign, cfg.stage);
   CampaignDef? get campDef => isCampaign ? kCampaigns[cfg.campaign] : null;
@@ -1058,6 +1063,7 @@ class Game {
   int priceOf(String id) {
     for (final s in kAllShopItems) {
       if (s.id == id) {
+        if (s.cat == 7) return s.cost; // mechs always cost 6500: reusable, no price creep, no discounts
         // 50 levels per supply: each purchase is one level and the next level costs +10% of the base price more
         final disc = math.min(0.6, fxv('discount'));
         return math.max(1, (s.cost * (1 + 0.10 * (bought[id] ?? 0)) * (1 - disc)).round());
@@ -1075,6 +1081,7 @@ class Game {
     if (item.max > 0 && (bought[id] ?? 0) >= item.max) return false;
     if (coins < priceOf(id)) return false;
     if (id.startsWith('c_') && !castleCanBuy(id)) return false;
+    if (item.cat == 7 && (!mechSupplyAllowed || mechT > 0)) return false; // one mech at a time
     if (id == 'heal' && player.hp >= player.maxHp - 0.5) return false;
     if (id == 'revive' && !allies.any((a) => a.downed)) return false;
     if (id == 'repair' && !wolfCanRepair) return false;
@@ -1123,6 +1130,12 @@ class Game {
           a.maxHp *= 1.2;
           if (!a.downed) a.hp = math.min(a.maxHp, a.hp + a.maxHp * 0.2);
         }
+        break;
+      case kMechMissileId:
+        _activateMech(0);
+        break;
+      case kMechRocketId:
+        _activateMech(1);
         break;
       default:
         for (final it in kAllShopItems) {
@@ -1402,6 +1415,7 @@ class Game {
       if (phase != Phase.playing) return;
     }
     _updateArsenal(dt);
+    _updateSkyMech(dt);
     _updateWaveSpawns(dt);
     _updatePack();
     _updatePlayer(dt);
@@ -1610,7 +1624,9 @@ class Game {
     } else {
       p.spin = math.max(0, p.spin - dt / 1.3);
     }
-    if (w.special == 1) {
+    if (mechT > 0) {
+      if (input.fire && mechCd <= 0 && !p.downed) _mechFire(p);
+    } else if (w.special == 1) {
       _updateIaido(dt, w, dmgScale);
     } else if (input.fire && !p.blocking && p.fireCd <= 0 && p.reloadT <= 0 && (w.special != 5 || p.spin >= 0.3)) {
       if (!w.infiniteAmmo && (p.mag[p.weaponId] ?? 0) <= 0) {
@@ -1734,7 +1750,7 @@ class Game {
       {required bool player, required double dmgScale, int pierceBonus = 0, double crit = 0, double? tx, double? ty, int wid = -1}) {
     if (w.isMelee) {
       f.swingDir = -f.swingDir;
-      _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.knock > 0 ? w.knock : (w.damage > 100 ? 330 : 170), color: w.color, special: w.special);
+      _meleeSwing(f, w.reach, w.arc, w.damage * dmgScale, ang, crit, player, knock: w.knock > 0 ? w.knock : (w.damage > 100 ? 330 : 170), color: w.color, special: w.special, burn: w.burn * (player ? 1 + fxv('fl_burn') : 1.0));
       return;
     }
     if (w.special == 6) {
@@ -1798,7 +1814,7 @@ class Game {
 
   /// Melee arc attack: damages every zombie inside the cone, knocks them back and swats away spit.
   int _meleeSwing(Fighter f, double reach, double arc, double dmg, double ang, double crit, bool player,
-      {double knock = 200, int color = 0xFFE8EEF4, int special = 0}) {
+      {double knock = 200, int color = 0xFFE8EEF4, int special = 0, double burn = 0}) {
     f.swingT = 0.22;
     particles.slash(f.x, f.y, ang, reach, color);
     _sfx('shoot_melee', x: f.x, y: f.y, gap: 0.05, vol: player ? 1 : 0.6);
@@ -1838,6 +1854,13 @@ class Game {
             save.backstabs++;
             needsSave = true;
             if (save.backstabs >= 25) _ach('wolf_stab25');
+          }
+          if (!z.dead && burn > 0) {
+            // torches: every hit sets the zombie ablaze
+            z.burnT = math.max(z.burnT, 3.0);
+            z.burnDps = math.max(z.burnDps, burn);
+            z.awake = true;
+            if (rng.nextDouble() < 0.5) particles.fire(z.x, z.y, spread: 8);
           }
           if (!z.dead) {
             if (special == 3) z.stunT = math.max(z.stunT, z.d.boss ? 0.35 : 1.1);
@@ -1942,7 +1965,11 @@ class Game {
         }
         continue;
       }
-      if (b.homing > 0) _steerHoming(b, dt);
+      if (b.seek) {
+        _steerSeek(b, dt);
+      } else if (b.homing > 0) {
+        _steerHoming(b, dt);
+      }
       if (b.accel > 0) {
         final sp0 = math.sqrt(b.vx * b.vx + b.vy * b.vy);
         if (sp0 < b.maxSpeed) {
@@ -1957,7 +1984,7 @@ class Game {
       for (var s = 0; s < steps && !dead; s++) {
         b.x += sdx;
         b.y += sdy;
-        final h = world.hitStatic(b.x, b.y);
+        final h = b.seek ? -1 : world.hitStatic(b.x, b.y); // mech projectiles fly over everything
         if (h != -1) {
           if (b.hostile) {
             _spawnCloud(b.x, b.y, b.dmg);
@@ -3175,7 +3202,7 @@ class Game {
   /// A weapon crate with a full inventory opens the swap prompt instead of being picked up.
   bool _collect(Pickup k) {
     if (k.kind == 6 && player.weapons.length >= kMaxWeapons) {
-      final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i) && weaponAllowed(i)) i];
+      final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i) && weaponAllowed(i) && i < kRound11Start) i]; // heavy melee weapons are sold in the shop only
       if (missing.isNotEmpty) {
         swapWeapon = missing[rng.nextInt(missing.length)];
         swapPick = k;
@@ -3236,7 +3263,7 @@ class Game {
         _explode(p.x, p.y, 280, zDmg: 200 + scaleWave * 30.0, sDmg: 0);
         break;
       case 6:
-        final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i) && weaponAllowed(i)) i];
+        final missing = [for (var i = 0; i < kWeapons.length; i++) if (!ownsWeapon(i) && weaponAllowed(i) && i < kRound11Start) i]; // heavy melee weapons are sold in the shop only
         if (ownsLimited && rng.nextDouble() < 0.3) {
           _collectAmmoBox();
         } else if (missing.isEmpty) {

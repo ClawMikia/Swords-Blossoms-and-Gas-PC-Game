@@ -4,6 +4,7 @@ import 'package:swords_blossoms_gas/core/data.dart';
 import 'package:swords_blossoms_gas/core/entities.dart';
 import 'package:swords_blossoms_gas/core/game.dart';
 import 'package:swords_blossoms_gas/core/round9_data.dart';
+import 'package:swords_blossoms_gas/core/round11_data.dart';
 import 'package:swords_blossoms_gas/core/save.dart';
 
 void main() {
@@ -12,7 +13,7 @@ void main() {
     expect(buildRound9Shop().length, equals(40));
     expect(kShopItems.length, equals(48));
     expect(kShopItems.every((s) => s.max == 50), isTrue); // every supply, old and new, has 50 levels
-    expect(kWeapons.length, equals(kRound9End));
+    expect(kWeapons.length, equals(kRound11End));
     expect(kLmgStart - kMgStart, equals(20));
     expect(kHmgStart - kLmgStart, equals(10));
     expect(kToxicStart - kHmgStart, equals(10));

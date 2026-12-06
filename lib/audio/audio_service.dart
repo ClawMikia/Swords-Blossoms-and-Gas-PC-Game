@@ -56,6 +56,9 @@ const Map<String, _FileSfx> _baseFileMap = {
   'shoot_rocket': _FileSfx(_boom, 0.6, 1.15),
   'shoot_melee': _FileSfx(['melee_1', 'melee_2', 'melee_3', 'melee_4'], 0.9, 1.0),
   'explosion': _FileSfx(_boom, 1.0, 1.0),
+  // Sky Mechs (round 11): one volley recording each, made from scratch (20 missiles / 15 rockets)
+  'shoot_mechmissile': _FileSfx(['mech_missile_volley'], 1.0, 1.0),
+  'shoot_mechrocket': _FileSfx(['mech_rocket_volley'], 1.0, 1.0),
   // campaign horde alert: samurai slash (reuses the melee slash recordings)
   'horde_slash': _FileSfx(['melee_1', 'melee_2', 'melee_3', 'melee_4'], 1.0, 0.92),
 };
@@ -140,7 +143,7 @@ class AudioService {
       final have = <String, String>{};
       final sdir = Directory('${dir.path}${Platform.pathSeparator}files');
       await sdir.create(recursive: true);
-      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'shotgun_new_1', 'shotgun_new_2', 'shotgun_new_3', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun', ..._round10Sounds}) {
+      for (final f in {..._pistol, ..._mg, ..._boom, 'shotgun_1', 'shotgun_2', 'shotgun_new_1', 'shotgun_new_2', 'shotgun_new_3', 'flamethrower_1', 'flamethrower_2', 'melee_1', 'melee_2', 'melee_3', 'melee_4', 'm60', 'minigun', 'mech_missile_volley', 'mech_rocket_volley', ..._round10Sounds}) {
         try {
           final bytes = await rootBundle.load('assets/sounds/$f.${_extOf(f)}');
           final file = File('${sdir.path}${Platform.pathSeparator}$f.${_extOf(f)}');

@@ -74,7 +74,7 @@ void main() {
   });
 
   test('30 weapons: every weapon fires headless without errors', () {
-    expect(kWeapons.length, equals(103)); // 37 + 60 added in round 9 + 6 gatlings in round 10
+    expect(kWeapons.length, equals(118)); // 37 + 60 added in round 9 + 6 gatlings in round 10 + 15 heavy melee weapons in round 11
     for (var wi = 0; wi < kWeapons.length; wi++) {
       final g = Game(const GameConfig(1, 0, 0), SaveData(), seed: 40 + wi);
       g.player.weapons
@@ -96,10 +96,10 @@ void main() {
     }
   });
 
-  test('7 campaigns, 4-6 stages each, every stage map is solvable', () {
-    expect(kCampaigns.length, equals(7));
+  test('14 campaigns, 4-8 stages each, every stage map is solvable', () {
+    expect(kCampaigns.length, equals(14));
     for (var c = 0; c < kCampaigns.length; c++) {
-      expect(kCampaigns[c].stageCount >= 4 && kCampaigns[c].stageCount <= 6, isTrue);
+      expect(kCampaigns[c].stageCount >= 4 && kCampaigns[c].stageCount <= 8, isTrue);
       for (var s = 0; s < kCampaigns[c].stageCount; s++) {
         final w = World(stageMap(c, s));
         expect(w.w, equals(9000.0));
