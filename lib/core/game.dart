@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'campaign.dart';
+import 'castle_data.dart';
 import 'data.dart';
 import 'dojo_extra.dart';
 import 'quests.dart';
@@ -21,6 +22,7 @@ part 'net_game.dart';
 part 'round9.dart';
 part 'special.dart';
 part 'special2.dart';
+part 'castle.dart';
 
 enum Phase { playing, levelUp, shop, paused, gameOver, stageClear, victory }
 
@@ -140,8 +142,8 @@ class Game {
   WolfState? wolf;
   WolfModeDef? get wolfDef => isWolf ? kWolfModes[cfg.wolf] : null;
   List<ShopItem> get shopItems => [
-        for (final s in kShopItems)
-          if (!(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled) && !(s.id == 's_offering' && isSpecial && sp?.kind == 8)) s
+        for (final s in kAllShopItems)
+          if (!(s.cat == 6 && !(isSpecial && sp?.kind == 9)) && !(isWolf && kAllyShopIds.contains(s.id)) && !(s.id == 'repair' && !(isWolf && (wolf?.def.kind == WolfKind.dojo || wolf?.def.kind == WolfKind.flags))) && !(kSentrySupplyIds.contains(s.id) && !sentryEnabled) && !(s.id == 's_offering' && isSpecial && sp?.kind == 8 && !mechaOnFoot)) s
       ];
   bool get finalStand => isCampaign && isFinalStage(cfg.campaign, cfg.stage);
   CampaignDef? get campDef => isCampaign ? kCampaigns[cfg.campaign] : null;
@@ -171,7 +173,7 @@ class Game {
     _applyDojoExtra(p);
     _qBaseRevives = save.revives;
     _qBaseHordes = save.hordes;
-    if (isSpecial) sp = SpecialState(cfg.special, airCpu: cfg.airCpu, loadout: cfg.loadout);
+    if (isSpecial) sp = SpecialState(cfg.special, airCpu: cfg.airCpu, loadout: cfg.special == 8 ? mechaLoadoutFor(cfg.smap, cfg.loadout) : cfg.loadout, smap: cfg.smap);
     p.weapons.add(0);
     if (a.startWeapon != 0) p.weapons.add(a.startWeapon);
     p.cur = p.weapons.length - 1;
@@ -545,7 +547,7 @@ class Game {
       sx = x;
       sy = y;
     } else {
-      final pt = world.randomFreePoint(rng, px: player.x, py: player.y, minDist: 650, maxDist: 1500, r: d.radius);
+      final pt = isSpecial && sp?.kind == 9 ? _castleSpawnPoint(d.radius) : world.randomFreePoint(rng, px: player.x, py: player.y, minDist: 650, maxDist: 1500, r: d.radius);
       sx = pt.$1;
       sy = pt.$2;
     }
@@ -904,6 +906,7 @@ class Game {
 
   void _waveClear() {
     if (isWolf && _wolfWaveCleared()) return;
+    if (isSpecial && sp?.kind == 9 && _castleWaveCleared()) return;
     if (finalStand && wave >= 3) {
       _stageComplete();
       return;
@@ -917,7 +920,7 @@ class Game {
     if (!damagedThisWave && wave >= 15) _ach('untouched_wave_15');
     player.hp = math.min(player.maxHp, player.hp + player.maxHp * 0.25);
     for (final a in allies) {
-      if (!a.downed) a.hp = math.min(a.maxHp, a.hp + a.maxHp * 0.35);
+      if (!a.downed && !(isSpecial && sp?.kind == 9 && identical(a, sp!.tankAlly))) a.hp = math.min(a.maxHp, a.hp + a.maxHp * 0.35); // the castle is repaired in the supply cache
     }
     bullets.clear();
     clouds.clear();
@@ -1053,7 +1056,7 @@ class Game {
 
   // ───────────────────────── shop ─────────────────────────
   int priceOf(String id) {
-    for (final s in kShopItems) {
+    for (final s in kAllShopItems) {
       if (s.id == id) {
         // 50 levels per supply: each purchase is one level and the next level costs +10% of the base price more
         final disc = math.min(0.6, fxv('discount'));
@@ -1065,12 +1068,13 @@ class Game {
 
   bool canBuy(String id) {
     ShopItem? item;
-    for (final s in kShopItems) {
+    for (final s in kAllShopItems) {
       if (s.id == id) item = s;
     }
     if (item == null) return false;
     if (item.max > 0 && (bought[id] ?? 0) >= item.max) return false;
     if (coins < priceOf(id)) return false;
+    if (id.startsWith('c_') && !castleCanBuy(id)) return false;
     if (id == 'heal' && player.hp >= player.maxHp - 0.5) return false;
     if (id == 'revive' && !allies.any((a) => a.downed)) return false;
     if (id == 'repair' && !wolfCanRepair) return false;
@@ -1115,14 +1119,17 @@ class Game {
       case 'allyhp':
         allyHpMul *= 1.2;
         for (final a in allies) {
+          if (isSpecial && sp?.kind == 9 && identical(a, sp!.tankAlly)) continue; // the castle has its own supplies
           a.maxHp *= 1.2;
           if (!a.downed) a.hp = math.min(a.maxHp, a.hp + a.maxHp * 0.2);
         }
         break;
       default:
-        for (final it in kShopItems) {
+        for (final it in kAllShopItems) {
           if (it.id != id) continue;
-          if (it.fx.startsWith('special=')) {
+          if (it.fx.startsWith('special=castle_')) {
+            _applyCastleSupply(it.fx.substring(8));
+          } else if (it.fx.startsWith('special=')) {
             _applySpecialSupply(it.fx.substring(8));
           } else {
             applyFx(it.fx);
@@ -1546,7 +1553,7 @@ class Game {
 
     if (input.dashPressed) {
       input.dashPressed = false;
-      if (p.dashCd <= 0 && !(isSpecial && this.sp!.kind >= 4)) {
+      if (p.dashCd <= 0 && !dashBlocked) {
         p.dashT = 0.18;
         p.dashCd = (p.weapon.special == 2 ? 0.85 : 1.3) * dashCdMul;
         p.iframes = 0.25;
@@ -2243,6 +2250,8 @@ class Game {
         return;
       }
       if (k == 3 && f is Ally) dmg *= 0.4; // allies hold their riot shields up
+      if (k == 8) dmg *= this.sp!.mechaDmgMul; // the small survivor maps are gentler
+      if (k == 9 && f is Ally && identical(f, this.sp!.tankAlly)) dmg *= 1 - this.sp!.castleDmgRed; // thicker battlements
       if (k == 7 && f is Ally && identical(f, this.sp!.tankAlly)) dmg *= 1 - kTanks[this.sp!.loadout.clamp(0, kTanks.length - 1).toInt()].armor;
     }
     if (f is Ally && f.shieldT > 0) return;
@@ -2491,6 +2500,13 @@ class Game {
         tgt = sn;
       }
     }
+    if (isSpecial && this.sp!.kind == 9) {
+      final ct = _castleTargetFor(tgt, best);
+      if (ct != null) {
+        tgt = ct;
+        best = dist2(z.x, z.y, ct.x, ct.y);
+      }
+    }
     if (isWolf && _wolfZombieHook(z, dt)) return;
     if (z.markGroup != 0) {
       final mt = _markedTarget(z);
@@ -2517,6 +2533,7 @@ class Game {
     if (z.losT <= 0) {
       z.losT = 0.25 + rng.nextDouble() * 0.15;
       z.hasLos = dist < 900 ? !world.segmentBlocked(z.x, z.y, tx, ty) : false;
+      if (isSpecial && this.sp!.kind == 9 && identical(tgt, this.sp!.tankAlly)) z.hasLos = true; // walk straight at the castle walls
     }
     var mvAng = dir;
     if (!z.hasLos) {
@@ -2932,7 +2949,7 @@ class Game {
     _assignRevivers();
     for (var i = 0; i < allies.length; i++) {
       final a = allies[i];
-      if (isSpecial && this.sp!.kind == 7 && identical(a, this.sp!.tankAlly)) continue; // the escorted tank drives itself
+      if (isSpecial && (this.sp!.kind == 7 || this.sp!.kind == 9) && identical(a, this.sp!.tankAlly)) continue; // the escorted tank drives itself, the castle stands still
       if (a.rin != null) {
         _updateRemoteAlly(a, dt);
         continue;

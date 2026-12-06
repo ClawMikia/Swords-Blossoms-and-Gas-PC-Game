@@ -2,7 +2,7 @@
 // Pure Dart (no Flutter imports).
 import 'data.dart';
 
-enum SpecialKind { siege, turret, air, riot, road, mech, tank, escort, mecha }
+enum SpecialKind { siege, turret, air, riot, road, mech, tank, escort, mecha, castle }
 
 class SpecialModeDef {
   final SpecialKind kind;
@@ -104,6 +104,17 @@ const List<SpecialModeDef> kSpecialModes = [
           'Choose your loadout: fight on foot as a survivor, or pilot a combat mech. No endless waves — defeat the mecha to win.',
       false,
       500),
+  SpecialModeDef(
+      SpecialKind.castle,
+      'castle',
+      'Castle Defense',
+      '城',
+      'Hold a great castle against the horde, with towers, walls and a supply cache.',
+      'A huge castle stands at the center of the map and the dead come for it. Survivors defend it with their own weapons and the castle towers; between waves you spend coins at the supply cache '
+          'on castle repairs, thicker walls and stronger towers. Three types: 20-wave defense (10 castles), endless defense (5 castles) and endless defense in combat mechs (1 colossal castle). '
+          'If the castle falls the mission is lost.',
+      true,
+      420),
 ];
 
 // ───────────────────────── maps ─────────────────────────
@@ -172,6 +183,27 @@ const List<List<_SM>> _specialSeeds = [
     ('Abyssal Throne', '深淵玉座', 8, 0xFF20143A, 0xFF160E2C, 0xFFB06AFF, 0xFFE0C8FF, 0.85, 19, 10800, 7200),
     ('Orbital Dockyard', '軌道造船所', 8, 0xFF2A3448, 0xFF202A3C, 0xFF4AA8FF, 0xFFCCE4FF, 0.55, 15, 10400, 7000),
     ('Maneki Shrine Courtyard', '招き猫の境内', 6, 0xFFD8C0B0, 0xFFCAB2A2, 0xFFFFC857, 0xFFFFC2D1, 0.2, 17, 10400, 7000),
+    ('Rusted Harbor Pit', '錆港の穴', 7, 0xFF5A4A40, 0xFF4C3E36, 0xFFFF8A3A, 0xFFFFC2D1, 0.3, 10, 3800, 2900),
+    ('Lantern Web Hall', '灯網の間', 8, 0xFF2E2438, 0xFF241C2E, 0xFFFFB84A, 0xFFFFD0A0, 0.65, 14, 4000, 3000),
+    ('Collapsed Mine Pit', '崩坑', 7, 0xFF584C3C, 0xFF4A3F32, 0xFFFFD35A, 0xFFFFC2D1, 0.35, 6, 3600, 3200),
+  ],
+  [
+    ('Heron Meadow', '白鷺の野', 0, 0xFF6E9A58, 0xFF628C4E, 0xFFFFD35A, 0xFFFFC2D1, 0.0, 16, 6400, 5200),
+    ('Crow Moat Plain', '烏の濠原', 7, 0xFF5E5A4C, 0xFF524E42, 0xFFE0402A, 0xFFFFC2D1, 0.35, 6, 6400, 5200),
+    ('Frost Keep Field', '氷雪の野', 3, 0xFFB8D8EE, 0xFFA8CCE4, 0xFF6AE0FF, 0xFFE8F8FF, 0.2, 17, 6400, 5200),
+    ('Dune Basin', '砂丘の盆地', 6, 0xFFD6C18A, 0xFFC8B37C, 0xFF3A8AD0, 0xFFFFE0A0, 0.0, 17, 6600, 5200),
+    ('Mountain Shelf', '山棚', 7, 0xFF6A5A44, 0xFF5C4D3A, 0xFFE8D4A8, 0xFFFFC2D1, 0.15, 6, 6600, 5400),
+    ('Lakeside Shallows', '湖畔の浅瀬', 0, 0xFF5E8A74, 0xFF52806A, 0xFF6AC8FF, 0xFFDDEEFF, 0.1, 15, 6600, 5400),
+    ('Bamboo Stockade Grove', '竹林の砦', 0, 0xFF5A8C48, 0xFF4E803E, 0xFF9AE04A, 0xFFD8FFB0, 0.1, 16, 6600, 5400),
+    ('Ash Forge Plain', '灰の鍛冶原', 8, 0xFF3A1A12, 0xFF2A100C, 0xFFFF6A1A, 0xFFFFB060, 0.75, 19, 6800, 5600),
+    ('Imperial Gardens', '皇城の庭', 0, 0xFF6A9A5E, 0xFF5E8C52, 0xFFFFC857, 0xFFFFC2D1, 0.05, 16, 6800, 5600),
+    ('Star Fort Glacis', '星塞の斜堤', 7, 0xFF72757E, 0xFF666972, 0xFFB0FF4A, 0xFFFFC2D1, 0.2, 12, 6800, 5600),
+    ('Sakura Hill', '桜丘', 0, 0xFF86A862, 0xFF7A9C58, 0xFFFF9AC0, 0xFFFFC2D1, 0.0, 16, 7000, 5600),
+    ('Iron Bastion Yard', '鉄壁の庭', 1, 0xFF70727A, 0xFF646670, 0xFFFFC04A, 0xFFFFC2D1, 0.25, 10, 7000, 5800),
+    ('Moonlit Terrace', '月夜の段丘', 8, 0xFF20284A, 0xFF181E3C, 0xFFB0C8FF, 0xFFE0E8FF, 0.8, 19, 7200, 5800),
+    ('Swamp Ruin Bog', '沼の廃砦', 5, 0xFF4A6A44, 0xFF3E5E3A, 0xFF8AE04A, 0xFFD8FFD0, 0.45, 17, 7200, 5800),
+    ('Storm Cliff Top', '嵐崖', 7, 0xFF424A5C, 0xFF384050, 0xFFFFE04A, 0xFFFFF4B0, 0.5, 6, 7400, 6000),
+    ('Grand Shogun Plateau', '大将軍の高原', 6, 0xFFC8AE78, 0xFFBA9E6C, 0xFFFFC857, 0xFFFFE0A0, 0.15, 16, 9600, 8000),
   ],
 ];
 
@@ -181,7 +213,7 @@ List<List<MapDef>> _buildSpecialMaps() {
     final row = <MapDef>[];
     for (var v = 0; v < _specialSeeds[m].length; v++) {
       final s = _specialSeeds[m][v];
-      final i = m * 4 + v;
+      final i = m == 9 ? 60 + v : m * 4 + v;
       // crates, barrels and boulders (city clutter) plus two gas-urn designs at the end
       final objs = <int>[12 + (i % 4), 8 + ((i + 1) % 4), 20 + (i % 4), 12 + ((i + 2) % 4), 8 + ((i + 3) % 4), 24 + (i % 4), 36 + (i % 4), 36 + ((i + 2) % 4)];
       row.add(MapDef(200 + i, s.$1, s.$2, s.$3, s.$4, s.$5, s.$6, s.$7, s.$8, s.$9, 40 + i, 9000 + i * 173, 0, s.$10, s.$11, objs));

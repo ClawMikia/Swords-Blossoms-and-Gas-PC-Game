@@ -552,8 +552,8 @@ Map<String, Uint8List> _buildSfx(_S s) {
 }
 
 Uint8List _music(_S s, int kind) {
-  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0, 96.0, 88.0][kind];
-  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 48][kind];
+  final bpm = [72.0, 132.0, 150.0, 108.0, 168.0, 140.0, 124.0, 156.0, 100.0, 172.0, 130.0, 92.0, 96.0, 88.0, 104.0][kind];
+  final beats = [16, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 48, 64][kind];
   final spb = 60.0 / bpm;
   final total = beats * spb;
   final b = _Buf((total * kRate).round(), wrap: true);
@@ -848,6 +848,54 @@ Uint8List _music(_S s, int kind) {
       s.sweep(b, t0, spb * 9, [55.0, 52.0, 49.0, 55.0, 46.0][p], [56.0, 53.0, 50.0, 56.0, 47.0][p], 0.18, decay: 0.12, wave: 1, vib: 0.03);
     }
     s.gong(b, 0, 0.6, base: 41.2, dur: 5.0);
+  } else if (kind == 14) {
+    // Castle Defense: epic medieval war march in D minor. Marching drums, snare rolls, brass fanfare, deep drone, horns and a tolling bell.
+    const roots = [73.42, 58.27, 65.41, 55.0]; // D, Bb, C, A (one chord per bar)
+    const brass = [
+      [293.66, 293.66, 349.23, 440.0],
+      [466.16, 440.0, 349.23, 293.66],
+      [261.63, 329.63, 392.0, 523.25],
+      [440.0, 392.0, 329.63, 261.63],
+    ];
+    const answer = [
+      [587.33, 523.25, 440.0, 349.23],
+      [466.16, 587.33, 466.16, 349.23],
+      [523.25, 440.0, 392.0, 329.63],
+      [440.0, 523.25, 659.25, 440.0],
+    ];
+    for (var i = 0; i < beats; i++) {
+      final t = i * spb;
+      final bar = i ~/ 4, beat = i % 4;
+      final ch = bar % 4;
+      // war drums: heavy on 1 and 3, rim and snare on 2 and 4, a roll to close every fourth bar
+      if (beat == 0) s.taiko(b, t, 1.25, pitch: 0.55);
+      if (beat == 2) s.taiko(b, t, 0.95, pitch: 0.62);
+      if (beat == 1 || beat == 3) {
+        s.burst(b, t, 0.13, 0.42, decay: 24, smooth: 0.3);
+        s.taiko(b, t, 0.3, pitch: 1.5);
+      }
+      if (bar % 4 == 3 && beat == 3) {
+        for (var r = 1; r < 4; r++) {
+          s.burst(b, t + spb * r / 4, 0.09, 0.3 + 0.05 * r, decay: 30, smooth: 0.3);
+        }
+      }
+      s.tick(b, t + spb * 0.5, 0.16, freq: 3400, k: 110);
+      // marching bass
+      if (beat % 2 == 0) s.pluck(b, t, roots[ch] * 2, 0.5, 0.55, decay: 0.994, bright: 0.4);
+      // brass fanfare: bars 0-7 state the call, bars 8-15 answer it an octave higher
+      final phrase = (bar ~/ 4) % 2 == 0 ? brass[ch] : answer[ch];
+      final f = phrase[beat];
+      final long = beat == 3 && ch % 2 == 1;
+      s.sweep(b, t, long ? spb * 1.8 : spb * 0.92, f, f * 1.003, 0.2, decay: 0.7, wave: 1, vib: 0.014);
+      s.sweep(b, t, spb * 0.9, f * 0.5, f * 0.5 * 1.002, 0.12, decay: 0.7, wave: 1, vib: 0.012); // second horn an octave below
+    }
+    for (var bar = 0; bar < beats ~/ 4; bar++) {
+      final t0 = bar * 4 * spb;
+      s.sweep(b, t0, spb * 3.9, roots[bar % 4], roots[bar % 4] * 1.004, 0.24, decay: 0.3, wave: 1, vib: 0.01); // deep drone
+      if (bar % 2 == 0) s.flute(b, t0 + spb, 587.33, spb * 2.5, 0.16);
+      if (bar % 8 == 0) s.gong(b, t0, 0.5, base: 73.4, dur: 2.8);
+      if (bar % 8 == 4) s.bell(b, t0, 587.33, 0.16, dur: 1.4);
+    }
   } else {
     final scale = _in;
     final heavy = kind == 2;
@@ -880,7 +928,7 @@ Map<String, Uint8List> buildAllAudio() {
   final s = _S();
   final out = <String, Uint8List>{};
   _buildSfx(s).forEach((k, v) => out['sfx:$k'] = v);
-  for (var i = 0; i < 14; i++) {
+  for (var i = 0; i < 15; i++) {
     out['music:$i'] = _music(s, i);
   }
   return out;

@@ -112,6 +112,10 @@ const List<ZombieDef> kZombies = [
   ZombieDef('Tenkai Void Emperor', '天海虚帝', 22000, 24, 72, 48, Ability.mechaBreath, 0xFF140A28, 0xFFB06AFF, 35, 99, 99, 2000, boss: true),
   ZombieDef('Ares Prime', '軍神', 20000, 30, 68, 48, Ability.mechaBreath, 0xFFF2F4FA, 0xFF2A5AC8, 36, 99, 99, 1800, boss: true),
   ZombieDef('Maneki Neko-Tetsu', '招鉄猫', 19000, 36, 62, 48, Ability.mechaBreath, 0xFFE6E8F0, 0xFFFFC857, 37, 99, 99, 1800, boss: true),
+  // Mecha Onslaught: the three small survivor maps (smaller, lighter bosses). acc 38..40 = art design 11..13
+  ZombieDef('Kani-Tetsu Crab Walker', '蟹鉄', 6500, 38, 34, 48, Ability.mechaBreath, 0xFFD0603A, 0xFF2A1A1A, 38, 99, 99, 700, boss: true),
+  ZombieDef('Jorogumo Spider Walker', '絡新婦', 6000, 44, 32, 48, Ability.mechaBreath, 0xFF7A3AA8, 0xFF1E1426, 39, 99, 99, 700, boss: true),
+  ZombieDef('Mogura Drill Behemoth', '土竜巨獣', 7500, 34, 38, 48, Ability.mechaBreath, 0xFF9A8A6A, 0xFF3A3024, 40, 99, 99, 700, boss: true),
 ];
 
 const int kFirstBoss = 16;

@@ -1,5 +1,6 @@
 // Loadouts for the four Special Ops modes added in round 8: riot shields, vehicles, mech suits and tanks. Pure Dart.
 import 'data.dart';
+import 'round9_data.dart';
 
 class ShieldDef {
   final String name, kanji, desc;
@@ -66,6 +67,13 @@ const List<MechaLoadoutDef> kMechaLoadouts = [
   MechaLoadoutDef('Hotaru Rocket Mech', '蛍巨神', 'Salvos of rockets with massive blast radius.', true, 27, 17, 620, 0.68, 2.1, 0.18, 0xFF8A6A4A, 0xFFFF9A4A),
   MechaLoadoutDef('Gouka Napalm Mech', '業火巨神', 'Massive napalm wave that incinerates everything.', true, 35, 13, 700, 0.62, 2.1, 0.22, 0xFF8A4A3A, 0xFFFF7A2A),
   MechaLoadoutDef('Doku-Iki Toxic Mech', '毒息巨神', 'Massive toxic breath wave that melts armor.', true, 34, 7, 620, 0.68, 2.0, 0.2, 0xFF4A7A4A, 0xFF8AE04A),
+  // Heavier mechs built around the stronger ranged weapon families
+  MechaLoadoutDef('Kongo Heavy MG Mech', '金剛巨神', 'Twin heavy machine guns. Huge rounds, relentless fire.', true, kHmgStart + 8, 4, 700, 0.64, 2.1, 0.24, 0xFF6A6A74, 0xFFFFC04A),
+  MechaLoadoutDef('Tengoku Gatling Mech', '天雷巨神', 'Six-barrel rotary cannon. The highest rate of fire there is.', true, kGatlingStart + 5, 4, 680, 0.62, 2.1, 0.22, 0xFF4A5A7A, 0xFF8AD0FF),
+  MechaLoadoutDef('Amaterasu Wrath Mech', '天照巨神', 'Sun-hot flamethrower stream that melts whole crowds.', true, kFlameStart + 9, 13, 720, 0.6, 2.2, 0.24, 0xFF8A3A2A, 0xFFFFB84A),
+  MechaLoadoutDef('Yamata Pestilence Mech', '八岐巨神', 'Concentrated toxic spray. Armor and flesh both dissolve.', true, kToxicStart + 9, 7, 700, 0.62, 2.1, 0.22, 0xFF3A6A4A, 0xFFB0FF4A),
+  MechaLoadoutDef('Kaminari Rail Mech', '雷光巨神', 'Piercing rail slugs that punch through whole lines.', true, 6, 4, 640, 0.7, 2.0, 0.2, 0xFF6A4AA0, 0xFFE0C8FF),
+  MechaLoadoutDef('Ozutsu Siege Mech', '大筒巨神', 'Siege cannon. Slow, tough, and every shell is a blast.', true, 5, 17, 760, 0.56, 2.3, 0.3, 0xFF5A5040, 0xFFFFA040),
 ];
 
 class TankDef {
@@ -96,9 +104,9 @@ int stepRoadGun(int cur, int dir) {
   return kRoadGuns[(i + dir + kRoadGuns.length) % kRoadGuns.length];
 }
 
-String loadoutKindName(int mode) => const ['', '', '', 'Shield', 'Vehicle', 'Combat suit', 'Tank', 'Escorted tank', 'Mecha loadout'][mode.clamp(0, 8).toInt()];
+String loadoutKindName(int mode) => const ['', '', '', 'Shield', 'Vehicle', 'Combat suit', 'Tank', 'Escorted tank', 'Mecha loadout', 'Combat suit (mech type)'][mode.clamp(0, 9).toInt()];
 
-int loadoutCount(int mode) => mode == 3 ? kShields.length : (mode == 4 ? kVehicles.length : (mode == 5 ? kSuits.length : (mode == 6 || mode == 7 ? kTanks.length : (mode == 8 ? kMechaLoadouts.length : 0))));
+int loadoutCount(int mode) => mode == 3 ? kShields.length : (mode == 4 ? kVehicles.length : ((mode == 5 || mode == 9) ? kSuits.length : (mode == 6 || mode == 7 ? kTanks.length : (mode == 8 ? kMechaLoadouts.length : 0))));
 
 String loadoutName(int mode, int i) {
   switch (mode) {
@@ -107,6 +115,7 @@ String loadoutName(int mode, int i) {
     case 4:
       return kVehicles[i.clamp(0, kVehicles.length - 1).toInt()].name;
     case 5:
+    case 9:
       return kSuits[i.clamp(0, kSuits.length - 1).toInt()].name;
     case 6:
     case 7:
@@ -124,6 +133,7 @@ String loadoutKanji(int mode, int i) {
     case 4:
       return kVehicles[i.clamp(0, kVehicles.length - 1).toInt()].kanji;
     case 5:
+    case 9:
       return kSuits[i.clamp(0, kSuits.length - 1).toInt()].kanji;
     case 6:
     case 7:
@@ -141,6 +151,7 @@ String loadoutDesc(int mode, int i) {
     case 4:
       return kVehicles[i.clamp(0, kVehicles.length - 1).toInt()].desc;
     case 5:
+    case 9:
       return kSuits[i.clamp(0, kSuits.length - 1).toInt()].desc;
     case 6:
     case 7:
@@ -153,9 +164,23 @@ String loadoutDesc(int mode, int i) {
 
 /// Mecha Onslaught bosses: one per map (index = map index). Their zombie definitions start at kMechaBossBase in kZombies (data.dart).
 const int kMechaBossBase = 28;
-const List<String> kMechaBossNames = ['Kurenai Shogun', 'Tetsu Golem', 'Hi-no-Kami Reactor', 'Neon Colossus', 'Magma Forge Colossus', 'Glacier Sovereign', 'Doku-Mori Spore Titan', 'Raijin Storm Walker', 'Tenkai Void Emperor', 'Ares Prime', 'Maneki Neko-Tetsu'];
+const List<String> kMechaBossNames = ['Kurenai Shogun', 'Tetsu Golem', 'Hi-no-Kami Reactor', 'Neon Colossus', 'Magma Forge Colossus', 'Glacier Sovereign', 'Doku-Mori Spore Titan', 'Raijin Storm Walker', 'Tenkai Void Emperor', 'Ares Prime', 'Maneki Neko-Tetsu', 'Kani-Tetsu Crab Walker', 'Jorogumo Spider Walker', 'Mogura Drill Behemoth'];
 /// kZombies index of each map's boss (the four colossal ones are appended at the end of kZombies).
-const List<int> kMechaBossDefs = [28, 29, 30, 31, 32, 40, 41, 42, 43, 44, 45];
+const List<int> kMechaBossDefs = [28, 29, 30, 31, 32, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 /// Maps 5 and up carry a boss twice the size of the first five.
 const int kMechaColossalFrom = 5;
-const List<String> kMechaBossKanji = ['紅将軍', '鉄塊', '火神炉', '電脳巨像', '溶岩鍛冶神', '氷帝', '毒森巨神', '雷神', '天海虚帝', '軍神', '招鉄猫'];
+const List<String> kMechaBossKanji = ['紅将軍', '鉄塊', '火神炉', '電脳巨像', '溶岩鍛冶神', '氷帝', '毒森巨神', '雷神', '天海虚帝', '軍神', '招鉄猫', '蟹鉄', '絡新婦', '土竜巨獣'];
+
+/// Mecha Onslaught: the three small survivor-only maps (internal ids 11..13) come first in every menu, then the large mech maps.
+const List<int> kMechaMapOrder = [11, 12, 13, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const int kMechaSmallFrom = 11;
+bool mechaMapIsSmall(int smap) => smap >= kMechaSmallFrom;
+
+/// Loadouts offered on a Mecha Onslaught map: the small maps allow only the Survivor (0), the large maps only the mechs (1..).
+List<int> mechaLoadoutsFor(int smap) => mechaMapIsSmall(smap) ? [0] : [for (var i = 1; i < kMechaLoadouts.length; i++) i];
+
+int mechaLoadoutFor(int smap, int loadout) {
+  if (mechaMapIsSmall(smap)) return 0;
+  if (loadout <= 0 || loadout >= kMechaLoadouts.length) return 1;
+  return loadout;
+}

@@ -131,6 +131,15 @@ void drawMechaBossArt(Canvas c, int design,
     case 9:
       _bossAres(c, u, t, walk, ph);
       break;
+    case 11:
+      _bossCrab(c, u, t, walk, ph);
+      break;
+    case 12:
+      _bossSpider(c, u, t, walk, ph);
+      break;
+    case 13:
+      _bossMole(c, u, t, walk, ph);
+      break;
     default:
       _bossCat(c, u, t, walk, ph);
       break;
@@ -1173,6 +1182,24 @@ void drawMechaPilotArt(Canvas c, int idx,
     case 5:
       _pilotNapalm(c, r, color, accent, clock, step, fire);
       break;
+    case 7:
+      _pilotHeavyMg(c, r, color, accent, clock, step, fire);
+      break;
+    case 8:
+      _pilotGatlingHeavy(c, r, color, accent, clock, step, fire);
+      break;
+    case 9:
+      _pilotFlame(c, r, color, accent, clock, step, fire);
+      break;
+    case 10:
+      _pilotYamata(c, r, color, accent, clock, step, fire);
+      break;
+    case 11:
+      _pilotRail(c, r, color, accent, clock, step, fire);
+      break;
+    case 12:
+      _pilotSiege(c, r, color, accent, clock, step, fire);
+      break;
     default:
       _pilotToxic(c, r, color, accent, clock, step, fire);
       break;
@@ -1409,4 +1436,315 @@ void _pilotToxic(Canvas c, double r, int col, int acc, double clock, double step
     _dc(c, 0.8 * r, sy * 0.28 * r, 0.14 * r, 0xFF14141A);
     _dc(c, 0.8 * r, sy * 0.28 * r, 0.1 * r, withAlpha(acc, 0.7 + 0.3 * _pl(clock, 5, sy)));
   }
+}
+
+// ───────────────────────── Mecha Onslaught: three small-map bosses (design 11..13) ─────────────────────────
+
+/// 11: Kani-Tetsu Crab Walker. Eight jointed legs, two snapping pincers, stalk eyes and a glowing furnace core.
+void _bossCrab(Canvas c, double u, double t, double walk, int ph) {
+  const shell = 0xFFD0603A, dark = 0xFF2A1A1A, steel = 0xFF8A8A94, fire = 0xFFFFC04A;
+  final step = math.sin(walk * 1.1);
+  final pul = _pl(t, 2.4);
+  // eight legs (four per side), alternating steps
+  for (final sy in [-1.0, 1.0]) {
+    for (var k = 0; k < 4; k++) {
+      final sw = math.sin(walk * 1.1 + k * 1.6 + (sy > 0 ? 0.0 : 3.1)) * 0.16 * u;
+      final bx = (0.55 - k * 0.38) * u, by = sy * 0.62 * u;
+      final kx = bx + (k < 2 ? 0.25 : -0.25) * u + sw, ky = by + sy * 0.55 * u;
+      final fx = kx + (k < 2 ? 0.3 : -0.3) * u + sw, fy = ky + sy * 0.4 * u;
+      _ln(c, bx, by, kx, ky, dark, 0.2 * u);
+      _ln(c, kx, ky, fx, fy, steel, 0.15 * u);
+      _dc(c, kx, ky, 0.12 * u, shell);
+      _dc(c, fx, fy, 0.08 * u, dark);
+    }
+  }
+  // two big pincers: upper arm, forearm, snapping claw
+  final snap = (math.sin(t * 2.6) * 0.5 + 0.5) * 0.45;
+  for (final sy in [-1.0, 1.0]) {
+    final ax = 0.8 * u, ay = sy * 0.6 * u;
+    final ex = 1.45 * u + step * 0.05 * u, ey = sy * 0.95 * u;
+    _ln(c, ax, ay, ex, ey, dark, 0.26 * u);
+    _ln(c, ax, ay, ex, ey, shell, 0.18 * u);
+    _dc(c, ex, ey, 0.17 * u, steel);
+    for (final sg in [-1.0, 1.0]) {
+      final a = -sy * 0.3 + sg * (0.2 + snap) * sy.sign;
+      final tx = ex + math.cos(a) * 0.75 * u, ty = ey + math.sin(a) * 0.75 * u + sg * 0.08 * u;
+      _pg(c, [ex, ey - 0.12 * u * sg, tx, ty, ex + 0.2 * u, ey + 0.12 * u * sg], sg > 0 ? shell : _dk(shell, 0.2));
+    }
+  }
+  // shell
+  _oval(c, 0, 0, 2.0 * u, 1.55 * u, dark);
+  _oval(c, 0, 0, 1.88 * u, 1.43 * u, shell);
+  for (var i = 0; i < 5; i++) {
+    final x = (-0.6 + i * 0.3) * u;
+    _rr(c, x, 0, 0.18 * u, 1.0 * u, 0.06 * u, _dk(shell, 0.18));
+  }
+  _rg(c, 0, 0, 0.6 * u, dark, 0.05 * u);
+  // furnace core and top cannon
+  _dc(c, -0.1 * u, 0, 0.36 * u, dark);
+  _dc(c, -0.1 * u, 0, 0.28 * u, withAlpha(fire, 0.7 + 0.3 * pul));
+  glow(c, -0.1 * u, 0, 0.7 * u, fire, alpha: 0.35 + 0.25 * pul);
+  _rr(c, 0.55 * u, 0, 0.7 * u, 0.22 * u, 0.06 * u, steel);
+  _dc(c, 0.95 * u, 0, 0.09 * u, withAlpha(fire, 0.6 + 0.4 * pul));
+  // stalk eyes
+  for (final sy in [-1.0, 1.0]) {
+    _ln(c, 0.85 * u, sy * 0.28 * u, 1.05 * u, sy * 0.36 * u, dark, 0.07 * u);
+    _dc(c, 1.07 * u, sy * 0.37 * u, 0.1 * u, 0xFFFF4A3A);
+    glow(c, 1.07 * u, sy * 0.37 * u, 0.22 * u, 0xFFFF6A4A, alpha: 0.7);
+  }
+}
+
+/// 12: Jorogumo Spider Walker. Eight long legs, a lantern-lit abdomen with a web pattern, six eyes and glowing fangs.
+void _bossSpider(Canvas c, double u, double t, double walk, int ph) {
+  const body = 0xFF7A3AA8, dark = 0xFF1E1426, lantern = 0xFFFFB84A, eye = 0xFFFF4AC8;
+  final pul = _pl(t, 2.0);
+  for (final sy in [-1.0, 1.0]) {
+    for (var k = 0; k < 4; k++) {
+      final sw = math.sin(walk * 1.3 + k * 1.2 + (sy > 0 ? 0.0 : 1.6)) * 0.14 * u;
+      final fan = (k - 1.5) * 0.52;
+      final bx = (0.5 - k * 0.22) * u, by = sy * 0.3 * u;
+      final kx = bx + math.sin(fan) * 0.9 * u + sw, ky = by + sy * (0.75 + 0.15 * math.cos(fan)) * u;
+      final fx = kx + math.sin(fan) * 0.7 * u + sw, fy = ky + sy * 0.9 * u;
+      _ln(c, bx, by, kx, ky, dark, 0.14 * u);
+      _ln(c, kx, ky, fx, fy, dark, 0.1 * u);
+      _ln(c, bx, by, kx, ky, _lt(body, 0.1), 0.07 * u);
+      _dc(c, kx, ky, 0.09 * u, body);
+      _dc(c, fx, fy, 0.05 * u, lantern);
+    }
+  }
+  // abdomen with web pattern and lantern spots
+  _oval(c, -0.85 * u, 0, 1.5 * u, 1.3 * u, dark);
+  _oval(c, -0.85 * u, 0, 1.38 * u, 1.18 * u, body);
+  for (var i = 0; i < 6; i++) {
+    final a = i * kTau / 6;
+    _ln(c, -0.85 * u, 0, -0.85 * u + math.cos(a) * 0.62 * u, math.sin(a) * 0.54 * u, withAlpha(0xFFE8D0FF, 0.45), 0.02 * u);
+  }
+  _rg(c, -0.85 * u, 0, 0.3 * u, withAlpha(0xFFE8D0FF, 0.45), 0.02 * u);
+  _rg(c, -0.85 * u, 0, 0.5 * u, withAlpha(0xFFE8D0FF, 0.35), 0.02 * u);
+  for (var i = 0; i < 5; i++) {
+    final a = i * kTau / 5 + 0.4;
+    final px = -0.85 * u + math.cos(a) * 0.45 * u, py = math.sin(a) * 0.4 * u;
+    _dc(c, px, py, 0.07 * u, lantern);
+    glow(c, px, py, 0.2 * u, lantern, alpha: 0.35 + 0.3 * pul);
+  }
+  // head, eyes, fangs, front plasma pod
+  _oval(c, 0.4 * u, 0, 0.95 * u, 0.85 * u, dark);
+  _oval(c, 0.4 * u, 0, 0.85 * u, 0.75 * u, _lt(body, 0.08));
+  for (var i = 0; i < 6; i++) {
+    final ex = (0.62 + (i % 2) * 0.1) * u, ey = (-0.22 + (i ~/ 2) * 0.22) * u + (i % 2 == 0 ? -0.04 : 0.04) * u;
+    _dc(c, ex, ey, 0.06 * u, eye);
+    glow(c, ex, ey, 0.13 * u, eye, alpha: 0.7);
+  }
+  for (final sy in [-1.0, 1.0]) {
+    _pg(c, [0.82 * u, sy * 0.14 * u, 1.4 * u, sy * 0.1 * u, 0.86 * u, sy * 0.3 * u], 0xFFE8E0F0);
+    glow(c, 1.38 * u, sy * 0.1 * u, 0.16 * u, eye, alpha: 0.5 + 0.3 * pul);
+  }
+}
+
+/// 13: Mogura Drill Behemoth. A treaded body, side shovels and a huge spinning drill, with headlamps and flying rock.
+void _bossMole(Canvas c, double u, double t, double walk, int ph) {
+  const hull = 0xFF9A8A6A, dark = 0xFF3A3024, steel = 0xFFB8B8C4, lamp = 0xFFFFD35A;
+  final pul = _pl(t, 3.0);
+  // treads
+  for (final sy in [-1.0, 1.0]) {
+    _rr(c, -0.1 * u, sy * 0.72 * u, 2.2 * u, 0.55 * u, 0.14 * u, dark);
+    for (var i = 0; i < 11; i++) {
+      final x = ((-1.0 + i * 0.2) * u + (walk * 0.35 * u) % (0.2 * u));
+      if (x > 1.0 * u) continue;
+      _ln(c, x, sy * 0.72 * u - 0.22 * u, x, sy * 0.72 * u + 0.22 * u, withAlpha(0xFF8A7A5A, 0.8), 0.035 * u);
+    }
+  }
+  // exhaust smoke
+  for (var k = 0; k < 4; k++) {
+    final tt = (t * 0.6 + k * 0.25) % 1.0;
+    _dc(c, -1.0 * u - tt * 0.9 * u, (k - 1.5) * 0.12 * u * tt, (0.1 + 0.25 * tt) * u, withAlpha(0xFF3A3A3A, 0.45 * (1 - tt)));
+  }
+  // hull and plating
+  _rr(c, 0, 0, 2.0 * u, 1.25 * u, 0.3 * u, dark);
+  _rr(c, 0, 0, 1.9 * u, 1.15 * u, 0.26 * u, hull);
+  for (var i = 0; i < 4; i++) {
+    _rr(c, (-0.6 + i * 0.4) * u, 0, 0.3 * u, 0.9 * u, 0.06 * u, _dk(hull, 0.15));
+  }
+  _rrs(c, 0, 0, 1.9 * u, 1.15 * u, 0.26 * u, dark, 0.04 * u);
+  _dc(c, -0.3 * u, 0, 0.3 * u, dark);
+  _dc(c, -0.3 * u, 0, 0.22 * u, withAlpha(lamp, 0.6 + 0.3 * pul));
+  // side shovels
+  for (final sy in [-1.0, 1.0]) {
+    _pg(c, [0.5 * u, sy * 0.55 * u, 1.3 * u, sy * 0.95 * u, 1.25 * u, sy * 0.55 * u], steel);
+    _pgs(c, [0.5 * u, sy * 0.55 * u, 1.3 * u, sy * 0.95 * u, 1.25 * u, sy * 0.55 * u], dark, 0.03 * u);
+  }
+  // drill: cone with spinning spiral bands
+  final cone = [0.95 * u, -0.5 * u, 2.5 * u, 0.0, 0.95 * u, 0.5 * u];
+  _pg(c, cone, _dk(steel, 0.1));
+  for (var i = 0; i < 6; i++) {
+    final f = ((i / 6.0) + t * 1.4) % 1.0;
+    final x = (0.95 + f * 1.45) * u;
+    final hw = (0.5 * (1 - f)) * u;
+    _ln(c, x, -hw, x + 0.12 * u, hw, withAlpha(0xFF3A3A44, 0.85), 0.07 * u);
+  }
+  _pgs(c, cone, dark, 0.05 * u);
+  glow(c, 2.5 * u, 0, 0.35 * u, lamp, alpha: 0.4 + 0.3 * pul);
+  // headlamps
+  for (final sy in [-1.0, 1.0]) {
+    _dc(c, 0.9 * u, sy * 0.52 * u, 0.09 * u, lamp);
+    glow(c, 0.9 * u, sy * 0.52 * u, 0.3 * u, lamp, alpha: 0.5);
+  }
+  // flying rock chips
+  for (var k = 0; k < 5; k++) {
+    final tt = (t * 1.8 + k * 0.2) % 1.0;
+    _dc(c, (2.2 + tt * 0.7) * u, math.sin(k * 2.3 + t * 3) * 0.5 * u * tt, 0.06 * u, withAlpha(0xFF8A7A5A, 1 - tt));
+  }
+}
+
+// ───────────────────────── Mecha Onslaught: six heavier pilot mechs (index 7..12 of kMechaLoadouts) ─────────────────────────
+
+/// 7: Kongo Heavy MG Mech: twin heavy machine guns with muzzle brakes and ammo belts.
+void _pilotHeavyMg(Canvas c, double r, int col, int acc, double clock, double step, double fire) {
+  _pilotLegs(c, r, col, step);
+  _pilotTorso(c, r, col);
+  for (final sy in [-1.0, 1.0]) {
+    // ammo belt from a box on the back to the gun
+    _rr(c, -0.9 * r, sy * 0.8 * r, 0.7 * r, 0.5 * r, 0.1 * r, 0xFF3A3A42);
+    for (var k = 0; k < 6; k++) {
+      _rr(c, (-0.6 + k * 0.28) * r, sy * (0.8 + 0.02 * k) * r, 0.16 * r, 0.1 * r, 0.02 * r, acc);
+    }
+    final kick = fire * 0.12 * r * (math.sin(clock * 40) > 0 ? 1 : 0.4);
+    _rr(c, 1.2 * r - kick, sy * 0.85 * r, 1.9 * r, 0.3 * r, 0.06 * r, 0xFF5A5A64);
+    _rr(c, 1.0 * r - kick, sy * 0.85 * r, 0.8 * r, 0.44 * r, 0.08 * r, _dk(col, 0.2));
+    _rr(c, 2.18 * r - kick, sy * 0.85 * r, 0.3 * r, 0.5 * r, 0.04 * r, 0xFF2A2A30);
+    if (fire > 0.2) glow(c, 2.5 * r - kick, sy * 0.85 * r, (0.5 + 0.4 * fire) * r, 0xFFFFD08A, alpha: 0.8);
+  }
+  _pilotCockpit(c, r, acc);
+}
+
+/// 8: Tengoku Gatling Mech: one huge six-barrel rotary cannon with crackling arcs.
+void _pilotGatlingHeavy(Canvas c, double r, int col, int acc, double clock, double step, double fire) {
+  _pilotLegs(c, r, col, step);
+  _pilotTorso(c, r, col);
+  final spin = clock * (6 + fire * 26);
+  _rr(c, 1.05 * r, 0.0, 1.0 * r, 1.1 * r, 0.2 * r, 0xFF3A3A46);
+  for (var k = 0; k < 6; k++) {
+    final a = spin + k * kTau / 6;
+    final by = math.sin(a) * 0.42 * r;
+    _rr(c, 2.0 * r, by, 1.9 * r, 0.16 * r, 0.04 * r, k.isEven ? 0xFF6A6A78 : 0xFF4A4A58);
+  }
+  _rg(c, 2.9 * r, 0, 0.5 * r, 0xFF2A2A34, 0.07 * r);
+  if (fire > 0.1) glow(c, 3.0 * r, 0, (0.5 + 0.5 * fire) * r, acc, alpha: 0.85);
+  for (var k = 0; k < 3; k++) {
+    final a = clock * 14 + k * 2.1;
+    _ln(c, 0.6 * r, 0, 0.6 * r + math.cos(a) * 0.8 * r, math.sin(a) * 0.8 * r, withAlpha(acc, 0.7), 0.05 * r);
+  }
+  _pilotCockpit(c, r, acc);
+}
+
+/// 9: Amaterasu Wrath Mech: twin flame nozzles, fuel tanks and a sun emblem.
+void _pilotFlame(Canvas c, double r, int col, int acc, double clock, double step, double fire) {
+  _pilotLegs(c, r, col, step);
+  for (final sy in [-1.0, 1.0]) {
+    _rr(c, -0.95 * r, sy * 0.55 * r, 1.0 * r, 0.6 * r, 0.24 * r, 0xFFB8432A);
+    _rrs(c, -0.95 * r, sy * 0.55 * r, 1.0 * r, 0.6 * r, 0.24 * r, 0xFF14141A, 0.05 * r);
+    glow(c, -1.45 * r, sy * 0.55 * r, 0.35 * r, acc, alpha: 0.4 + 0.2 * math.sin(clock * 5 + sy));
+  }
+  _pilotTorso(c, r, col);
+  // sun emblem
+  _dc(c, -0.3 * r, 0, 0.3 * r, 0xFFFFE08A);
+  for (var k = 0; k < 8; k++) {
+    final a = k * kTau / 8 + clock * 0.6;
+    _ln(c, -0.3 * r + math.cos(a) * 0.36 * r, math.sin(a) * 0.36 * r, -0.3 * r + math.cos(a) * 0.52 * r, math.sin(a) * 0.52 * r, 0xFFFFE08A, 0.06 * r);
+  }
+  for (final sy in [-1.0, 1.0]) {
+    _rr(c, 1.3 * r, sy * 0.85 * r, 1.3 * r, 0.3 * r, 0.08 * r, 0xFF5A3A2A);
+    _pg(c, [1.9 * r, sy * 0.85 * r - 0.16 * r, 2.3 * r, sy * 0.85 * r - 0.3 * r, 2.3 * r, sy * 0.85 * r + 0.3 * r, 1.9 * r, sy * 0.85 * r + 0.16 * r], 0xFF3A2A22);
+    final len = 0.6 + 1.5 * fire;
+    for (var k = 0; k < 4; k++) {
+      final tt = (clock * 3 + k * 0.25 + sy * 0.1) % 1.0;
+      _dc(c, 2.4 * r + tt * len * r, sy * 0.85 * r + math.sin(k * 3.0 + clock * 9) * 0.12 * r * tt, (0.12 + 0.3 * tt) * r, withAlpha(tt < 0.5 ? 0xFFFFD35A : 0xFFFF6A1A, 0.85 * (1 - tt)));
+    }
+    glow(c, 2.4 * r, sy * 0.85 * r, 0.4 * r + 0.4 * r * fire, acc, alpha: 0.6);
+  }
+  _pilotCockpit(c, r, acc);
+}
+
+/// 10: Yamata Pestilence Mech: four hissing toxic serpent-nozzles fanned out in front.
+void _pilotYamata(Canvas c, double r, int col, int acc, double clock, double step, double fire) {
+  for (var k = 0; k < 4; k++) {
+    final tt = (clock * 0.5 + k * 0.25) % 1.0;
+    _dc(c, -0.9 * r - tt * 1.6 * r, math.sin(k * 2.0 + clock) * 0.4 * r * tt, (0.2 + 0.4 * tt) * r, withAlpha(acc, 0.28 * (1 - tt)));
+  }
+  _pilotLegs(c, r, col, step);
+  _rr(c, -0.95 * r, 0, 0.9 * r, 1.5 * r, 0.25 * r, 0xFF5AA83A);
+  _rrs(c, -0.95 * r, 0, 0.9 * r, 1.5 * r, 0.25 * r, 0xFF14141A, 0.05 * r);
+  _pilotTorso(c, r, col);
+  for (var k = 0; k < 4; k++) {
+    final fan = (k - 1.5) * 0.5;
+    final sway = math.sin(clock * 2.2 + k * 1.3) * 0.12;
+    var px = 0.7 * r, py = (k - 1.5) * 0.4 * r;
+    for (var j = 0; j < 5; j++) {
+      final nx = px + math.cos(fan * 0.6 + sway) * 0.42 * r, ny = py + math.sin(fan * 0.9 + sway) * 0.42 * r;
+      _ln(c, px, py, nx, ny, 0xFF2E5A24, 0.2 * r - j * 0.02 * r);
+      _ln(c, px, py, nx, ny, 0xFF6AB83A, 0.12 * r - j * 0.012 * r);
+      px = nx;
+      py = ny;
+    }
+    _dc(c, px, py, 0.17 * r, 0xFF2E5A24);
+    _dc(c, px + 0.07 * r, py, 0.08 * r, acc);
+    glow(c, px + 0.1 * r, py, (0.3 + 0.35 * fire) * r, acc, alpha: 0.55 + 0.3 * fire);
+    if (fire > 0.1) {
+      for (var j = 0; j < 3; j++) {
+        final tt = (clock * 2 + j / 3 + k * 0.1) % 1.0;
+        _dc(c, px + tt * 1.1 * r, py + math.sin(j * 3.0 + clock * 6) * 0.2 * r * tt, (0.08 + 0.2 * tt) * r, withAlpha(acc, 0.55 * (1 - tt)));
+      }
+    }
+  }
+  _pilotCockpit(c, r, acc);
+}
+
+/// 11 (index 11): Kaminari Rail Mech: long twin rails wrapped in glowing coils, charging between shots.
+void _pilotRail(Canvas c, double r, int col, int acc, double clock, double step, double fire) {
+  _pilotLegs(c, r, col, step);
+  _rr(c, -0.9 * r, 0, 0.8 * r, 1.4 * r, 0.2 * r, 0xFF3A2A5A);
+  for (var k = 0; k < 3; k++) {
+    _dc(c, -0.9 * r, (k - 1) * 0.42 * r, 0.14 * r, withAlpha(acc, 0.6 + 0.3 * math.sin(clock * 6 + k)));
+  }
+  _pilotTorso(c, r, col);
+  final charge = 0.5 + 0.5 * math.sin(clock * 4);
+  for (final sy in [-1.0, 1.0]) {
+    _rr(c, 1.9 * r, sy * 0.45 * r, 3.2 * r, 0.14 * r, 0.03 * r, 0xFFB8B0D0);
+    for (var k = 0; k < 6; k++) {
+      final x = (0.7 + k * 0.5) * r;
+      _rr(c, x, sy * 0.45 * r, 0.12 * r, 0.42 * r, 0.04 * r, 0xFF2A2040);
+      glow(c, x, sy * 0.45 * r, 0.18 * r, acc, alpha: 0.35 + 0.4 * charge * (k / 6.0 + 0.3));
+    }
+  }
+  if (fire > 0.1) {
+    _ln(c, 0.8 * r, 0, 4.6 * r, 0, withAlpha(0xFFFFFFFF, fire), 0.16 * r);
+    _ln(c, 0.8 * r, 0, 4.6 * r, 0, withAlpha(acc, fire), 0.34 * r);
+    glow(c, 3.6 * r, 0, 0.9 * r, acc, alpha: 0.8 * fire);
+  }
+  _pilotCockpit(c, r, acc);
+}
+
+/// 12 (index 12): Ozutsu Siege Mech: a fat siege cannon with a muzzle brake, thick armor and a shell rack.
+void _pilotSiege(Canvas c, double r, int col, int acc, double clock, double step, double fire) {
+  for (final sy in [-1.0, 1.0]) {
+    final off = step * r * 0.2 * sy;
+    _rr(c, off, sy * 0.72 * r, 1.8 * r, 0.8 * r, 0.22 * r, _dk(col, 0.45));
+    _rr(c, off + 0.7 * r, sy * 0.72 * r, 0.6 * r, 0.9 * r, 0.14 * r, 0xFF2A2A30);
+  }
+  _rr(c, -0.95 * r, 0, 0.9 * r, 1.6 * r, 0.12 * r, 0xFF3A3028);
+  for (var k = 0; k < 4; k++) {
+    _rr(c, -0.95 * r, (-0.54 + k * 0.36) * r, 0.7 * r, 0.24 * r, 0.06 * r, acc);
+  }
+  _pilotTorso(c, r, col);
+  _rr(c, 0.2 * r, 0, 1.9 * r, 2.1 * r, 0.3 * r, _lt(col, 0.05));
+  _rrs(c, 0.2 * r, 0, 1.9 * r, 2.1 * r, 0.3 * r, 0xFF14141A, 0.07 * r);
+  final recoil = fire * 0.35 * r;
+  _rr(c, 1.7 * r - recoil, 0, 1.9 * r, 0.62 * r, 0.1 * r, 0xFF4A4A54);
+  _rr(c, 0.95 * r - recoil, 0, 0.8 * r, 0.8 * r, 0.12 * r, _dk(col, 0.2));
+  _rr(c, 2.7 * r - recoil, 0, 0.5 * r, 0.9 * r, 0.06 * r, 0xFF2A2A30);
+  for (var k = 0; k < 3; k++) {
+    _ln(c, 2.55 * r - recoil + k * 0.12 * r, -0.4 * r, 2.55 * r - recoil + k * 0.12 * r, 0.4 * r, 0xFF14141A, 0.04 * r);
+  }
+  if (fire > 0.2) glow(c, 3.3 * r - recoil, 0, (0.7 + 0.7 * fire) * r, 0xFFFFA040, alpha: 0.9);
+  _pilotCockpit(c, r, acc);
 }

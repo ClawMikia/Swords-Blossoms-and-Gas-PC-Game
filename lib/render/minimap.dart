@@ -338,6 +338,11 @@ void _drawSpecialMarks(Canvas canvas, Game g, MiniGeom geo) {
     canvas.drawRect(Rect.fromPoints(a, b), fillP(0x226AC8FF));
     canvas.drawRect(Rect.fromPoints(a, b), strokeP(0xFF6AC8FF, 1.4));
   }
+  if (s.kind == 9 && w.hasCastle) {
+    final a = geo.toMini(w.cx - w.castleHw, w.cy - w.castleHh), b = geo.toMini(w.cx + w.castleHw, w.cy + w.castleHh);
+    canvas.drawRect(Rect.fromPoints(a, b), fillP(0x44FFD35A));
+    canvas.drawRect(Rect.fromPoints(a, b), strokeP(0xFFFFD35A, 1.6));
+  }
   for (final t in s.turrets) {
     final p = geo.toMini(t.x, t.y);
     canvas.drawCircle(p, 3.2, fillP(t.over ? 0xFFFF3A2A : 0xFFFFE08A));

@@ -50,7 +50,7 @@ Ally? escortTankOf(Game g) {
 }
 
 bool isEscortTank(Game g, Fighter f) {
-  final t = escortTankOf(g);
+  final t = escortTankOf(g) ?? castleOf(g);
   return t != null && identical(t, f);
 }
 
@@ -106,7 +106,11 @@ extension SpecialGame2 on Game {
     if (!z.d.boss) z.stunT = math.max(z.stunT, 0.5);
   }
 
-  List<Fighter> _crewList() => <Fighter>[player, ...allies];
+  List<Fighter> _crewList() {
+    // Castle Defense: the castle is an ally entity but never a crew member (no suit, no weapon, no seat)
+    final castle = sp != null && sp!.kind == 9 ? sp!.tankAlly : null;
+    return <Fighter>[player, ...allies.where((a) => castle == null || !identical(a, castle))];
+  }
 
   /// Blessings offered on level-up. Riot Wall has no ranged weapons and no coins, so those blessings never show there.
   bool _upgradeAllowed(String id) {
@@ -176,8 +180,13 @@ extension SpecialGame2 on Game {
   bool _noWeaponLoot() {
     if (!isSpecial) return false;
     final k = this.sp!.kind;
+    if (k == 9) return this.sp!.suitMode;
+    if (k == 8) return kMechaLoadouts[this.sp!.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()].isMech;
     return k == 3 || k == 4 || k == 5 || k == 6;
   }
+
+  /// Mecha Onslaught on a small map: the player fights on foot (Survivor) with the normal weapon shop and weapon drops.
+  bool get mechaOnFoot => sp != null && sp!.kind == 8 && !kMechaLoadouts[sp!.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()].isMech;
 
   /// Riot Wall: CPU allies never attack. They stay close to the player and keep their shields facing the nearest zombie.
   void _riotAllyMove(Ally a, int i, double dt) {
@@ -251,7 +260,7 @@ extension SpecialGame2 on Game {
         } else if (f is Ally) {
           f.mag[w] = kWeapons[w].mag;
         }
-      } else if (s.kind == 5) {
+      } else if (s.suitMode) {
         final sd = kSuits[suitIndexFor(this, f)];
         final human = f is Player || (f is Ally && f.pid >= 0);
         final w = human ? sd.weapon : sd.allyWeapon;
@@ -924,10 +933,13 @@ void _initMecha() {
       final loadout = kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()];
       final w = human ? loadout.weapon : loadout.allyWeapon;
       final List<int> wlist = f is Player ? f.weapons : (f as Ally).weapons;
-      wlist
-        ..clear()
-        ..add(w);
-      if (f is Player) f.cur = 0;
+      if (loadout.isMech) {
+        // pilots carry exactly one weapon; survivors on foot keep their own weapons like in the campaign
+        wlist
+          ..clear()
+          ..add(w);
+        if (f is Player) f.cur = 0;
+      }
       if (loadout.isMech && human) {
         // Mech pilot stats (human player)
         if (f is Player) {
@@ -965,11 +977,12 @@ void _initMecha() {
     // Use a dedicated mecha boss definition - not a scaled zombie
     final design = cfg.smap.clamp(0, kMechaBossNames.length - 1).toInt();
     final def = kMechaBossDefs[design]; // every map has its own boss mech
-    final big = design >= kMechaColossalFrom;
+    final small = mechaMapIsSmall(design); // the three small survivor maps carry a smaller boss
+    final big = design >= kMechaColossalFrom && !small;
     final zd = kZombies[def];
-    final z = Zombie(nextZid++, def, x, y, zd.hp * diff.hp, zd.speed * diff.speed, zd.dmg * diff.dmg, zd.radius * (big ? 3.0 : 1.5));
+    final z = Zombie(nextZid++, def, x, y, zd.hp * diff.hp, zd.speed * diff.speed, zd.dmg * diff.dmg, zd.radius * (big ? 3.0 : (small ? 1.0 : 1.5)));
     z.maxHp = z.hp;
-    z.scale = big ? 4.0 : 2.0; // the colossal bosses of maps 5+ are twice the size
+    z.scale = big ? 4.0 : (small ? 1.3 : 2.0); // the colossal bosses of maps 5+ are twice the size
     z.massive = true;
     z.active = true;
     z.awake = true;

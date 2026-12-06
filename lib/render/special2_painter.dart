@@ -175,6 +175,9 @@ void drawSpecialUnits(Canvas canvas, Game g, Rect view) {
       case 5:
         _drawMech(canvas, g, f, kSuits[suitIndexFor(g, f)], f is Ally && f.pid < 0);
         break;
+      case 9:
+        if (s.suitMode && !identical(f, castleOf(g))) _drawMech(canvas, g, f, kSuits[suitIndexFor(g, f)], f is Ally && f.pid < 0);
+        break;
       case 6:
         _drawTank(canvas, g, s, f);
         break;
@@ -182,7 +185,8 @@ void drawSpecialUnits(Canvas canvas, Game g, Rect view) {
         final loadoutIdx = mechaSuitIndexFor(g, f);
         final loadout = kMechaLoadouts[loadoutIdx.clamp(0, kMechaLoadouts.length - 1).toInt()];
         // a CPU ally that would land on foot is shown in the first mech so no pilot ever vanishes
-        final pilotIdx = loadout.isMech ? loadoutIdx.clamp(0, kMechaLoadouts.length - 1).toInt() : (kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()].isMech ? 1 : -1);
+        final selMech = kMechaLoadouts[s.loadout.clamp(0, kMechaLoadouts.length - 1).toInt()].isMech;
+        final pilotIdx = !selMech ? -1 : (loadout.isMech ? loadoutIdx.clamp(0, kMechaLoadouts.length - 1).toInt() : 1);
         if (pilotIdx > 0) {
           drawMechaPilot(canvas, f, pilotIdx, kMechaLoadouts[pilotIdx], g.clock, f is Ally && f.pid < 0);
         }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/game.dart';
 import '../core/math.dart';
 import '../core/special_data.dart';
+import 'castle_painter.dart';
 import 'game_painter.dart' show cachedText;
 import 'special2_painter.dart';
 import 'sprites.dart';
@@ -17,6 +18,7 @@ void drawSpecialLayer(Canvas canvas, Game g, Rect view) {
   final w = g.world;
   final accent = w.map.accent;
   if (s.kind == 4) drawRoadLayer(canvas, g, view);
+  if (s.kind == 9) drawCastleLayer(canvas, g, view);
 
   // rooftops of the big blocks (they are solid walls)
   for (final b in w.buildings) {

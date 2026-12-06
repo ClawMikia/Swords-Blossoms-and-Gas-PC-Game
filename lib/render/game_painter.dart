@@ -138,8 +138,8 @@ class GamePainter extends CustomPainter {
       if (!(z.d.boss ? view.inflate(600) : view).contains(Offset(z.x, z.y))) continue; // colossal bosses stay drawn while partly on screen
       canvas.save();
       canvas.translate(z.x, z.y);
-      if (z.d.boss && z.d.acc >= 27 && z.d.acc <= 37) {
-        // Mecha Onslaught boss mechs (acc 27..37 = map 0..10)
+      if (z.d.boss && z.d.acc >= 27 && z.d.acc <= 40) {
+        // Mecha Onslaught boss mechs (acc 27..40 = map 0..13)
         drawMechaBossArt(canvas, z.d.acc - 27,
             angle: z.face,
             walk: z.walkT,

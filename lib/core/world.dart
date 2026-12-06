@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'castle_data.dart';
 import 'data.dart';
 import 'math.dart';
 
@@ -40,6 +41,8 @@ class World {
 
   // campaign extras
   double spawnX = 0, spawnY = 0;
+  bool hasCastle = false; // Castle Defense: a solid castle block stands at the map center
+  double castleHw = 0, castleHh = 0;
   bool hasSafeRoom = false, hasStartRoom = false;
   double safeX0 = 0, safeY0 = 0, safeX1 = 0, safeY1 = 0, safeDoorY = 0;
   double startX0 = 0, startY0 = 0, startX1 = 0, startY1 = 0;
@@ -566,6 +569,14 @@ class World {
   }
 
   void _specialLayout(math.Random rng, int code) {
+    if (code >= 60) {
+      _castleLayout(rng, code - 60);
+      return;
+    }
+    if (code >= 43 && code <= 45) {
+      _mechaSmallLayout(rng, code - 43);
+      return;
+    }
     final mode = code ~/ 4, v = code % 4;
     if (mode == 0) {
       _siegeLayout(rng, v);
@@ -591,6 +602,61 @@ class World {
     } else {
       _longLayout(rng, v, true);
     }
+  }
+
+  /// Castle Defense: one big castle block at the exact center, the survivors start south of it, open ground all around.
+  void _castleLayout(math.Random rng, int v) {
+    final cd = kCastles[v.clamp(0, kCastles.length - 1).toInt()];
+    hasCastle = true;
+    castleHw = cd.hw;
+    castleHh = cd.hh;
+    walls.add(WallSeg(cx - cd.hw, cy - cd.hh, cd.hw * 2, cd.hh * 2));
+    spawnX = cx;
+    spawnY = cy + cd.hh + 330;
+    goalX = cx;
+    goalY = cy;
+    hasGoal = false;
+    _reserve(cx - cd.hw - 260, cy - cd.hh - 260, cx + cd.hw + 260, cy + cd.hh + 260);
+    _reserveAround(spawnX, spawnY, 300);
+    // a ring of boulders and low walls far from the castle gives cover without closing the approaches
+    final n = 7 + (v % 5);
+    _scatterWalls(rng, n, minLen: 120, maxLen: 300, keepClear: 420);
+  }
+
+  /// Mecha Onslaught small survivor arenas (k 0 crab pit, 1 spider hall, 2 mine pit): the middle stays open for the boss.
+  void _mechaSmallLayout(math.Random rng, int k) {
+    spawnX = 320;
+    spawnY = h / 2;
+    goalX = w - 340;
+    goalY = h / 2;
+    hasGoal = false;
+    _reserveAround(spawnX, spawnY, 280);
+    _reserveAround(cx, cy, 460);
+    switch (k) {
+      case 0: // harbor pit: cargo containers along the edges
+        for (var i = 0; i < 4; i++) {
+          final x = 700 + i * (w - 1400) / 3;
+          walls.add(WallSeg(x, 190, 220, 110));
+          walls.add(WallSeg(x + 110, h - 300, 220, 110));
+        }
+        break;
+      case 1: // web hall: eight stone pillars in a ring
+        for (var i = 0; i < 8; i++) {
+          final a = i * kTau / 8;
+          final px = cx + math.cos(a) * (w * 0.36), py = cy + math.sin(a) * (h * 0.36);
+          walls.add(WallSeg(px - 65, py - 65, 130, 130));
+        }
+        break;
+      default: // mine pit: rock falls in the corners and two beams
+        walls.add(WallSeg(560, 420, 260, 200));
+        walls.add(WallSeg(w - 820, 420, 260, 200));
+        walls.add(WallSeg(560, h - 620, 260, 200));
+        walls.add(WallSeg(w - 820, h - 620, 260, 200));
+        walls.add(WallSeg(cx - 40, 300, 80, 260));
+        walls.add(WallSeg(cx - 40, h - 560, 80, 260));
+        break;
+    }
+    _scatterWalls(rng, 3, minLen: 100, maxLen: 200, keepClear: 420);
   }
 
   /// Volcanic Forge (Mecha Onslaught): slag blocks hang from the walls and anvil pillars stand in the lane; a clear route always stays open.

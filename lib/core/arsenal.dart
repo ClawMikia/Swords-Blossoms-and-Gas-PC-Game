@@ -16,7 +16,9 @@ extension ArsenalGame on Game {
     if (wi >= kRiotWeapon && wi <= kTankCannon) return false; // loadout weapons are never sold or dropped
     if (isSpecial) {
       final k = this.sp?.kind ?? -1;
-      if (k == 3 || k == 4 || k == 5 || k == 6 || k == 8) return false; // each of these modes carries one fixed weapon
+      if (k == 3 || k == 4 || k == 5 || k == 6) return false; // each of these modes carries one fixed weapon
+      if (k == 8 && !mechaOnFoot) return false; // mech pilots carry one weapon; survivors on foot buy and find weapons
+      if (k == 9 && sp!.suitMode) return false;
     }
     return !(kWeapons[wi].limited && isCampaign);
   }

@@ -311,6 +311,13 @@ class _TitleScreenState extends State<TitleScreen>
                       onTap: () => _go(SpecialSetupScreen(onlyMode: SpecialKind.mecha.index)),
                       hotkey: LogicalKeyboardKey.keyO,
                     ),
+                    _modeButton(
+                      label: 'Castle Defense',
+                      kanji: '城',
+                      modeId: 'castle_defense',
+                      onTap: () => _go(SpecialSetupScreen(onlyMode: SpecialKind.castle.index)),
+                      hotkey: LogicalKeyboardKey.keyK,
+                    ),
                     Appear(
                         delayMs: 1140,
                         child: SamuraiButton(

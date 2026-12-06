@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app.dart';
+import '../core/castle_data.dart';
 import '../core/data.dart';
 import '../core/game.dart';
 import '../core/save.dart';
@@ -17,10 +18,12 @@ import 'setup_screen.dart';
 class _SpecPrefs {
   static int mode = 0, map = 0, diff = 1, avatar = -1, loadout = 0, gun = 0;
   static bool airCpu = false;
-  static int mmap = 0, mloadout = 0; // Mecha Onslaught (main menu) remembers its own map and loadout
+  static int mmap = 11, mloadout = 0; // Mecha Onslaught (main menu) remembers its own map and loadout (11 = first small map)
+  static int cmap = 0, cloadout = 0; // Castle Defense (main menu): map (which also gives the type) and suit
 }
 
 final int _kMechaMode = SpecialKind.mecha.index;
+final int _kCastleMode = SpecialKind.castle.index;
 
 /// Blossom Trials: the seven special missions (solo with CPU allies; also playable online / LAN from Multiplayer).
 class SpecialSetupScreen extends StatefulWidget {
@@ -44,11 +47,15 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
     _checkUnlock();
     if (!_locked) {
       final only = widget.onlyMode;
-      if (only != null) {
+      if (only == _kCastleMode) {
+        mode = only!;
+        map = _SpecPrefs.cmap;
+        loadout = _SpecPrefs.cloadout;
+      } else if (only != null) {
         mode = only;
         map = _SpecPrefs.mmap;
-        loadout = _SpecPrefs.mloadout;
-      } else if (mode == _kMechaMode) {
+        loadout = mechaLoadoutFor(map, _SpecPrefs.mloadout);
+      } else if (mode == _kMechaMode || mode == _kCastleMode) {
         mode = 0;
         map = 0;
         loadout = 0;
@@ -91,9 +98,38 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
 
   World _preview() => _previews.putIfAbsent(mode * 4 + map, () => World(specialMap(mode, map)));
 
-  List<int> get _modes => widget.onlyMode != null ? [widget.onlyMode!] : [for (var i = 0; i < kSpecialModes.length; i++) if (i != _kMechaMode) i];
+  List<int> get _modes => widget.onlyMode != null ? [widget.onlyMode!] : [for (var i = 0; i < kSpecialModes.length; i++) if (i != _kMechaMode && i != _kCastleMode) i];
 
   int get _mapCount => kSpecialMaps[mode].length;
+
+  int get _ctype => castleTypeOfMap(map);
+
+  /// Maps offered for the current mode, in menu order (Mecha Onslaught lists its three small maps first; Castle Defense lists the maps of the chosen type).
+  List<int> get _mapList {
+    if (mode == _kMechaMode) return kMechaMapOrder;
+    if (mode == _kCastleMode) return castleMapsOfType(_ctype);
+    return [for (var i = 0; i < _mapCount; i++) i];
+  }
+
+  /// Loadouts offered on the current map: Mecha Onslaught small maps = Survivor only, large maps = mechs only; Castle Defense = suits for the mech type only.
+  List<int> get _loadoutList {
+    if (mode == _kMechaMode) return mechaLoadoutsFor(map);
+    if (mode == _kCastleMode) return _ctype == 2 ? [for (var i = 0; i < loadoutCount(mode); i++) i] : <int>[];
+    if (mode >= 3) return [for (var i = 0; i < loadoutCount(mode); i++) i];
+    return <int>[];
+  }
+
+  void _stepMap(int d) {
+    final list = _mapList;
+    final at = list.indexOf(map);
+    _setMap(list[((at < 0 ? 0 : at) + d + list.length) % list.length]);
+  }
+
+  void _setMap(int m) {
+    map = m;
+    if (mode == _kMechaMode) loadout = mechaLoadoutFor(map, loadout);
+    if (mode == _kCastleMode && _ctype != 2) loadout = 0;
+  }
 
   void _stepMode(int d) {
     final list = _modes;
@@ -108,6 +144,9 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
       _SpecPrefs.mode = mode;
       _SpecPrefs.map = map;
       _SpecPrefs.loadout = loadout;
+    } else if (widget.onlyMode == _kCastleMode) {
+      _SpecPrefs.cmap = map;
+      _SpecPrefs.cloadout = loadout;
     } else {
       _SpecPrefs.mmap = map;
       _SpecPrefs.mloadout = loadout;
@@ -120,7 +159,7 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
     App.save.lastAvatar = avatar;
     App.persist();
     App.audio.stopMusic();
-    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(diff, avatar, 0, special: mode, smap: map, loadout: loadout, gun: gun, airCpu: mode == 2 && airCpu))));
+    Navigator.of(context).pushReplacement(shojiRoute(GameScreen(GameConfig(diff, avatar, 0, special: mode, smap: map, loadout: mode == _kMechaMode ? mechaLoadoutFor(map, loadout) : (mode == _kCastleMode && _ctype != 2 ? 0 : loadout), gun: gun, airCpu: mode == 2 && airCpu))));
   }
 
   Widget _section(String t) => Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(t, style: jp(18, color: Pal.gold, spacing: 2)));
@@ -158,8 +197,8 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
       keys: {
         LogicalKeyboardKey.arrowLeft: () => setState(() => _stepMode(-1)),
         LogicalKeyboardKey.arrowRight: () => setState(() => _stepMode(1)),
-        LogicalKeyboardKey.arrowUp: () => setState(() => map = (map + _mapCount - 1) % _mapCount),
-        LogicalKeyboardKey.arrowDown: () => setState(() => map = (map + 1) % _mapCount),
+        LogicalKeyboardKey.arrowUp: () => setState(() => _stepMap(-1)),
+        LogicalKeyboardKey.arrowDown: () => setState(() => _stepMap(1)),
         LogicalKeyboardKey.digit1: () => setState(() => diff = 0),
         LogicalKeyboardKey.digit2: () => setState(() => diff = 1),
         LogicalKeyboardKey.digit3: () => setState(() => diff = 2),
@@ -175,7 +214,7 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
                 child: Row(children: [
                   SamuraiButton(label: 'Back', kanji: '戻', width: 170, height: 44, fontSize: 17, hotkey: LogicalKeyboardKey.escape, onTap: () => Navigator.of(context).pop()),
                   const SizedBox(width: 16),
-                  Flexible(child: Text(widget.onlyMode != null ? '巨神  Mecha Onslaught' : '花の試練  Blossom Trials', style: jp(28, color: Pal.sakura, spacing: 2), overflow: TextOverflow.ellipsis)),
+                  Flexible(child: Text(widget.onlyMode != null ? '${kSpecialModes[widget.onlyMode!].kanji}  ${kSpecialModes[widget.onlyMode!].name}' : '花の試練  Blossom Trials', style: jp(28, color: Pal.sakura, spacing: 2), overflow: TextOverflow.ellipsis)),
                 ]),
               ),
               Expanded(
@@ -213,14 +252,25 @@ class _SpecialSetupScreenState extends State<SpecialSetupScreen> with SingleTick
                         ),
                       ]),
                     ),
-                    _section('Map'),
+                    if (mode == _kCastleMode) ...[
+                      _section('Type'),
+                      Wrap(spacing: 10, runSpacing: 10, children: [
+                        for (var t = 0; t < kCastleTypeCount; t++)
+                          _choice('${kCastleTypeKanji[t]}\n${kCastleTypeNames[t]}', _ctype == t, () => setState(() => _setMap(castleMapsOfType(t).first)), width: 220),
+                      ]),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('${kCastleTypeDesc[_ctype]}  Castle: ${kCastles[map.clamp(0, kCastles.length - 1).toInt()].name} — ${kCastles[map.clamp(0, kCastles.length - 1).toInt()].desc}', style: jp(13, color: Pal.sakuraPale, weight: FontWeight.w500)),
+                      ),
+                    ],
+                    _section(mode == _kCastleMode ? 'Map and castle' : 'Map'),
                     Wrap(spacing: 10, runSpacing: 10, children: [
-                      for (var i = 0; i < _mapCount; i++) _choice(specialMap(mode, i).name, map == i, () => setState(() => map = i), width: 200),
+                      for (final i in _mapList) _choice(specialMap(mode, i).name, map == i, () => setState(() => _setMap(i)), width: 200),
                     ]),
-                    if (mode >= 3) ...[
+                    if (_loadoutList.isNotEmpty) ...[
                       _section(loadoutKindName(mode)),
                       Wrap(spacing: 10, runSpacing: 10, children: [
-                        for (var i = 0; i < loadoutCount(mode); i++) _choice('${loadoutKanji(mode, i)}\n${loadoutName(mode, i)}', loadout == i, () => setState(() => loadout = i), width: 200),
+                        for (final i in _loadoutList) _choice('${loadoutKanji(mode, i)}\n${loadoutName(mode, i)}', loadout == i, () => setState(() => loadout = i), width: 200),
                       ]),
                       Padding(
                         padding: const EdgeInsets.only(top: 6),

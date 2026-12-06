@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app.dart';
+import '../core/castle_data.dart';
 import '../core/data.dart';
 import '../core/game.dart';
 import '../core/special_data.dart';
@@ -51,6 +52,8 @@ class SpecialHud extends StatelessWidget {
         if (s.kind == 3) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _shieldPanel(s))),
         if (s.kind == 5 || s.kind == 6) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _machinePanel(s))),
         if (s.kind == 7) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _tankGuardPanel(s))),
+        if (s.kind == 9) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _castlePanel(s))),
+        if (s.kind == 9 && s.suitMode) Positioned(bottom: 156, left: 0, right: 0, child: Center(child: _machinePanel(s))),
         if (s.kind == 1) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _turretPanel(s))),
         if (s.kind == 2) Positioned(bottom: 76, left: 0, right: 0, child: Center(child: _airPanel(s))),
       ]),
@@ -120,6 +123,24 @@ class SpecialHud extends StatelessWidget {
   }
 
   // ───────── Iron Escort ─────────
+  // ───────── Castle Defense ─────────
+  Widget _castlePanel(SpecialState s) {
+    final cd = kCastles[s.castleIdx];
+    final c = castleOf(g);
+    final frac = c == null || c.maxHp <= 0 ? 0.0 : math.max(0.0, math.min(1.0, c.hp / c.maxHp));
+    final waveTxt = s.castleType == 0 ? 'Wave ${g.wave} / $kCastleWaves' : 'Wave ${g.wave}  ·  endless';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(color: const Color(0xCC120A10), borderRadius: BorderRadius.circular(8), border: Border.all(color: Pal.goldDim)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('${cd.kanji}  ${cd.name}', style: jp(13, color: Pal.sakuraPale, shadows: const [])),
+        const SizedBox(height: 3),
+        SBar(frac: frac, color: frac < 0.3 ? const Color(0xFFFF4A4A) : Pal.jade, width: 300, height: 10, label: Text(c == null ? '' : '${c.hp.round()} / ${c.maxHp.round()}', style: jp(9, color: Colors.white, shadows: const []))),
+        Text('$waveTxt  ·  ${s.turrets.length} towers  ·  walls -${(s.castleDmgRed * 100).round()}% damage', style: jp(10, color: Pal.sakuraPale, weight: FontWeight.w500, shadows: const [])),
+      ]),
+    );
+  }
+
   Widget _tankGuardPanel(SpecialState s) {
     final tk = escortTankOf(g);
     final td = kTanks[s.loadout.clamp(0, kTanks.length - 1).toInt()];

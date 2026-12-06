@@ -56,6 +56,12 @@ class SpecialState {
   final int kind; // 0 siege, 1 turret, 2 air, 3 riot, 4 road, 5 mech, 6 tank, 7 escort, 8 mecha
   final bool airCpu;
   final int loadout; // shield / vehicle / suit / tank / mecha loadout chosen on the setup screen
+  final int smap; // map index inside the mode (Castle Defense: also tells the type and the castle)
+  // Castle Defense state (the castle itself is an Ally in tankAlly)
+  double castleDmgRed = 0, towerMul = 1; // castle damage reduction (0..0.6) and tower damage multiplier from the supply cache
+  int castleBuilt = 0; // extra garrison towers built
+  // Mecha Onslaught: damage taken on the small survivor maps is scaled down (the bosses are tuned for mechs)
+  double mechaDmgMul = 1;
   // round 8 state
   double shieldHp = 0, shieldMax = 0, shieldBroken = 0; // Riot Wall (the player's shield)
   double vDist = 0, vX = 0, vY = 0, vAng = 0, vHp = 0, vMax = 0, timeLeft = 0, explodeT = -1, vHit = 0, rSpawn = 2; // Road Rage
@@ -87,10 +93,15 @@ class SpecialState {
   List<int> mechaBreathOrder = [];
   int mechaBreathIndex = 0;
   double mechaStageStartHp = 0;
-  SpecialState(this.kind, {this.airCpu = false, this.loadout = 0}) {
+  SpecialState(this.kind, {this.airCpu = false, this.loadout = 0, this.smap = 0}) {
     if (kind == 2 && airCpu) doctrine = 1;
+    if (kind == 8 && mechaMapIsSmall(smap)) mechaDmgMul = 0.55;
   }
-  bool get endless => kind == 1 || kind == 2 || kind == 5 || kind == 8;
+  bool get endless => kind == 1 || kind == 2 || kind == 5 || kind == 8 || kind == 9;
+  int get castleType => kind == 9 ? castleTypeOfMap(smap) : 0;
+  int get castleIdx => smap.clamp(0, kCastles.length - 1).toInt();
+  /// Mech-suit modes: Mech Rampage and the third Castle Defense type (the survivors fight from Mech Rampage suits).
+  bool get suitMode => kind == 5 || (kind == 9 && castleType == 2);
   int get activated {
     var n = 0;
     for (final p in panels) {
@@ -133,7 +144,9 @@ extension SpecialGame on Game {
       }
       _sfx('wave_start', gap: 0.2);
     } else if (s.kind >= 3) {
-      if (s.kind == 8) {
+      if (s.kind == 9) {
+        _initCastle();
+      } else if (s.kind == 8) {
         _initMecha();
       } else {
         _initSpecial2();
@@ -170,6 +183,9 @@ extension SpecialGame on Game {
       bannerSub = bossWave ? 'BOSS WAVE $n  ·  MECH RAMPAGE' : 'WAVE $n  ·  MECH RAMPAGE';
     } else if (s.kind == 8) {
       bannerSub = bossWave ? 'BOSS WAVE $n  ·  MECHA ONSLAUGHT' : 'WAVE $n  ·  MECHA ONSLAUGHT';
+    } else if (s.kind == 9) {
+      final of = s.castleType == 0 ? ' / $kCastleWaves' : '';
+      bannerSub = bossWave ? 'BOSS WAVE $n$of  ·  CASTLE DEFENSE' : 'WAVE $n$of  ·  CASTLE DEFENSE';
     }
   }
 
@@ -204,6 +220,9 @@ extension SpecialGame on Game {
         break;
       case 8:
         _updateMecha(dt);
+        break;
+      case 9:
+        _updateCastle(dt);
         break;
       default:
         _updateSpecial2(dt);
@@ -391,7 +410,7 @@ extension SpecialGame on Game {
     final s = sp!;
     final d = t.def;
     final ang = math.atan2(z.y - t.y, z.x - t.x) + (rng.nextDouble() - .5) * 2 * d.spread;
-    final dmg = d.dmg * (1 + 0.07 * (scaleWave - 1));
+    final dmg = d.dmg * (1 + 0.07 * (scaleWave - 1)) * s.towerMul;
     final mx = t.x + math.cos(ang) * 26, my = t.y + math.sin(ang) * 26;
     final ex = z.x, ey = z.y;
     t.flash = 1;
@@ -708,7 +727,7 @@ extension SpecialGame on Game {
         break;
     }
     final honor = ((base + (win ? def.honorBase * 0.35 : 0)) * diff.honor * 5 * honorMul).round();
-    final newBest = (s.kind == 1 || s.kind == 2 || s.kind == 5) && wave > prevBest;
+    final newBest = (s.kind == 1 || s.kind == 2 || s.kind == 5 || s.kind == 9) && wave > prevBest;
     if (s.kind == 4) save.setSpecBest(cfg.special, cfg.smap, s.t.round());
     if ((s.kind == 6 || s.kind == 7) && !win) _tankWreck();
     if ((s.kind == 0 || s.kind == 3 || s.kind == 6 || s.kind == 7) && win) {
@@ -762,7 +781,7 @@ extension SpecialGame on Game {
       'sh': [_r1(s.shieldHp), _r1(s.shieldMax), _r1(s.shieldBroken)],
       'vh': [_r1(s.vDist), _r1(s.vHp), _r1(s.vMax), _r1(s.timeLeft), _r1(s.explodeT), _r1(s.vHit)],
       'pg': _r1(s.progress * 1000),
-      'ti': s.kind == 7 && s.tankAlly != null ? allies.indexOf(s.tankAlly!) : -1,
+      'ti': (s.kind == 7 || s.kind == 9) && s.tankAlly != null ? allies.indexOf(s.tankAlly!) : -1,
     };
   }
 

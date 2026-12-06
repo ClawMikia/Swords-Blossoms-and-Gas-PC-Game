@@ -197,6 +197,7 @@ class _AllyColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final a in g.allies)
+        if (!identical(a, castleOf(g)))
         Container(
           width: 214,
           margin: const EdgeInsets.only(bottom: 4),
@@ -409,7 +410,7 @@ class _HintBox extends StatelessWidget {
               ? '${App.keyLabel('support')}: call strike  ·  ${App.keyLabel('supportNext')}: next strike'
               : (special == 3
                   ? 'Hold right mouse: raise the riot shield'
-                  : (special == 4 ? 'Shoot the raiders, protect the vehicle' : (special == 5 ? 'Your suit weapon never runs dry' : (special == 6 ? 'Cannon and MGs fire automatically' : (special == 7 ? 'Guard the tank, stay close to it' : 'Stay near the turrets, they overheat'))))));
+                  : (special == 4 ? 'Shoot the raiders, protect the vehicle' : (special == 5 ? 'Your suit weapon never runs dry' : (special == 6 ? 'Cannon and MGs fire automatically' : (special == 7 ? 'Guard the tank, stay close to it' : (special == 9 ? 'Hold the castle: its towers fire on their own' : (special == 8 ? 'Defeat the mecha boss' : 'Stay near the turrets, they overheat'))))))));
       return Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(color: const Color(0x99120A10), borderRadius: BorderRadius.circular(6)),
@@ -685,7 +686,7 @@ class _ShopOverlay extends StatelessWidget {
   static final ScrollController _wScroll = ScrollController();
   static final ScrollController _sScroll = ScrollController();
   static int _lastW = -2, _lastS = -2;
-  static const List<String> _supplyGroups = ['Core', 'Player', 'Weapon class', 'Allies', 'Sentries (Survival)', 'Utility'];
+  static const List<String> _supplyGroups = ['Core', 'Player', 'Weapon class', 'Allies', 'Sentries (Survival)', 'Utility', 'Castle'];
 
   Widget _groupTitle(String t) => Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 2),
@@ -732,7 +733,10 @@ class _ShopOverlay extends StatelessWidget {
     final p = g.player;
     final shownWeapons = [for (var wi = 0; wi < kWeapons.length; wi++) if (g.weaponAllowed(wi)) wi];
     final supplies = g.shopItems;
-    final mecha = g.isSpecial && g.sp?.kind == 8; // Mecha Onslaught: mechs carry one fixed weapon, so only supplies are sold
+    final isMechaMode = g.isSpecial && g.sp?.kind == 8;
+    final castle = g.isSpecial && g.sp?.kind == 9;
+    // mechs (Mecha Onslaught pilots, Castle Defense suits) carry one fixed weapon, so only supplies are sold; survivors on foot also buy weapons
+    final mecha = g.isSpecial && ((g.sp?.kind == 8 && !g.mechaOnFoot) || (castle && g.sp!.suitMode));
     _followCursors(shownWeapons, supplies);
     return _Dim(
       child: ConstrainedBox(
@@ -743,7 +747,7 @@ class _ShopOverlay extends StatelessWidget {
             Row(children: [
               Text('勝', style: jp(40, color: Pal.gold)),
               const SizedBox(width: 12),
-              Text(mecha ? 'Mecha Onslaught — Supply Cache' : (g.stageDone ? 'Stage cleared — Supply Cache' : 'Wave ${g.wave} cleared — Merchant of Calm'), style: jp(24, color: Pal.sakura)),
+              Text(castle ? (g.wave == 0 ? 'Castle Defense — Pre-battle Supply Cache' : 'Wave ${g.wave} cleared — Castle Supply Cache') : isMechaMode ? 'Mecha Onslaught — Supply Cache' : (g.stageDone ? 'Stage cleared — Supply Cache' : 'Wave ${g.wave} cleared — Merchant of Calm'), style: jp(24, color: Pal.sakura)),
               const Spacer(),
               Text('両 ${g.coins}', style: jp(26, color: Pal.gold)),
             ]),
@@ -775,6 +779,7 @@ class _ShopOverlay extends StatelessWidget {
                     if (!g.isWolf) const SectionTitle('仲', 'Allies'),
                     const SizedBox(height: 6),
                     for (final a in g.allies)
+                      if (!identical(a, castleOf(g)))
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         child: Row(children: [
@@ -797,7 +802,7 @@ class _ShopOverlay extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               SamuraiButton(
-                label: mecha ? 'Start Battle' : (g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}'),
+                label: isMechaMode ? 'Start Battle' : (g.stageDone ? 'Next Stage' : 'Begin Wave ${g.wave + 1}'),
                 kanji: '進',
                 primary: true,
                 hint: 'Enter',

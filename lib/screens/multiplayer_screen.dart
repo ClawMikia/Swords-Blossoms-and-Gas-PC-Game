@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app.dart';
 import '../core/campaign.dart';
+import '../core/castle_data.dart';
 import '../core/city_data.dart';
 import '../core/data.dart';
 import '../core/special_data.dart';
@@ -320,7 +321,7 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
           })));
     } else if (mode >= NetMode.panel) {
       final sm = mode - NetMode.panel;
-      w.add(_cycle('Map', specialMap(sm, smap).name, () => setState(() {
+      w.add(_cycle('Map', sm == 9 ? '${kCastleTypeNames[castleTypeOfMap(smap)]}: ${specialMap(sm, smap).name}' : specialMap(sm, smap).name, () => setState(() {
             smap = (smap + kSpecialMaps[sm].length - 1) % kSpecialMaps[sm].length;
             _pushSetup();
           }), () => setState(() {
@@ -329,11 +330,19 @@ class _MultiplayerScreenState extends State<MultiplayerScreen> {
           })));
       if (mode >= NetMode.riot) {
         final n = loadoutCount(sm);
-        w.add(_cycle(loadoutKindName(sm), loadoutName(sm, ld), () => setState(() {
-              ld = (ld + n - 1) % n;
+        // Mecha Onslaught: the small maps allow only the Survivor, the large maps only the mechs
+        final opts = sm == 8 ? mechaLoadoutsFor(smap) : <int>[for (var k = 0; k < n; k++) k];
+        final curLd = sm == 8 ? mechaLoadoutFor(smap, ld) : ld;
+        int stepLd(int dir) {
+          final at = opts.indexOf(curLd);
+          return opts[((at < 0 ? 0 : at) + dir + opts.length) % opts.length];
+        }
+
+        w.add(_cycle(loadoutKindName(sm), loadoutName(sm, curLd), () => setState(() {
+              ld = stepLd(-1);
               _pushSetup();
             }), () => setState(() {
-              ld = (ld + 1) % n;
+              ld = stepLd(1);
               _pushSetup();
             })));
       }
