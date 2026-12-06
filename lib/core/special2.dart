@@ -1159,8 +1159,6 @@ void _initMecha() {
         }
       }
     }
-    // Toxic zone at player position
-    clouds.add(GasCloud(player.x, player.y, 180, 6, 40 + scaleWave * 5));
   }
 
   void _mechaFrostBreath(Zombie boss) {
@@ -1192,10 +1190,6 @@ void _initMecha() {
   void _mechaToxicBreath(Zombie boss) {
     _sfx('shoot_gas', x: boss.x, y: boss.y, gap: 0, vol: 1.0);
     _text(boss.x, boss.y - 80, 'TOXIC BREATH!', 0xFF4AFF4A, size: 20, life: 2);
-    // Large toxic cloud at player
-    final tx = player.x + (rng.nextDouble() - 0.5) * 200;
-    final ty = player.y + (rng.nextDouble() - 0.5) * 200;
-    clouds.add(GasCloud(tx, ty, 220, 8, 35 * diff.dmg));
     // Toxic projectiles in spiral
     for (var i = 0; i < 12; i++) {
       final ang = (i / 12) * kTau + (sp?.t ?? 0) * 2;
@@ -1262,13 +1256,7 @@ void _initMecha() {
       b.burn = 30;
       bullets.add(b);
     }
-    // Toxic field around boss
-    for (var i = 0; i < 16; i++) {
-      final ang = (i / 16) * kTau;
-      final x = boss.x + math.cos(ang) * 200;
-      final y = boss.y + math.sin(ang) * 200;
-      clouds.add(GasCloud(x, y, 100, 3, 60 * diff.dmg));
-    }
+
     particles.explosion(boss.x, boss.y, 500);
   }
 
