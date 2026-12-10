@@ -60,7 +60,7 @@ class GameHud extends StatelessWidget {
             bottom: 12,
             left: 0,
             right: 0,
-            child: Center(child: _WeaponBar(g: g))),
+            child: Center(child: _WeaponBar(g: g, refresh: refresh))),
         if (g.sentryEnabled)
           Positioned(bottom: 80, left: 0, right: 0, child: Center(child: _SentryBar(g: g, refresh: refresh))),
         if (!Platform.isAndroid)
@@ -345,7 +345,8 @@ class _ResourcePanel extends StatelessWidget {
 
 class _WeaponBar extends StatelessWidget {
   final Game g;
-  const _WeaponBar({required this.g});
+  final VoidCallback refresh;
+  const _WeaponBar({required this.g, required this.refresh});
   @override
   Widget build(BuildContext context) {
     final p = g.player;
@@ -359,7 +360,7 @@ class _WeaponBar extends StatelessWidget {
             final sel = i == p.cur;
             final mag = p.mag[wi] ?? 0;
             final inf = w.infiniteAmmo;
-            return AnimatedContainer(
+            final slot = AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               margin: const EdgeInsets.symmetric(horizontal: 2),
               width: sel ? 118 : 50,
@@ -393,6 +394,16 @@ class _WeaponBar extends StatelessWidget {
                       height: 5),
               ]),
             );
+            return Platform.isAndroid && g.phase == Phase.playing
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      g.selectWeapon(i);
+                      refresh();
+                    },
+                    child: slot,
+                  )
+                : slot;
           }),
       ]),
     );
