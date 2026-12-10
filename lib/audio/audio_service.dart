@@ -101,6 +101,8 @@ class AudioService {
   final Map<String, List<String>> _variants = {};
   final List<double> _rates = [];
   final List<AudioPlayer> _pool = [];
+  final List<String?> _poolPath = []; // file each pooled player currently holds
+  final List<int> _poolStart = []; // when each pooled player last started (ms on _clock)
   final List<String?> _repeatPaths = [];
   final List<double> _repeatVolumes = [];
   final List<bool> _repeatPending = [];
@@ -159,10 +161,20 @@ class AudioService {
         final list = [for (final f in m.files) if (have[f] != null) have[f]!];
         if (list.isNotEmpty) _variants[name] = list;
       });
-      for (var i = 0; i < 10; i++) {
+      try {
+        // Android fix: never request/steal audio focus per sound (each play() used to), just mix with whatever is playing.
+        await AudioPlayer.global.setAudioContext(
+          AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build(),
+        );
+      } catch (_) {}
+      for (var i = 0; i < 8; i++) {
         final player = AudioPlayer();
+        // keep the prepared source after a sound ends so playing the same file again does not re-prepare a native MediaPlayer
+        player.setReleaseMode(ReleaseMode.stop).catchError((Object _) {});
         final idx = _pool.length;
         _pool.add(player);
+        _poolPath.add(null);
+        _poolStart.add(0);
         _rates.add(1.0);
         _repeatPaths.add(null);
         _repeatVolumes.add(1.0);
@@ -183,7 +195,14 @@ class AudioService {
     } catch (e) {
       debugPrint('Audio init failed, will retry: $e');
       ready = false;
+      for (final p in _pool) {
+        try {
+          p.dispose();
+        } catch (_) {}
+      }
       _pool.clear();
+      _poolPath.clear();
+      _poolStart.clear();
       _rates.clear();
       _repeatPaths.clear();
       _repeatVolumes.clear();
@@ -246,12 +265,13 @@ class AudioService {
     if (now - last < 45 && name != 'horde_slash') return;
     _lastPlayMs[name] = now;
     _recent.removeWhere((t) => now - t > 1000);
-    if (_recent.length >= 22) return;
+    if (_recent.length >= 14) return;
     _recent.add(now);
     if (!_ensureFile(path)) return;
-    final idx = _next;
+    final idx = _pickPlayer(path, now);
     final p = _pool[idx];
-    _next = (_next + 1) % _pool.length;
+    _poolPath[idx] = path;
+    _poolStart[idx] = now;
     try {
       _repeatPaths[idx] = repeatOnce ? path : null;
       _repeatVolumes[idx] = vv;
@@ -262,6 +282,45 @@ class AudioService {
       }
       p.play(DeviceFileSource(path), volume: vv).catchError((Object _) {});
     } catch (_) {}
+  }
+
+  /// Prefers a pooled player that already holds [path] (and finished its last play), so the native player is reused as is
+  /// instead of being re-prepared with a new file on every shot; otherwise falls back to round-robin.
+  int _pickPlayer(String path, int now) {
+    var best = -1, bestAge = 120;
+    for (var i = 0; i < _pool.length; i++) {
+      if (_poolPath[i] == path) {
+        final age = now - _poolStart[i];
+        if (age > bestAge) {
+          best = i;
+          bestAge = age;
+        }
+      }
+    }
+    if (best >= 0) return best;
+    final idx = _next;
+    _next = (_next + 1) % _pool.length;
+    return idx;
+  }
+
+  /// Stops timers and releases every native player (call when the app shuts down).
+  Future<void> dispose() async {
+    ready = false;
+    _watchdog?.cancel();
+    _watchdog = null;
+    _loopTimer?.cancel();
+    _loopTimer = null;
+    final all = <AudioPlayer>[..._pool, ..._loops.map((l) => l.player), if (_music != null) _music!];
+    _pool.clear();
+    _poolPath.clear();
+    _poolStart.clear();
+    _loops.clear();
+    _music = null;
+    for (final p in all) {
+      try {
+        await p.dispose();
+      } catch (_) {}
+    }
   }
 
   // sustained weapon loops (minigun, gatlings, the round 10 machine guns, flame/toxic sprays, sentry machine guns):
