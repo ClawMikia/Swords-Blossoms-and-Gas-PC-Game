@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'remote/remote_bridge.dart';
 import 'core/autoplay.dart';
 import 'core/gfx.dart';
 import 'platform/display.dart';
@@ -23,7 +24,8 @@ Future<void> main() async {
   await App.init();
   Gfx.init(() => App.save); // graphics preset (Auto-detect uses the benchmark result)
   AutoPlay.init(() => App.save); // Settings > Automation switches
-  runApp(const SwordsBlossomsGasApp());
+  runApp(RemoteHost(child: const SwordsBlossomsGasApp()));
+  RemoteBridge.start();
   Display
       .init(); // saved fullscreen / window size, F11 and the mouse lock (Windows)
 }

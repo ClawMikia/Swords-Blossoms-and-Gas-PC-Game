@@ -1,3 +1,4 @@
+import '../remote/remote_bridge.dart';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -105,6 +106,8 @@ class _CityScreenState extends State<CityScreen>
     game.viewH = _size.height / _zoom;
     _readKeys();
     final z = _zoom;
+    RemoteBridge.drive(game.input, _mouse, _size);
+    RemoteBridge.overlay = game.phase != CityPhase.playing || _guestMenu;
     final m = _mouse.value;
     game.aimX = game.camX + (m.dx - _size.width / 2) / z;
     game.aimY = game.camY + (m.dy - _size.height / 2) / z;
