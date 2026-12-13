@@ -75,6 +75,12 @@ class _CityScreenState extends State<CityScreen>
 
   double get _zoom => CityPainter.zoomFor(_size, game.world.w, game.world.h);
 
+  /// Android sticks and buttons show only while the run is live and nothing covers it.
+  bool get _touchShown =>
+      game.phase == CityPhase.playing &&
+      !_guestMenu &&
+      _netClosed == null;
+
   void _readKeys() {
     final i = game.input;
     if (Platform.isAndroid) {
@@ -104,6 +110,12 @@ class _CityScreenState extends State<CityScreen>
     if (dt > 0.05) dt = 0.05;
     game.viewW = _size.width / _zoom;
     game.viewH = _size.height / _zoom;
+    if (Platform.isAndroid && !_touchShown) {
+      // a stick removed mid-drag never reports its release
+      _touchMove = Offset.zero;
+      _firing = false;
+      _interacting = false;
+    }
     _readKeys();
     final z = _zoom;
     RemoteBridge.drive(game.input, _mouse, _size);
@@ -479,41 +491,48 @@ class _CityScreenState extends State<CityScreen>
             if (widget.net != null)
               AnimatedBuilder(
                   animation: _hud, builder: (_, __) => _netOverlay()),
-            if (Platform.isAndroid && game.phase == CityPhase.playing)
+            if (Platform.isAndroid)
               Positioned.fill(
-                child: AndroidTouchControls(
-                  onMove: (direction) => _touchMove = direction,
-                  onAim: (direction) {
-                    final reach = _size.shortestSide * 0.48;
-                    _mouse.value = Offset(
-                        _size.width / 2 + direction.dx * reach,
-                        _size.height / 2 + direction.dy * reach);
-                    _firing = direction.distance > 0.12;
-                  },
-                  onFireChanged: (active) => _firing = active,
-                  actions: [
-                    TouchAction(
-                        label: 'Burst',
-                        icon: Icons.bolt,
-                        onTap: () => game.input.burst = true),
-                    TouchAction(
-                        label: 'Revive',
-                        icon: Icons.healing,
-                        onHoldChanged: (held) => _interacting = held),
-                    TouchAction(
-                      label: 'Pause',
-                      icon: Icons.pause,
-                      onTap: () {
-                        _firing = false;
-                        if (_isGuest) {
-                          setState(() => _guestMenu = true);
-                          return;
-                        }
-                        game.togglePause();
-                        _refresh();
+                // follows the HUD notifier, so phase changes (shop, level-up,
+                // pause) add and remove the controls without a full rebuild
+                child: AnimatedBuilder(
+                  animation: _hud,
+                  builder: (_, __) => _touchShown
+                      ? AndroidTouchControls(
+                      onMove: (direction) => _touchMove = direction,
+                      onAim: (direction) {
+                        final reach = _size.shortestSide * 0.48;
+                        _mouse.value = Offset(
+                            _size.width / 2 + direction.dx * reach,
+                            _size.height / 2 + direction.dy * reach);
+                        _firing = direction.distance > 0.12;
                       },
-                    ),
-                  ],
+                      onFireChanged: (active) => _firing = active,
+                      actions: [
+                        TouchAction(
+                            label: 'Burst',
+                            icon: Icons.bolt,
+                            onTap: () => game.input.burst = true),
+                        TouchAction(
+                            label: 'Revive',
+                            icon: Icons.healing,
+                            onHoldChanged: (held) => _interacting = held),
+                        TouchAction(
+                          label: 'Pause',
+                          icon: Icons.pause,
+                          onTap: () {
+                            _firing = false;
+                            if (_isGuest) {
+                              setState(() => _guestMenu = true);
+                              return;
+                            }
+                            game.togglePause();
+                            _refresh();
+                          },
+                        ),
+                      ],
+                    )
+                      : const SizedBox.shrink(),
                 ),
               ),
           ]),

@@ -88,6 +88,13 @@ class _GameScreenState extends State<GameScreen>
 
   double get _zoom => GamePainter.zoomFor(_size, game.world.w, game.world.h);
 
+  /// Android sticks and buttons show only while the run is live and nothing covers it.
+  bool get _touchShown =>
+      game.phase == Phase.playing && !_mapOpen &&
+      !_guestMenu &&
+      _netClosed == null &&
+      !game.swapOpen;
+
   void _readKeys() {
     final i = game.input;
     if (Platform.isAndroid) {
@@ -118,6 +125,12 @@ class _GameScreenState extends State<GameScreen>
     if (dt > 0.05) dt = 0.05;
     game.viewW = _size.width / _zoom;
     game.viewH = _size.height / _zoom;
+    if (Platform.isAndroid && !_touchShown) {
+      // a stick removed mid-drag never reports its release
+      _touchMove = Offset.zero;
+      _firing = false;
+      _interacting = false;
+    }
     _readKeys();
     final z = _zoom;
     RemoteBridge.drive(game.input, _mouse, _size);
@@ -725,78 +738,99 @@ class _GameScreenState extends State<GameScreen>
             ),
             if (widget.net != null)
               AnimatedBuilder(animation: _hud, builder: (_, __) => _netOverlay()),
-            if (Platform.isAndroid && game.phase == Phase.playing && !_mapOpen)
+            if (Platform.isAndroid)
               Positioned.fill(
-                child: AndroidTouchControls(
-                  onMove: (direction) => _touchMove = direction,
-                  onAim: (direction) {
-                    final reach = _size.shortestSide * 0.48;
-                    _mouse.value = Offset(
-                        _size.width / 2 + direction.dx * reach,
-                        _size.height / 2 + direction.dy * reach);
-                    _firing = direction.distance > 0.12;
-                  },
-                  onFireChanged: (active) => _firing = active,
-                  actions: [
-                    TouchAction(
-                        label: 'Dash',
-                        icon: Icons.flash_on,
-                        onTap: () => game.input.dashPressed = true),
-                    TouchAction(
-                        label: 'Strike',
-                        icon: Icons.gps_fixed,
-                        onTap: () => game.input.bashPressed = true),
-                    TouchAction(
-                        label: 'Reload',
-                        icon: Icons.refresh,
-                        onTap: () => game.input.reloadPressed = true),
-                    TouchAction(
-                        label: 'Revive',
-                        icon: Icons.healing,
-                        onHoldChanged: (held) => _interacting = held),
-                    if (game.isWolf)
-                      TouchAction(
-                          label: 'Build',
-                          icon: Icons.security,
-                          onTap: () => game.input.buildPressed = true),
-                    if (game.isSpecial && game.cfg.special == 3)
-                      TouchAction(
-                          label: 'Shield',
-                          icon: Icons.shield,
-                          onTap: () => setState(() => _blockHeld = !_blockHeld)),
-                    if (game.isSpecial && game.cfg.special == 2) ...[
-                      TouchAction(
-                          label: 'Call',
-                          icon: Icons.flight,
-                          onTap: () => game.input.supportPressed = true),
-                      TouchAction(
-                          label: 'Air type',
-                          icon: Icons.swap_horiz,
-                          onTap: () => game.input.supportNext = true),
-                      if (game.cfg.airCpu)
-                        TouchAction(
-                            label: 'Doctrine',
-                            icon: Icons.tune,
-                            onTap: () => game.input.supportDoc = true),
-                    ],
-                    TouchAction(
-                        label: _mapOpen ? 'Close map' : 'Map',
-                        icon: Icons.map,
-                        onTap: _toggleMap),
-                    TouchAction(
-                      label: 'Pause',
-                      icon: Icons.pause,
-                      onTap: () {
-                        _firing = false;
-                        if (_isGuest) {
-                          setState(() => _guestMenu = true);
-                          return;
+                // follows the HUD notifier, so phase changes (shop, level-up,
+                // pause) add and remove the controls without a full rebuild
+                child: AnimatedBuilder(
+                  animation: _hud,
+                  builder: (_, __) => _touchShown
+                      ? AndroidTouchControls(
+                      onMove: (direction) => _touchMove = direction,
+                      onAim: (direction) {
+                        final reach = _size.shortestSide * 0.48;
+                        // keep the last aim on release, for Call and sentry Place
+                        if (direction.distance > 0.12) {
+                          _mouse.value = Offset(
+                              _size.width / 2 + direction.dx * reach,
+                              _size.height / 2 + direction.dy * reach);
                         }
-                        game.togglePause();
-                        _refresh();
+                        _firing = direction.distance > 0.12;
                       },
-                    ),
-                  ],
+                      onFireChanged: (active) => _firing = active,
+                      actions: [
+                        TouchAction(
+                            label: 'Dash',
+                            icon: Icons.flash_on,
+                            onTap: () => game.input.dashPressed = true),
+                        TouchAction(
+                            label: 'Strike',
+                            icon: Icons.gps_fixed,
+                            onTap: () => game.input.bashPressed = true),
+                        TouchAction(
+                            label: 'Reload',
+                            icon: Icons.refresh,
+                            onTap: () => game.input.reloadPressed = true),
+                        TouchAction(
+                            label: game.isSpecial && game.cfg.special == 0
+                                ? 'Use'
+                                : 'Revive',
+                            icon: Icons.healing,
+                            onHoldChanged: (held) => _interacting = held),
+                        if (game.isWolf)
+                          TouchAction(
+                              label: 'Build',
+                              icon: Icons.security,
+                              onTap: () => game.input.buildPressed = true),
+                        if (game.player.weapon.special == 3 ||
+                          (game.isSpecial && game.cfg.special == 3))
+                          TouchAction(
+                              label: 'Shield',
+                              icon: Icons.shield,
+                              onTap: () => setState(() => _blockHeld = !_blockHeld)),
+                        if (game.isSpecial && game.cfg.special == 2) ...[
+                          TouchAction(
+                              label: 'Call',
+                              icon: Icons.flight,
+                              onTap: () => game.input.supportPressed = true),
+                          TouchAction(
+                              label: 'Air type',
+                              icon: Icons.swap_horiz,
+                              onTap: () => game.input.supportNext = true),
+                          if (game.cfg.airCpu)
+                            TouchAction(
+                                label: 'Doctrine',
+                                icon: Icons.tune,
+                                onTap: () => game.input.supportDoc = true),
+                        ],
+                        if (game.sentryEnabled)
+                          TouchAction(
+                              label: 'Sentry',
+                              icon: Icons.add_location_alt,
+                              onTap: () {
+                                game.sentryToggleMode();
+                                _refresh();
+                              }),
+                        TouchAction(
+                            label: _mapOpen ? 'Close map' : 'Map',
+                            icon: Icons.map,
+                            onTap: _toggleMap),
+                        TouchAction(
+                          label: 'Pause',
+                          icon: Icons.pause,
+                          onTap: () {
+                            _firing = false;
+                            if (_isGuest) {
+                              setState(() => _guestMenu = true);
+                              return;
+                            }
+                            game.togglePause();
+                            _refresh();
+                          },
+                        ),
+                      ],
+                    )
+                      : const SizedBox.shrink(),
                 ),
               ),
           ]),
